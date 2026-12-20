@@ -110,7 +110,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,0.9fr) 104px minmax(
 <template>
   <div>
     <PageHead title="Servers" body="Every server on the panel, whoever owns it.">
-      <button class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create server</button>
+      <button class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
     <Loaded>

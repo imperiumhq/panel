@@ -24,7 +24,7 @@ const recent = computed(() => audit.filter((a) => a.who !== 'System').slice(0, 7
 
 const quick: { n: string; d: string; i: IconRole; run: () => void }[] = [
   { n: 'Add a node', d: 'One command on a fresh machine', i: 'server', run: () => go('admin/nodes/new') },
-  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', run: () => go('new') },
+  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', run: () => go('admin/servers/new') },
   { n: 'Invite someone', d: 'Users, support or admins', i: 'invite', run: () => goWith('admin/users', { invite: true }) },
 ]
 
@@ -35,7 +35,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
   <div>
     <PageHead title="Overview" :body="`${settings.name}. ${nodes.length} nodes in ${new Set(nodes.map((n) => n.location)).size} locations, ${servers.length} servers and ${users.length} people.`">
       <button class="btn btn-quiet" @click="go('admin/nodes/new')"><Ico name="server" class="text-[15px]" />Add node</button>
-      <button class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create server</button>
+      <button class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
     <Loaded>

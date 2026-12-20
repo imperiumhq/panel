@@ -65,7 +65,7 @@ const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, 
           <span class="font-mono text-[12.5px]">{{ node.fqdn }}</span> · {{ [locationOf(node.location)?.name, locationOf(node.location)?.country].filter(Boolean).join(', ') }} · {{ node.status === 'unlinked' ? 'never connected' : node.status === 'offline' ? `last seen ${beat(node.heartbeat)}` : `seen ${beat(node.heartbeat)}` }}
         </template>
         <button class="btn btn-quiet" @click="goWith('admin/servers', { node: node.id })"><Ico name="gamepad" class="text-[15px]" />Servers</button>
-        <button class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create server here</button>
+        <button class="btn btn-primary" @click="goWith('admin/servers/new', { node: node.id })"><Ico name="plus" class="text-[15px]" />Create server here</button>
       </PageHead>
 
       <div v-if="node.status === 'unlinked'" class="sheet mb-4 flex items-start gap-3 px-4 py-3.5">

@@ -18,7 +18,7 @@ import { user as me } from '../../../lib/api/session'
 import { canAdmin, deleteUser, endSessions, errorFor, resetTwoFactor, sendReset, setUserRole, updateUser } from '../../../lib/api/admin'
 import { toast } from '../../../lib/toast'
 import { audit, nodeOf, roleOf, roles, serversOf, userOf } from '../../../lib/admin/data'
-import { sub } from '../../../lib/admin/nav'
+import { goWith, sub } from '../../../lib/admin/nav'
 import { days, seen, serverDot, serverText, softwareName } from '../../../lib/admin/ui'
 
 const id = Number(sub.value)
@@ -128,7 +128,7 @@ async function remove() {
 
           <Panel flush>
             <template #head><h2 class="h2">Servers</h2><span class="num text-[12.5px] text-ink-3">{{ owned.length }}</span></template>
-            <template #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('new')"><Ico name="plus" class="text-[13px]" />Make one for them</button></template>
+            <template #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="goWith('admin/servers/new', { owner: u!.name })"><Ico name="plus" class="text-[13px]" />Make one for them</button></template>
             <div v-if="!owned.length" class="px-4 py-8 text-center text-[12.5px] text-ink-3">No servers yet.</div>
             <button v-for="s in owned" :key="s.id" class="flex w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hov" @click="go(`admin/servers/${s.id}`)">
               <ServerIcon :game="s.game" :loader="s.software" :size="24" />
