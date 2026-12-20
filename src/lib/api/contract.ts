@@ -71,6 +71,33 @@ export type CardLimits = { memoryMiB: number; cpuPct: number; diskMiB: number }
 
 export type Limits = { memoryMiB: number; swapMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; ports: number }
 
+export type CreateServerBody = {
+  name: string
+  description?: string
+  template: string
+  node?: string
+  location?: string
+  memory: number
+  disk: number
+  cpu?: number
+  swap?: number
+  image?: string
+  variables?: Record<string, string>
+  port?: number
+  subdomain?: string | { name: string; zone: string }
+  owner?: string
+  databases?: number
+  backups?: number
+  ports?: number
+  startup?: string
+  allocation?: string
+  allocations?: string[]
+  threads?: string | null
+  ioWeight?: number
+  oomKiller?: boolean
+  start?: boolean
+}
+
 export type Server = ServerCard & {
   uuid: string
   description: string
@@ -152,3 +179,44 @@ export type Branding = { name: string; logoUrl: string | null; accent: string | 
 export type BrandingSettings = { name: string; logoUrl: string; accent: string; hideAttribution: boolean; hideAttributionLicensed: boolean; login: LoginLook }
 export type PublicServer = { name: string; game: string; status: 'online' | 'starting' | 'offline'; players: number | null }
 export type AuthMethods = { password: boolean; passkey: boolean; oauth: ('discord' | 'github' | 'google')[]; sso: { id: 'oidc' | 'saml'; name: string }[]; registration: 'open' | 'invite' | 'off' }
+
+export type PluginPermission = 'ui.server' | 'ui.admin' | 'ui.account' | 'servers.read' | 'servers.power' | 'console.read' | 'console.write' | 'files.read' | 'files.write' | 'players.read' | 'players.manage' | 'users.read' | 'nodes.read' | 'storage' | 'routes' | 'jobs' | 'events' | 'network'
+export type PluginAsset = { url: string; integrity: string }
+export type PluginSettingDef = { key: string; type: 'text' | 'number' | 'toggle' | 'select' | 'color' | 'secret'; label: string; description?: string; default?: string | number | boolean; min?: number; max?: number; options?: { value: string; label: string }[] }
+export type PluginVerification = {
+  status: 'verified' | 'unverified' | 'invalid'
+  label: 'Verified by Imperium' | 'Unverified, not reviewed by Imperium' | 'Signature invalid'
+  keyId: string | null
+  signer: string | null
+  signedAt: Time | null
+  verifiedAt: Time | null
+  revoked: string | null
+}
+type PluginBase = { id: string; name: string; version: string; description: string; author: { name: string; url?: string; email?: string } | null; icon: PluginAsset | null; signature: 'verified' | 'unverified' | 'invalid'; verification: PluginVerification }
+export type ClientPlugin = PluginBase & { kind: 'plugin'; trusted: boolean; permissions: PluginPermission[]; client: PluginAsset | null; settings: Record<string, unknown> }
+export type ClientTheme = PluginBase & {
+  kind: 'theme'
+  defaultTheme: boolean
+  theme: { tweaks: Record<string, string>; tokens: { light?: Record<string, string>; dark?: Record<string, string> }; css: PluginAsset | null; logo: PluginAsset | null; fonts: (PluginAsset & { family: string; weight: string | null; style: 'normal' | 'italic' | null })[] }
+}
+export type PluginRuntime = { state: 'starting' | 'running' | 'stopping' | 'restarting' | 'stopped'; isolation: 'sandbox' | 'process' | null; logs: string[] }
+export type AdminPlugin = (ClientPlugin | ClientTheme) & {
+  manifest: Record<string, unknown>
+  enabled: boolean
+  trusted: boolean
+  requested: PluginPermission[]
+  permissions: PluginPermission[]
+  network: string[]
+  settingsSchema: PluginSettingDef[]
+  settings: Record<string, unknown>
+  packageHash: string
+  signedBy: string | null
+  disabledReason: string | null
+  installedAt: Time
+  updatedAt: Time
+  enabledAt: Time | null
+  runtime: PluginRuntime
+}
+export type PluginPolicy = { verifiedOnly: boolean; forced: boolean; revocations: { enabled: boolean; url: string | null; issuedAt: Time | null; checkedAt: Time | null; entries: number; error: string | null } }
+export type PluginList = { items: (ClientPlugin | ClientTheme | AdminPlugin)[]; theme: ClientTheme | null; policy?: PluginPolicy }
+export type PluginInstallResult = { plugin: AdminPlugin; update: boolean; addedPermissions: PluginPermission[]; review: { permissions: PluginPermission[]; network: string[]; signature: 'verified' | 'unverified' | 'invalid'; unverified: boolean; verification: PluginVerification } }
