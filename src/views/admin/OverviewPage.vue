@@ -5,6 +5,7 @@ import Ico, { type IconRole } from '../../components/Ico.vue'
 import Bone from '../../components/skel/Bone.vue'
 import Loaded from '../../components/skel/Loaded.vue'
 import Panel from '../../components/ui/Panel.vue'
+import SlotOutlet from '../../components/plugins/SlotOutlet.vue'
 import PageHead from '../../shell/admin/ui/PageHead.vue'
 import Usage from '../../shell/admin/ui/Usage.vue'
 import { go } from '../../lib/app/route'
@@ -172,6 +173,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
             </button>
           </div>
         </Panel>
+        <SlotOutlet name="admin.overview" />
       </div>
     </Loaded>
   </div>

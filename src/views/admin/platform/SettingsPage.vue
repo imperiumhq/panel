@@ -11,6 +11,10 @@ import Cmd from '../../../shell/ui/Cmd.vue'
 import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
+import PluginMount from '../../../components/plugins/PluginMount.vue'
+import type { IconRole } from '../../../components/Ico.vue'
+import { CORE, settings as settingsRegistry } from '../../../lib/plugins/registry'
+import { ext } from '../../../lib/plugins/host'
 import Row from '../../../shell/admin/ui/Row.vue'
 import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import Tabs from '../../../shell/admin/ui/Tabs.vue'
@@ -35,14 +39,17 @@ const sections: { id: S; label: string; i: string; hint: string }[] = [
   { id: 'email', label: 'Email', i: 'mail', hint: 'How the panel sends mail' },
   { id: 'captcha', label: 'Captcha', i: 'shield', hint: 'Stop bots at sign-in and sign-up' },
 ]
-const shown = sections
+for (const x of sections) settingsRegistry.add({ id: x.id, area: 'admin', title: x.label, icon: x.i as IconRole, hint: x.hint, mount: { kind: 'inline' } })
+const shown = computed(() =>
+  settingsRegistry.list((e) => e.area === 'admin').map((e) => ({ id: e.id as S, label: e.title, i: e.icon as string, hint: e.hint ?? (e.owner === CORE ? '' : `Added by ${ext.runtimes[e.owner]?.info.name ?? e.owner}`), entry: e })),
+)
 const modes = creationModes.filter((m) => m.value === 'anyone' || m.value === 'admins')
 if (rawSettings.value) policy.creation = rawSettings.value.creation
 const current = computed<S>({
-  get: () => (shown.some((s) => s.id === sub.value) ? (sub.value as S) : 'general'),
+  get: () => (shown.value.some((s) => s.id === sub.value) ? (sub.value as S) : 'general'),
   set: (v) => go(v === 'general' ? 'admin/settings' : `admin/settings/${v}`),
 })
-const meta = computed(() => sections.find((s) => s.id === current.value)!)
+const meta = computed(() => shown.value.find((s) => s.id === current.value)!)
 
 const snap = () => JSON.parse(JSON.stringify({ s: settings, p: { creation: policy.creation, perUser: policy.perUser, billingUrl: policy.billingUrl } }))
 const base = ref(snap())
@@ -325,6 +332,10 @@ async function testMail() {
                 </div>
               </Panel>
             </template>
+
+            <Panel v-else-if="meta.entry.owner !== CORE" flush>
+              <PluginMount :entry="meta.entry" />
+            </Panel>
 
           </div>
         </Transition>

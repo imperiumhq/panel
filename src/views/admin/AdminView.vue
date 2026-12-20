@@ -9,6 +9,10 @@ import { brand } from '../../lib/brand'
 import NotLive from '../../shell/admin/ui/NotLive.vue'
 import SkelTable from '../../shell/admin/ui/SkelTable.vue'
 import SkelHead from '../../shell/admin/ui/SkelHead.vue'
+import PluginMount from '../../components/plugins/PluginMount.vue'
+import PageHead from '../../shell/admin/ui/PageHead.vue'
+import { pages as pluginPages } from '../../lib/plugins/registry'
+import { isPluginPage } from '../../lib/nav'
 
 const offline = ['store', 'domains', 'integrations', 'api', 'announcements', 'updates']
 
@@ -34,6 +38,8 @@ const pages = {
   settings: lazy(() => import('./platform/SettingsPage.vue')),
   audit: lazy(() => import('./platform/AuditPage.vue')),
   license: lazy(() => import('./platform/LicensePage.vue')),
+  plugins: lazy(() => import('./platform/PluginsPage.vue')),
+  themes: lazy(() => import('./platform/ThemesPage.vue')),
 }
 
 const which = computed<keyof typeof pages>(() => {
@@ -69,6 +75,7 @@ const crumbs = computed(() => {
   return out
 })
 
+const pluginPage = computed(() => (isPluginPage(section.value) ? (pluginPages.find(section.value) ?? null) : undefined))
 const pt = usePageTransition({ scroll: true })
 const blocked = computed(() => !canAdmin(((section.value ? currentItem.value.perm : 'admin.overview') ?? 'admin') as never))
 
@@ -85,6 +92,10 @@ watch(
       <div v-if="!adminState.loaded" key="loading" class="pt-9"><SkelHead /><SkelTable /></div>
       <NotLive v-else-if="blocked" :key="`no-${section}`" :title="currentItem.n" heading="Not part of your role" body="Ask an admin to add this area to your role under Admin, Roles." />
       <NotLive v-else-if="offline.includes(section)" :key="`off-${section}`" :title="currentItem.n" />
+      <div v-else-if="pluginPage !== undefined" :key="section">
+        <PageHead :title="pluginPage?.title ?? 'Plugin'" />
+        <PluginMount :entry="pluginPage ?? undefined" :missing="pluginPage ? undefined : section" />
+      </div>
       <component :is="pages[which]" v-else :key="key" />
     </Transition>
   </AdminShell>
