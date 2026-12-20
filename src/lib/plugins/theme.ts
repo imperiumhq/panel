@@ -75,7 +75,7 @@ function applyTokens(t: ThemeInfo | null) {
 }
 
 const loadedFonts = new Map<string, FontFace>()
-const familyRe = /^[A-Za-z0-9 _-]{1,48}$/
+const familyRe = /^[A-Za-z0-9 _-]{1,64}$/
 
 async function applyFonts(t: ThemeInfo | null) {
   let sans = ''
