@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
 import TweaksPanel from './components/TweaksPanel.vue'
 import Toasts from './components/ui/Toasts.vue'
+import PluginDialogs from './components/plugins/PluginDialogs.vue'
+import { startPlugins } from './lib/plugins/host'
 import AppRoot from './shell/AppRoot.vue'
 import { root } from './lib/app/route'
 import { servers } from './lib/app/data'
@@ -12,6 +14,7 @@ import { tweaks } from './lib/tweaks'
 const NewPanel = defineAsyncComponent(() => import('./components/NewPanel.vue'))
 
 start()
+startPlugins()
 
 const ready = computed(() => booted.value && (!!root.value || servers.length > 0))
 
@@ -35,4 +38,5 @@ onMounted(() => {
 
   <TweaksPanel />
   <Toasts />
+  <PluginDialogs />
 </template>
