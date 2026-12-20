@@ -11,6 +11,7 @@ import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import './lib/tweaks'
 import './lib/guard'
+import './lib/plugins/core'
 import './style.css'
 import App from './App.vue'
 
