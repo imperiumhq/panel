@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import McServerIcon from './ui/McServerIcon.vue'
-import Logo from './ui/Logo.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usePageTransition } from '../lib/motion'
 import Ico from './Ico.vue'
@@ -18,13 +17,41 @@ import ServerIcon from './ui/ServerIcon.vue'
 import '../pages/index'
 import PluginMount from './plugins/PluginMount.vue'
 import SlotOutlet from './plugins/SlotOutlet.vue'
-import { pages as pageRegistry, parseKey, sidebarGroups } from '../lib/plugins/registry'
+import { pages as pageRegistry, parseKey, sidebarGroups, type SidebarEntry } from '../lib/plugins/registry'
+import { openExternal } from '../lib/plugins/links'
+import TopBar, { type TopEntry } from '../shell/top/TopBar.vue'
+import ServerSwitch from '../shell/top/ServerSwitch.vue'
+import Palette from '../shell/ui/Palette.vue'
+import type { MenuItem } from './ui/Menu.vue'
+import { me, servers } from '../lib/app/data'
+import { go } from '../lib/app/route'
+import { signOut } from '../lib/api/session'
+import { policy } from '../lib/app/policy'
+import { openCustomize, palette } from '../lib/app/ui'
 import { ext } from '../lib/plugins/host'
 import { serverGroups } from '../lib/plugins/core'
 
-withDefaults(defineProps<{ layout?: 'top' | 'side' }>(), { layout: 'top' })
+const props = withDefaults(defineProps<{ layout?: 'top' | 'side' }>(), { layout: 'top' })
 
-const groups = computed(() => sidebarGroups('server', serverGroups).map((g) => g.items.filter((e) => e.page)))
+const groups = computed(() => sidebarGroups('server', serverGroups).map((g) => g.items.filter((e) => e.page || e.href)))
+const openTab = (e: SidebarEntry) => (e.page ? (page.value = e.page as Page) : e.href && openExternal(e.href))
+const sheetEntries = computed<TopEntry[]>(() =>
+  sidebarGroups('server', serverGroups)
+    .map((g) => ({ id: g.id, n: g.name, i: g.icon, on: false, run: () => {}, items: g.items.filter((e) => e.page || e.href).map((e) => ({ id: e.id, n: e.label, i: e.icon, on: !!e.page && page.value === e.page, run: () => openTab(e) })) }))
+    .filter((g) => g.items.length),
+)
+const topUser = computed(() => ({
+  initials: me.initials,
+  name: me.name,
+  sub: `${me.role} · ${servers.length} ${servers.length === 1 ? 'server' : 'servers'}`,
+  items: [
+    { label: 'Your account', icon: 'players', run: () => go('account/profile') },
+    ...(policy.admin || policy.staff ? [{ label: 'Admin', icon: 'shield', run: () => go('admin') } as MenuItem] : []),
+    { label: 'Customize', icon: 'palette', kbd: '.', run: openCustomize },
+    { sep: true, label: '' },
+    { label: 'Sign out', icon: 'logout', run: () => signOut() },
+  ] as MenuItem[],
+}))
 const entry = computed(() => pageRegistry.find(page.value))
 const title = computed(() => entry.value?.title ?? (isPluginPage(page.value) ? (ext.runtimes[parseKey(page.value)?.plugin ?? '']?.info.name ?? 'Plugin page') : page.value))
 
@@ -49,8 +76,20 @@ function bringBack(e: KeyboardEvent) {
   tweaks.consoleBar = true
   requestAnimationFrame(() => (consoleOpen.value = true))
 }
-onMounted(() => document.addEventListener('keydown', bringBack))
-onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
+function onFind(e: KeyboardEvent) {
+  if (props.layout === 'top' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    palette.value = !palette.value
+  }
+}
+onMounted(() => {
+  document.addEventListener('keydown', bringBack)
+  window.addEventListener('keydown', onFind)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', bringBack)
+  window.removeEventListener('keydown', onFind)
+})
 </script>
 
 <template>
@@ -73,33 +112,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
         </div>
       </header>
 
-      <header v-else class="chrome sticky top-0 z-30 border-b border-line">
-        <div class="flex h-14 items-center gap-4 px-6">
-          <div class="flex items-center gap-2.5">
-            <Logo />
-            <span class="text-[15px] font-semibold tracking-[-0.02em]">Imperium</span>
-          </div>
-          <span class="h-5 w-px bg-line" />
-          <nav class="flex items-center gap-1.5 text-[13px]">
-            <span class="text-ink-3">Servers</span>
-            <Ico name="right" class="text-[14px] text-ink-3/60" />
-            <button class="flex items-center gap-1.5 rounded-[var(--r-sm)] px-1.5 py-1 font-medium hover:bg-surface">
-              {{ current().name }}
-              <Ico name="updown" class="text-[14px] text-ink-3" />
-            </button>
-          </nav>
-          <div class="ml-auto flex items-center gap-1.5">
-            <button class="flex h-8 w-64 items-center gap-2 whitespace-nowrap rounded-[var(--r-ctl)] bg-surface pr-[7px] pl-2.5 text-[12.5px] text-ink-3 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink-2">
-              <Ico name="search" class="text-[14px]" />
-              Search servers and files
-              <span class="kbd kbd-combo ml-auto">⌘K</span>
-            </button>
-            <ThemeSwitch class="ml-1" />
-            <button class="icon-btn ml-1 size-8" title="Notifications"><Ico name="bell" class="text-[17px]" /></button>
-            <span class="ml-1 grid size-8 place-items-center rounded-full bg-ink text-[12px] font-semibold text-ground">LZ</span>
-          </div>
-        </div>
-      </header>
+      <TopBar v-else :entries="[]" :sheet="sheetEntries" :user="topUser" :back="{ n: 'My servers', i: 'home', run: () => go('home') }" search="Search servers and files">
+        <template #context><ServerSwitch in-server /></template>
+      </TopBar>
 
       <main class="mx-auto w-full flex-1 pb-8" :class="layout === 'side' ? 'max-w-[1180px] px-4 sm:px-8' : 'max-w-[1280px] px-6'">
         <section class="flex flex-wrap items-end gap-6 pb-6" :class="layout === 'side' ? 'pt-7' : 'pt-9'">
@@ -140,15 +155,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
 
         <SlotOutlet name="server.header" class="mb-4" />
 
-        <div v-if="layout === 'top'" class="sheet mb-4 flex items-center gap-1 p-1">
+        <div v-if="layout === 'top'" class="sheet scroll-thin mb-4 flex items-center gap-1 overflow-x-auto p-1">
           <template v-for="(g, gi) in groups" :key="gi">
-            <span v-if="gi" class="mx-1 h-4 w-px bg-line" />
+            <span v-if="gi" class="mx-1 h-4 w-px shrink-0 bg-line" />
             <button
               v-for="t in g"
               :key="t.id"
-              class="relative h-8 rounded-[var(--r-ctl)] px-3 text-[13px] font-medium transition-colors"
-              :class="page === t.page ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-ink-3 hover:text-ink'"
-              @click="page = t.page as Page"
+              class="relative h-8 shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-3 text-[13px] font-medium transition-colors"
+              :class="t.page && page === t.page ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-ink-3 hover:text-ink'"
+              @click="openTab(t)"
             >
               {{ t.label }}
             </button>
@@ -163,6 +178,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
       </main>
       <ConsolePrompts />
       <ConsoleBar v-if="shown !== 'Console' && tweaks.consoleBar" :wide="layout === 'top'" />
+      <Palette v-if="layout === 'top'" />
     </div>
   </div>
 </template>
