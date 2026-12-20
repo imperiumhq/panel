@@ -1,0 +1,270 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue'
+import Ico from '../../components/Ico.vue'
+import McServerIcon from '../../components/ui/McServerIcon.vue'
+import Panel from '../../components/ui/Panel.vue'
+import Select from '../../components/ui/Select.vue'
+import BedrockPanel from '../../components/minecraft/BedrockPanel.vue'
+import { current } from '../../lib/app/data'
+import { ago, properties, size } from '../../lib/data'
+import { fromProperty, logFiles, mcColors, mcFormats, mclogsProblems, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
+import { serverIcon } from '../../lib/server'
+import { toast } from '../../lib/toast'
+import { bindState, can, fail, live, loadDetail, rename } from '../../lib/api/settings'
+import { geyserFor } from '../../lib/mcextra'
+import { currentId } from '../../lib/app/data'
+import { filesApi } from '../../lib/api/server'
+
+onMounted(async () => {
+  if (!live) return
+  const srv = await loadDetail()
+  if (srv) serverIcon.value = srv.icon
+})
+
+bindState('geyser', 'geyser', () => geyserFor(currentId.value), ['floodgate', 'port', 'prefix', 'motd', 'coords', 'netherRoof', 'achievements'])
+
+async function pushIcon(icon: string | null, ok: () => void) {
+  if (!live) {
+    serverIcon.value = icon
+    return ok()
+  }
+  try {
+    await rename({ icon })
+    serverIcon.value = icon
+    ok()
+  } catch (e) {
+    fail(e, icon ? 'Could not upload the icon' : 'Could not remove the icon')
+  }
+}
+
+const prop = properties.find((p) => p.key === 'motd')!
+const saved = ref(fromProperty(prop.value))
+const motd = ref(saved.value)
+const area = ref<HTMLTextAreaElement>()
+const lines = computed(() => parseMotd(motd.value))
+const changed = computed(() => motd.value !== saved.value)
+const tooLong = computed(() => motd.value.split('\n').some((l) => visibleLength(l) > 59))
+
+function insert(code: string) {
+  const el = area.value
+  const at = el?.selectionStart ?? motd.value.length
+  const end = el?.selectionEnd ?? at
+  const tag = `§${code}`
+  motd.value = motd.value.slice(0, at) + tag + motd.value.slice(at, end) + (end > at ? '§r' : '') + motd.value.slice(end)
+  nextTick(() => {
+    el?.focus()
+    const pos = end > at ? end + tag.length + 2 : at + tag.length
+    el?.setSelectionRange(pos, pos)
+  })
+}
+
+function keepTwoLines() {
+  const parts = motd.value.split('\n')
+  if (parts.length > 2) motd.value = parts.slice(0, 2).join('\n')
+}
+
+async function saveMotd() {
+  if (live) {
+    try {
+      const { content } = await filesApi.read(currentId.value, '/server.properties')
+      const line = `motd=${toProperty(motd.value)}`
+      const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, line) : `${content.replace(/\n?$/, '\n')}${line}\n`
+      await filesApi.write(currentId.value, '/server.properties', next)
+    } catch (e) {
+      return fail(e, 'Could not save the message of the day')
+    }
+  }
+  prop.value = toProperty(motd.value)
+  saved.value = motd.value
+  toast({ title: 'Message of the day saved', body: 'Players see it after the next restart' })
+}
+
+const file = ref<HTMLInputElement>()
+function pick(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0]
+  if (!f) return
+  const img = new Image()
+  img.onload = () => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const s = Math.min(img.width, img.height)
+    const ctx = c.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 64, 64)
+    URL.revokeObjectURL(img.src)
+    pushIcon(c.toDataURL('image/png'), () => toast({ title: 'Server icon uploaded', body: 'Cropped to 64×64. It shows after the next restart' }))
+  }
+  img.src = URL.createObjectURL(f)
+  ;(e.target as HTMLInputElement).value = ''
+}
+function removeIcon() {
+  pushIcon(null, () => toast({ title: 'Server icon removed', body: 'The default icon shows after the next restart' }))
+}
+const canIcon = computed(() => can('settings.rename'))
+
+const log = ref(logFiles[0]!.name)
+const logOptions = computed(() => logFiles.map((l) => ({ value: l.name, label: l.name, hint: `${size(l.size)} · ${ago(l.ago)}` })))
+const sharing = ref(false)
+const shared = ref<{ file: string; url: string; problems: Problem[] } | null>(null)
+function share() {
+  if (sharing.value) return
+  sharing.value = true
+  const name = log.value
+  setTimeout(() => {
+    const id = Math.random().toString(36).slice(2, 9)
+    shared.value = { file: name, url: `https://mclo.gs/${id}`, problems: mclogsProblems[name] ?? [] }
+    sharing.value = false
+  }, 900)
+}
+const copied = ref(false)
+function copyLink() {
+  if (!shared.value) return
+  copied.value = true
+  setTimeout(() => (copied.value = false), 1500)
+  navigator.clipboard?.writeText(shared.value.url).catch(() => (copied.value = false))
+}
+</script>
+
+<template>
+  <div class="grid gap-4">
+    <Panel flush>
+      <template #head>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Server list</h2>
+        <span class="text-[12.5px] text-ink-3">What players see before they join</span>
+      </template>
+      <div class="px-4 pt-4 pb-4">
+        <div class="flex items-center gap-3 rounded-[var(--r-inner)] bg-[#1d1d1b] px-3 py-2.5 font-mono text-[12.5px] leading-[18px] text-white">
+          <McServerIcon class="size-12" />
+          <span class="min-w-0 flex-1">
+            <span class="flex items-baseline justify-between gap-3">
+              <span>{{ current().name }}</span>
+              <span class="flex items-center gap-2 text-[#aaa]">
+                {{ current().players }}/{{ current().slots }}
+                <span class="flex items-end gap-[1.5px]">
+                  <i v-for="b in 5" :key="b" class="w-[2px] bg-[#55ff55]" :style="{ height: `${b * 2 + 1}px` }" />
+                </span>
+              </span>
+            </span>
+            <span v-for="(line, i) in lines" :key="i" class="block min-h-[18px] truncate whitespace-pre">
+              <span
+                v-for="(r, j) in line"
+                :key="j"
+                :style="{ color: r.color, fontWeight: r.bold ? 700 : 400, fontStyle: r.italic ? 'italic' : 'normal', textDecoration: [r.under && 'underline', r.strike && 'line-through'].filter(Boolean).join(' ') || 'none' }"
+              >{{ r.text }}</span>
+            </span>
+          </span>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3.5">
+        <span class="min-w-0 flex-1">
+          <span class="block text-[13px] font-medium">Server icon</span>
+          <span class="block text-[12.5px] text-ink-3">Any image works. It's cropped square and shrunk to 64×64</span>
+        </span>
+        <input ref="file" type="file" accept="image/*" class="hidden" @change="pick" />
+        <button v-if="serverIcon" class="btn btn-quiet" :disabled="!canIcon" @click="removeIcon"><Ico name="trash" class="text-[14px]" />Remove</button>
+        <button class="btn btn-quiet" :disabled="!canIcon" @click="file?.click()"><Ico name="upload" class="text-[14px]" />{{ serverIcon ? 'Replace' : 'Upload image' }}</button>
+      </div>
+    </Panel>
+
+    <Panel flush>
+      <template #head>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Message of the day</h2>
+        <span class="text-[12.5px] text-ink-3">Two lines, shown under the name</span>
+      </template>
+      <div class="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
+        <button
+          v-for="c in mcColors"
+          :key="c.code"
+          :title="`${c.name} (§${c.code})`"
+          class="swatch size-[22px] rounded-[6px]"
+          :style="{ background: c.hex }"
+          @mousedown.prevent
+          @click="insert(c.code)"
+        />
+        <span class="mx-1.5 h-5 w-px bg-line" />
+        <button
+          v-for="f in mcFormats"
+          :key="f.code"
+          :title="`${f.name} (§${f.code})`"
+          class="fmt grid size-[26px] place-items-center rounded-[6px] text-[12.5px] text-ink-2 hover:text-ink"
+          :class="{ 'font-bold': f.code === 'l', italic: f.code === 'o', underline: f.code === 'n', 'line-through': f.code === 'm' }"
+          @mousedown.prevent
+          @click="insert(f.code)"
+        >{{ f.label }}</button>
+      </div>
+      <textarea
+        ref="area"
+        v-model="motd"
+        rows="2"
+        spellcheck="false"
+        class="block w-full resize-none bg-transparent px-4 py-3 font-mono text-[13px] leading-[20px] outline-none"
+        placeholder="A Minecraft Server"
+        @input="keepTwoLines"
+      />
+      <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+        <span class="min-w-0 flex-1 text-[12.5px]" :class="tooLong ? 'text-warn' : 'text-ink-3'">
+          {{ tooLong ? 'A line is over 59 characters, so the end gets cut off in the list' : 'Pick a colour or style, then type. Select text first to wrap it' }}
+        </span>
+        <button class="btn btn-quiet" :disabled="!changed" @click="motd = saved">Undo</button>
+        <button class="btn btn-primary" :disabled="!changed" @click="saveMotd">Save</button>
+      </div>
+    </Panel>
+
+    <Panel flush>
+      <template #head>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Share logs</h2>
+        <span class="text-[12.5px] text-ink-3">Upload a log to mclo.gs to get help</span>
+      </template>
+      <div class="flex flex-wrap items-center gap-2 px-4 py-3.5">
+        <Select v-model="log" class="min-w-[240px] flex-1" :options="logOptions" mono />
+        <button class="btn btn-primary" :disabled="sharing" @click="share">
+          <Ico :name="sharing ? 'restart' : 'link'" class="text-[14px]" :class="sharing && 'animate-spin'" />{{ sharing ? 'Uploading…' : 'Share' }}
+        </button>
+      </div>
+      <template v-if="shared">
+        <div class="flex items-center gap-3 border-t border-line px-4 py-3 text-[13px]">
+          <span class="w-16 shrink-0 text-ink-2">Link</span>
+          <button class="copyable group flex min-w-0 flex-1 items-center gap-2 text-left font-mono text-[12.5px]" @click="copyLink">
+            <span class="truncate">{{ shared.url }}</span>
+            <Ico :name="copied ? 'check' : 'copy'" class="shrink-0 text-[14px] text-ink-3 group-hover:text-ink" />
+          </button>
+          <a class="btn btn-quiet h-8" :href="shared.url" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Open</a>
+        </div>
+        <div class="border-t border-line px-4 py-3.5">
+          <p class="text-[13px] font-medium">{{ shared.problems.length ? `mclo.gs found ${shared.problems.length} problem${shared.problems.length > 1 ? 's' : ''} in ${shared.file}` : `mclo.gs found no problems in ${shared.file}` }}</p>
+          <ul v-if="shared.problems.length" class="mt-3 grid gap-3">
+            <li v-for="p in shared.problems" :key="p.message" class="flex gap-3">
+              <Ico name="warning" class="mt-[3px] shrink-0 text-[14px] text-warn" />
+              <span class="min-w-0">
+                <span class="block text-[13px]">{{ p.message }}</span>
+                <span v-for="s in p.solutions" :key="s" class="block text-[12.5px] leading-[19px] text-ink-2">{{ s }}</span>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </template>
+      <p v-else class="border-t border-line px-4 py-3 text-[12.5px] text-ink-3">The link is public, so anyone you send it to can read the log. Addresses and IPs are hidden by mclo.gs.</p>
+    </Panel>
+    <BedrockPanel />
+  </div>
+</template>
+
+<style scoped>
+.swatch {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.swatch:active,
+.fmt:active {
+  transform: scale(0.92);
+}
+.fmt {
+  transition:
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 150ms,
+    color 150ms;
+}
+.fmt:hover {
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+</style>
