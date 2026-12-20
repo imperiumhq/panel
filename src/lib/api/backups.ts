@@ -1,0 +1,91 @@
+import { reactive } from 'vue'
+import { currentId } from '../app/data'
+import { backups, type Backup as Row } from '../data'
+import { toast } from '../toast'
+import { message, titleFor } from './client'
+import type { Backup } from './contract'
+import { backupsApi } from './server'
+
+export const backupState = reactive({ loading: false, error: '' })
+
+const minutes = (t: string) => Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60_000))
+
+export const toRow = (b: Backup): Row => ({
+  id: Number(b.id),
+  name: b.name,
+  ago: minutes(b.createdAt),
+  size: b.bytes ?? 0,
+  kind: /^before\b/i.test(b.name) ? 'Before update' : 'Manual',
+  where: 'Node',
+  locked: b.locked,
+})
+
+const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: message(e), tone: 'bad' }, 5200)
+
+export async function loadBackups() {
+  backupState.loading = true
+  backupState.error = ''
+  try {
+    const list = await backupsApi.list(currentId.value)
+    backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
+  } catch (e) {
+    backups.splice(0, backups.length)
+    backupState.error = message(e)
+  } finally {
+    backupState.loading = false
+  }
+}
+
+export async function createBackup(name: string, locked: boolean) {
+  try {
+    const b = await backupsApi.create(currentId.value, name, locked)
+    const row = toRow(b)
+    backups.unshift(row)
+    return row
+  } catch (e) {
+    fail(e, 'The backup did not finish')
+    return null
+  }
+}
+
+export async function restoreBackup(b: Row, truncate: boolean) {
+  try {
+    await backupsApi.restore(currentId.value, String(b.id), truncate)
+    return true
+  } catch (e) {
+    fail(e, `Could not restore ${b.name}`)
+    return false
+  }
+}
+
+export async function deleteBackup(b: Row) {
+  try {
+    await backupsApi.remove(currentId.value, String(b.id))
+    const i = backups.indexOf(b)
+    if (i >= 0) backups.splice(i, 1)
+    return true
+  } catch (e) {
+    fail(e, `Could not delete ${b.name}`)
+    return false
+  }
+}
+
+export async function lockBackup(b: Row, locked: boolean) {
+  try {
+    const r = await backupsApi.update(currentId.value, String(b.id), { locked })
+    b.locked = r.locked
+    return true
+  } catch (e) {
+    fail(e, locked ? 'Could not lock it' : 'Could not unlock it')
+    return false
+  }
+}
+
+export async function downloadBackup(b: Row) {
+  try {
+    const { url } = await backupsApi.downloadUrl(currentId.value, String(b.id))
+    window.open(url, '_blank', 'noopener')
+  } catch (e) {
+    fail(e, `Could not download ${b.name}`)
+  }
+}
