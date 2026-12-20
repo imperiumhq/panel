@@ -6,6 +6,7 @@ import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
+import LoginStylePanel from './LoginStylePanel.vue'
 import { toast } from '../../../lib/toast'
 import { applyBrand } from '../../../lib/brand'
 import { ApiError, message } from '../../../lib/api/client'
@@ -40,7 +41,7 @@ async function save() {
     const b = await adminApi.saveBranding({ accent: d.accent.trim(), ...(d.hide !== base.hide ? { hideAttribution: d.hide } : {}) })
     Object.assign(base, { accent: b.accent, hide: b.hideAttribution })
     Object.assign(d, base)
-    applyBrand({ name: b.name || 'Imperium', logoUrl: b.logoUrl || null, accent: b.accent || null, hideAttribution: b.hideAttribution && b.hideAttributionLicensed })
+    applyBrand({ name: b.name || 'Imperium', logoUrl: b.logoUrl || null, accent: b.accent || null, hideAttribution: b.hideAttribution && b.hideAttributionLicensed, login: b.login })
     toast({ title: 'Branding saved' })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 402 ? 'Hiding the label needs an Enterprise license.' : message(e)
@@ -74,4 +75,5 @@ async function save() {
       <button class="btn btn-primary ml-auto h-8" :disabled="!dirty || busy" @click="save"><Spin v-if="busy" />Save branding</button>
     </template>
   </Panel>
+  <LoginStylePanel v-if="ready" />
 </template>

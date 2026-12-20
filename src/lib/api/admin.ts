@@ -31,7 +31,7 @@ import {
   type Template,
 } from '../admin/data'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, LicenseStatus, Page, ScimStatus, SsoSettings } from './contract'
+import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, LicenseStatus, LoginStyle, Page, ScimStatus, SsoSettings } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -91,6 +91,7 @@ export type ApiServer = {
   software: string
   version: string
   status: string | null
+  public?: boolean
   owner: { id: string; username: string }
   node: { id: string; name: string }
   template: { id: string; name: string }
@@ -170,7 +171,7 @@ export const adminApi = {
   endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
   servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number }) => api.get<Page<ApiServer>>('/admin/servers', q),
-  updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
+  updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean; public?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
   suspendServer: (id: string, suspended: boolean, reason?: string) => api.post<ApiServer>(`/admin/servers/${enc(id)}/suspend`, { suspended, reason }),
   transferServer: (id: string, node: string, allocation?: string) => api.post<{ id: string; status: string; to: { id: string; name: string }; allocation: { ip: string; port: number } }>(`/admin/servers/${enc(id)}/transfer`, { node, allocation }),
   nodes: () => api.get<ApiNode[]>('/admin/nodes'),
@@ -212,6 +213,9 @@ export const adminApi = {
   setRetention: (days: number | null) => api.put<AuditRetention>('/admin/audit/retention', { days }),
   branding: () => api.get<BrandingSettings>('/admin/branding'),
   saveBranding: (b: Partial<{ name: string; logoUrl: string; accent: string; hideAttribution: boolean }>) => api.put<BrandingSettings>('/admin/branding', b),
+  saveLogin: (b: Partial<{ style: LoginStyle; tagline: string; showServers: boolean }>) => api.put<BrandingSettings>('/admin/branding/login', b),
+  uploadBackground: (file: Blob) => api.put<BrandingSettings>('/admin/branding/background', file),
+  removeBackground: () => api.del<BrandingSettings>('/admin/branding/background'),
 }
 
 export const auditExportUrl = (format: 'csv' | 'jsonl', from?: string, to?: string) => {
