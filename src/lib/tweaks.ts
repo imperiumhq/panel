@@ -1,5 +1,8 @@
 import { reactive, watch } from 'vue'
 
+export type ThemeAccent = { accent?: string; deep?: string; tint?: string }
+export const themeLayer = reactive<{ light: ThemeAccent; dark: ThemeAccent; sans: string; mono: string }>({ light: {}, dark: {}, sans: '', mono: '' })
+
 export const options = {
   icons: ['lucide', 'tabler', 'phosphor', 'phosphor-duotone', 'phosphor-fill', 'solar-linear', 'solar-duotone', 'heroicons', 'iconoir', 'mingcute', 'hugeicons', 'fontawesome', 'fontawesome-regular', 'reicon'],
   layout: ['side', 'top'],
@@ -39,6 +42,7 @@ export type Tweaks = { -readonly [K in keyof O]: O[K][number] } & {
   consoleSize: number
   consoleBar: boolean
   theme: 'light' | 'dark' | 'system'
+  themePackage: string
 }
 
 export const defaults: Tweaks = {
@@ -76,6 +80,7 @@ export const defaults: Tweaks = {
   consoleSize: 12,
   consoleBar: true,
   theme: 'light',
+  themePackage: '',
 }
 
 export const presets: { name: string; note: string; t: Partial<Tweaks> }[] = [
@@ -124,7 +129,7 @@ const urlLayout = new URLSearchParams(location.search).get('layout')
 if (urlLayout === 'top' || urlLayout === 'side') tweaks.layout = urlLayout
 
 export function applyPreset(p: Partial<Tweaks>) {
-  Object.assign(tweaks, defaults, { theme: tweaks.theme, layout: tweaks.layout, consoleBar: tweaks.consoleBar }, p)
+  Object.assign(tweaks, defaults, { theme: tweaks.theme, layout: tweaks.layout, consoleBar: tweaks.consoleBar, themePackage: tweaks.themePackage }, p)
 }
 
 export function randomize() {
@@ -183,9 +188,16 @@ export function apply() {
   const s = r.style
   const dark = isDark()
   const [a, d, t] = accents[tweaks.accent]
-  s.setProperty('--color-accent', dark && tweaks.accent === 'graphite' ? '#d4d4d8' : a)
-  s.setProperty('--color-accent-deep', dark ? `color-mix(in srgb, ${a} 55%, #fff)` : d)
-  s.setProperty('--color-accent-tint', dark ? `color-mix(in srgb, ${a} 22%, #161616)` : t)
+  const ta = tweaks.accent === defaults.accent ? themeLayer[dark ? 'dark' : 'light'] : {}
+  if (ta.accent) {
+    s.setProperty('--color-accent', ta.accent)
+    s.setProperty('--color-accent-deep', ta.deep ?? (dark ? `color-mix(in srgb, ${ta.accent} 55%, #fff)` : `color-mix(in srgb, ${ta.accent} 82%, #000)`))
+    s.setProperty('--color-accent-tint', ta.tint ?? (dark ? `color-mix(in srgb, ${ta.accent} 22%, #161616)` : `color-mix(in srgb, ${ta.accent} 12%, #fff)`))
+  } else {
+    s.setProperty('--color-accent', dark && tweaks.accent === 'graphite' ? '#d4d4d8' : a)
+    s.setProperty('--color-accent-deep', dark ? `color-mix(in srgb, ${a} 55%, #fff)` : d)
+    s.setProperty('--color-accent-tint', dark ? `color-mix(in srgb, ${a} 22%, #161616)` : t)
+  }
   r.dataset.theme = dark ? 'dark' : 'light'
   r.style.colorScheme = dark ? 'dark' : 'light'
   const [ctl, card, inner, sm] = radii[tweaks.radius]
@@ -193,8 +205,8 @@ export function apply() {
   s.setProperty('--r-card', `${card}px`)
   s.setProperty('--r-inner', `${inner}px`)
   s.setProperty('--r-sm', `${sm}px`)
-  s.setProperty('--font-sans', `${fonts[tweaks.font]}, system-ui, sans-serif`)
-  s.setProperty('--font-mono', `${monos[tweaks.mono]}, ui-monospace, monospace`)
+  s.setProperty('--font-sans', `${tweaks.font === defaults.font && themeLayer.sans ? themeLayer.sans : fonts[tweaks.font]}, system-ui, sans-serif`)
+  s.setProperty('--font-mono', `${tweaks.mono === defaults.mono && themeLayer.mono ? themeLayer.mono : monos[tweaks.mono]}, ui-monospace, monospace`)
   s.setProperty('--icon-stroke', String(tweaks.iconStroke))
   s.setProperty('--glass-blur', `${tweaks.glassBlur}px`)
   const [navH, navGap, groupGap] = densities[tweaks.density]
@@ -215,3 +227,4 @@ export function apply() {
 }
 
 watch(tweaks, apply, { deep: true, immediate: true })
+watch(themeLayer, apply, { deep: true })
