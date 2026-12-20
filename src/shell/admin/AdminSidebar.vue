@@ -31,7 +31,7 @@ const dual = computed(() => style.value === 'dual')
 const minimal = computed(() => style.value === 'minimal')
 const pane = ref<string>(currentGroup.value.id)
 watch(currentGroup, (g) => (pane.value = g.id))
-const paneGroup = computed(() => adminGroups.find((g) => g.id === pane.value) ?? adminGroups[0])
+const paneGroup = computed(() => adminGroups.value.find((g) => g.id === pane.value) ?? adminGroups.value[0]!)
 
 const width = computed(() => (rail.value ? '64px' : dual.value ? 'calc(var(--side-w) + 4px)' : 'var(--side-w)'))
 
@@ -65,15 +65,16 @@ function iconCls(on: boolean) {
 }
 
 function visit(id: string) {
-  const ext = adminGroups.flatMap((g) => g.items).find((i) => i.id === id)?.to
-  go(ext ?? (id ? `admin/${id}` : 'admin'))
+  const it = adminGroups.value.flatMap((g) => g.items).find((i) => i.id === id)
+  if (it?.run) it.run()
+  else go(it?.to ?? (id ? `admin/${id}` : 'admin'))
   emit('close')
 }
 
 function groupItems(g: NavGroup) {
   return g.id === 'overview' ? [] : g.items.filter((i) => !i.perm || canAdmin(i.perm as never))
 }
-const shownGroups = computed(() => adminGroups.filter((g) => g.id === 'overview' || groupItems(g).length))
+const shownGroups = computed(() => adminGroups.value.filter((g) => g.id === 'overview' || groupItems(g).length))
 
 const userMenu = [
   { label: 'Your account', icon: 'players' as const, run: () => go('account/profile') },

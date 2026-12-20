@@ -6,7 +6,9 @@ import Lockup from '../shell/ui/Lockup.vue'
 import SideNav, { type NavGroup } from './side/SideNav.vue'
 import { limits, state } from '../lib/runtime'
 import { current, me, servers } from '../lib/app/data'
-import { managePages, pagesFor } from '../lib/features'
+import { sidebarGroups, type SidebarEntry } from '../lib/plugins/registry'
+import { serverGroups } from '../lib/plugins/core'
+import { openExternal } from '../lib/plugins/links'
 import ServerIcon from './ui/ServerIcon.vue'
 import { tweaks } from '../lib/tweaks'
 import { go as goPage, page, type Page } from '../lib/nav'
@@ -20,43 +22,19 @@ import type { MenuItem } from './ui/Menu.vue'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const item = (n: Page, i: NavGroup['items'][number]['i'], extra: Partial<NavGroup['items'][number]> = {}) => ({
-  id: n,
-  n,
-  i,
-  on: page.value === n,
-  run: () => (page.value = n),
-  ...extra,
-})
-
-const icons: Record<Page, NavGroup['items'][number]['i']> = {
-  Overview: 'grid',
-  Console: 'console',
-  Files: 'files',
-  Content: 'mods',
-  Players: 'players',
-  Map: 'map',
-  Performance: 'cpu',
-  Tools: 'wrench',
-  Backups: 'backups',
-  Automation: 'schedules',
-  Usage: 'disk',
-  Settings: 'settings',
-  Activity: 'activity',
+const toItem = (e: SidebarEntry): NavGroup['items'][number] => {
+  const live = e.live?.()
+  return {
+    id: e.id,
+    n: e.label,
+    i: e.icon,
+    on: !!e.page && page.value === e.page,
+    run: () => (e.page ? (page.value = e.page as Page) : e.href && openExternal(e.href)),
+    ...(live !== undefined ? { live } : {}),
+  }
 }
 
-const groups = computed<NavGroup[]>(() => [
-  {
-    name: 'Server',
-    icon: 'server',
-    items: pagesFor(current().game).map((p) => item(p, icons[p], p === 'Players' && state.power === 'running' ? { live: current().players } : {})),
-  },
-  {
-    name: 'Manage',
-    icon: 'settings',
-    items: managePages.map((p) => item(p, icons[p])),
-  },
-])
+const groups = computed<NavGroup[]>(() => sidebarGroups('server', serverGroups).map((g) => ({ name: g.name, icon: g.icon, items: g.items.map(toItem) })))
 
 const userMenu = computed<MenuItem[]>(() => [
   { label: 'Your account', icon: 'players', run: () => go('account/profile') },

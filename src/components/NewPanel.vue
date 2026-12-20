@@ -3,37 +3,30 @@ import McServerIcon from './ui/McServerIcon.vue'
 import Logo from './ui/Logo.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usePageTransition } from '../lib/motion'
-import Console from './Console.vue'
 import Ico from './Ico.vue'
 import Sidebar from './Sidebar.vue'
-import UsageRail from './UsageRail.vue'
 import LoaderIcon from './ui/LoaderIcon.vue'
 import ThemeSwitch from './ui/ThemeSwitch.vue'
-import BackupsPage from '../pages/BackupsPage.vue'
-import FilesPage from '../pages/FilesPage.vue'
-import PlayersPage from '../pages/PlayersPage.vue'
-import OverviewPage from '../pages/OverviewPage.vue'
-import ContentPage from '../pages/ContentPage.vue'
-import ActivityPage from '../pages/ActivityPage.vue'
-import SettingsPage from '../pages/SettingsPage.vue'
-import SchedulesPage from '../pages/SchedulesPage.vue'
-import MapPage from '../pages/MapPage.vue'
-import PerformancePage from '../pages/PerformancePage.vue'
-import ToolsPage from '../pages/ToolsPage.vue'
-import UsagePage from '../pages/UsagePage.vue'
-import { managePages, pagesFor } from '../lib/features'
 import ConsoleBar from './ConsoleBar.vue'
 import ConsolePrompts from './ConsolePrompts.vue'
 import { consoleOpen } from '../lib/consolebar'
 import { tweaks } from '../lib/tweaks'
-import { page, type Page } from '../lib/nav'
+import { isPluginPage, page, type Page } from '../lib/nav'
 import { fmtUptime, limits, power, state, uptime } from '../lib/runtime'
 import { current } from '../lib/app/data'
 import ServerIcon from './ui/ServerIcon.vue'
+import '../pages/index'
+import PluginMount from './plugins/PluginMount.vue'
+import SlotOutlet from './plugins/SlotOutlet.vue'
+import { pages as pageRegistry, parseKey, sidebarGroups } from '../lib/plugins/registry'
+import { ext } from '../lib/plugins/host'
+import { serverGroups } from '../lib/plugins/core'
 
 withDefaults(defineProps<{ layout?: 'top' | 'side' }>(), { layout: 'top' })
 
-const groups = computed<Page[][]>(() => [pagesFor(current().game), managePages])
+const groups = computed(() => sidebarGroups('server', serverGroups).map((g) => g.items.filter((e) => e.page)))
+const entry = computed(() => pageRegistry.find(page.value))
+const title = computed(() => entry.value?.title ?? (isPluginPage(page.value) ? (ext.runtimes[parseKey(page.value)?.plugin ?? '']?.info.name ?? 'Plugin page') : page.value))
 
 const stateText = { running: 'Running', starting: 'Starting', stopping: 'Stopping', offline: 'Offline' }
 const stateDot = { running: 'bg-good', starting: 'bg-warn', stopping: 'bg-warn', offline: 'bg-ink-3' }
@@ -71,7 +64,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
           <Ico name="right" class="hidden text-[14px] text-ink-3/60 sm:block" />
           <span class="truncate text-ink-3">{{ current().name }}</span>
           <Ico name="right" class="text-[14px] text-ink-3/60" />
-          <span class="font-medium">{{ page }}</span>
+          <span class="font-medium">{{ title }}</span>
           <div class="ml-auto flex items-center gap-1">
             <ThemeSwitch class="mr-1.5 hidden sm:flex" />
             <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex"><Ico name="docs" class="text-[15px]" />Docs</button>
@@ -145,42 +138,27 @@ onBeforeUnmount(() => document.removeEventListener('keydown', bringBack))
           </div>
         </section>
 
+        <SlotOutlet name="server.header" class="mb-4" />
+
         <div v-if="layout === 'top'" class="sheet mb-4 flex items-center gap-1 p-1">
           <template v-for="(g, gi) in groups" :key="gi">
             <span v-if="gi" class="mx-1 h-4 w-px bg-line" />
             <button
               v-for="t in g"
-              :key="t"
+              :key="t.id"
               class="relative h-8 rounded-[var(--r-ctl)] px-3 text-[13px] font-medium transition-colors"
-              :class="page === t ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-ink-3 hover:text-ink'"
-              @click="page = t as Page"
+              :class="page === t.page ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-ink-3 hover:text-ink'"
+              @click="page = t.page as Page"
             >
-              {{ t }}
+              {{ t.label }}
             </button>
           </template>
         </div>
 
         <Transition v-bind="pt" @before-enter="shown = page">
-          <OverviewPage v-if="page === 'Overview'" key="Overview" />
-          <div v-else-if="page === 'Console'" key="Console" class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_348px]">
-            <div class="relative h-[600px] lg:h-auto lg:min-h-[calc(100vh-260px)]">
-              <div class="h-full lg:absolute lg:inset-0">
-                <Console />
-              </div>
-            </div>
-            <UsageRail />
-          </div>
-          <FilesPage v-else-if="page === 'Files'" key="Files" />
-          <ContentPage v-else-if="page === 'Content'" key="Content" />
-          <PlayersPage v-else-if="page === 'Players'" key="Players" />
-          <MapPage v-else-if="page === 'Map'" key="Map" />
-          <PerformancePage v-else-if="page === 'Performance'" key="Performance" />
-          <ToolsPage v-else-if="page === 'Tools'" key="Tools" />
-          <UsagePage v-else-if="page === 'Usage'" key="Usage" />
-          <BackupsPage v-else-if="page === 'Backups'" key="Backups" />
-          <SchedulesPage v-else-if="page === 'Automation'" key="Automation" />
-          <SettingsPage v-else-if="page === 'Settings'" key="Settings" />
-          <ActivityPage v-else key="Activity" />
+          <component :is="entry.mount.component" v-if="entry && entry.mount.kind === 'component' && entry.owner === 'core'" :key="page" />
+          <PluginMount v-else-if="entry" :key="page" :entry="entry" />
+          <PluginMount v-else :key="page" :missing="page" />
         </Transition>
       </main>
       <ConsolePrompts />
