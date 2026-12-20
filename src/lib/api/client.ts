@@ -65,6 +65,7 @@ export const api = {
 const offline = new Set(['node_unlinked', 'node_offline', 'daemon_error'])
 
 export function message(e: unknown) {
+  if (e instanceof ApiError && e.code === 'demo_read_only') return `${e.message} Self-host Imperium to do this for real.`
   if (e instanceof ApiError) return e.message
   return 'Something went wrong. Try again in a moment.'
 }
@@ -75,6 +76,7 @@ export function nodeDown(e: unknown) {
 
 export function titleFor(e: unknown, fallback: string) {
   if (nodeDown(e)) return 'The node is not reachable'
+  if (e instanceof ApiError && e.code === 'demo_read_only') return 'Not in the demo'
   if (e instanceof ApiError && e.status === 403) return 'Not allowed'
   return fallback
 }
