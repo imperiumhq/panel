@@ -1,49 +1,19 @@
 <script setup lang="ts">
-import { canCreate, canImport } from '../../lib/app/policy'
 import { computed, nextTick, ref, watch } from 'vue'
-import Ico, { type IconRole } from '../../components/Ico.vue'
+import Ico from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
-import { currentId, servers } from '../../lib/app/data'
-import { go, openServer } from '../../lib/app/route'
-import { signOut } from '../../lib/api/session'
-import { openCustomize, palette } from '../../lib/app/ui'
-import { tweaks } from '../../lib/tweaks'
+import { palette } from '../../lib/app/ui'
+import { palette as registry, type PaletteItem } from '../../lib/plugins/registry'
+import '../../lib/plugins/core'
 
-type Item = { id: string; group: string; label: string; hint?: string; icon?: IconRole; game?: string; loader?: string; src?: string; dot?: string; run: () => void }
+type Item = PaletteItem
 
 const q = ref('')
 const active = ref(0)
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
 
-const cur = computed(() => servers.find((x) => x.id === currentId.value))
-
-const all = computed<Item[]>(() => [
-  ...(canCreate.value ? [{ id: 'a-new', group: 'Servers', label: 'New server', icon: 'plus', run: () => go('new') } as Item] : []),
-  ...servers.map((s) => ({
-    id: `s-${s.id}`,
-    group: 'Servers',
-    label: s.name,
-    hint: s.address,
-    game: s.game,
-    loader: s.loader,
-    src: s.icon,
-    dot: s.power === 'running' ? 'bg-good' : s.power === 'offline' ? 'bg-ink-3' : 'bg-warn',
-    run: () => openServer(undefined, s.id),
-  })),
-  ...(cur.value ? ['Overview', 'Console', 'Files', 'Content', 'Players', 'Backups', 'Automation', 'Settings', 'Activity'] : []).map((n) => ({ id: `sp-${n}`, group: cur.value!.name, label: n, icon: ({ Overview: 'grid', Console: 'console', Files: 'files', Content: 'mods', Players: 'players', Backups: 'backups', Automation: 'schedules', Settings: 'settings', Activity: 'activity' } as Record<string, IconRole>)[n], run: () => openServer(n === 'Overview' ? undefined : n, cur.value!.id) })),
-  { id: 'p-home', group: 'Go to', label: 'Home', icon: 'home', run: () => go('home') },
-  { id: 'p-notes', group: 'Go to', label: 'Notifications', icon: 'bell', run: () => go('notifications') },
-  { id: 'p-profile', group: 'Go to', label: 'Profile', hint: 'Account', icon: 'players', run: () => go('account/profile') },
-  { id: 'p-sec', group: 'Go to', label: 'Security', hint: 'Password, two-step, passkeys', icon: 'shield', run: () => go('account/security') },
-  { id: 'p-api', group: 'Go to', label: 'API keys', hint: 'Account', icon: 'key', run: () => go('account/api') },
-  { id: 'p-ssh', group: 'Go to', label: 'SSH keys', hint: 'Account', icon: 'terminal', run: () => go('account/ssh') },
-  { id: 'p-act', group: 'Go to', label: 'Activity', hint: 'Account', icon: 'activity', run: () => go('account/activity') },
-  ...(canImport.value ? [{ id: 'p-import', group: 'Admin', label: 'Import from Pterodactyl', icon: 'swap', run: () => go('import') } as Item] : []),
-  { id: 'a-theme', group: 'Actions', label: tweaks.theme === 'dark' ? 'Switch to light' : 'Switch to dark', icon: tweaks.theme === 'dark' ? 'sun' : 'moon', run: () => (tweaks.theme = tweaks.theme === 'dark' ? 'light' : 'dark') },
-  { id: 'a-custom', group: 'Actions', label: 'Customize the panel', icon: 'palette', run: () => openCustomize() },
-  { id: 'a-out', group: 'Actions', label: 'Sign out', icon: 'logout', run: () => signOut() },
-])
+const all = computed<Item[]>(() => registry.list().flatMap((e) => e.items()))
 
 const shown = computed(() => {
   const t = q.value.trim().toLowerCase()

@@ -10,6 +10,7 @@ import Loaded from '../components/skel/Loaded.vue'
 import Head from '../components/ui/Head.vue'
 import Logo from '../components/ui/Logo.vue'
 import Panel from '../components/ui/Panel.vue'
+import SlotOutlet from '../components/plugins/SlotOutlet.vue'
 import { consoleOpen } from '../lib/consolebar'
 import { ago, backups } from '../lib/data'
 import { send, state } from '../lib/runtime'
@@ -98,7 +99,8 @@ const crashes = ref(false)
 
 <template>
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_348px]">
-    <div class="flex min-w-0 flex-col gap-4">
+    <SlotOutlet name="server.overview" class="min-w-0">
+      <template #stats>
       <section class="sheet p-1.5">
         <Loaded>
           <template #skeleton>
@@ -121,9 +123,11 @@ const crashes = ref(false)
         </Loaded>
         <CrashHelp v-if="crashes" :reports="liveCrashes" @close="crashes = false" />
       </section>
+      </template>
 
-      <PerformancePanel />
+      <template #performance><PerformancePanel /></template>
 
+      <template #activity>
       <div class="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel title="Recent activity" flush>
           <template #actions>
@@ -175,7 +179,8 @@ const crashes = ref(false)
           </div>
         </Panel>
       </div>
-    </div>
+      </template>
+    </SlotOutlet>
     <div class="flex flex-col gap-4">
       <UsageRail />
     </div>

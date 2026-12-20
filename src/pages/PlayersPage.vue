@@ -9,6 +9,8 @@ import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
 import Toggle from '../components/ui/Toggle.vue'
 import Menu, { type MenuItem } from '../components/ui/Menu.vue'
+import { actions, CORE } from '../lib/plugins/registry'
+import { runAction } from '../lib/plugins/host'
 import Modal from '../components/ui/Modal.vue'
 import Empty from '../components/ui/Empty.vue'
 import { toast } from '../lib/toast'
@@ -178,14 +180,22 @@ function copyUuid(p: Row) {
 }
 
 function items(p: Row): MenuItem[] {
-  return [
-    { label: p.op ? 'Remove operator' : 'Make operator', icon: 'crown', run: () => void op(p) },
-    { label: p.listed ? 'Take off whitelist' : 'Add to whitelist', icon: 'check', run: () => void list(p) },
-    { label: 'Copy UUID', icon: 'copy', run: () => copyUuid(p) },
-    ...(isOnline(p) ? [{ label: 'Kick', icon: 'logout' as const, run: () => kick(p) }] : []),
-    { sep: true, label: '' },
-    { label: p.banned ? 'Unban' : 'Ban…', icon: 'ban', danger: !p.banned, run: () => ban(p) },
-  ]
+  const core: Record<string, MenuItem | null> = {
+    op: { label: p.op ? 'Remove operator' : 'Make operator', icon: 'crown', run: () => void op(p) },
+    whitelist: { label: p.listed ? 'Take off whitelist' : 'Add to whitelist', icon: 'check', run: () => void list(p) },
+    uuid: { label: 'Copy UUID', icon: 'copy', run: () => copyUuid(p) },
+    kick: isOnline(p) ? { label: 'Kick', icon: 'logout', run: () => kick(p) } : null,
+    ban: { label: p.banned ? 'Unban' : 'Ban…', icon: 'ban', danger: !p.banned, run: () => ban(p) },
+  }
+  const ctx = { player: { name: p.name, id: p.id ?? null, online: isOnline(p) } }
+  const out: MenuItem[] = []
+  for (const a of actions.list((e) => e.where === 'player.menu')) {
+    const m = a.owner === CORE ? core[a.id] : { label: a.label, icon: a.icon ?? 'plugins', danger: a.danger, run: () => runAction(a, ctx) }
+    if (!m) continue
+    if (a.sep) out.push({ sep: true, label: '' })
+    out.push(m)
+  }
+  return out
 }
 
 async function add() {
