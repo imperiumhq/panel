@@ -190,6 +190,10 @@ const info = (p: Permission) => permissionInfo[p]
           <Ico :name="ver.icon" class="mt-px shrink-0 text-[14px]" :class="ver.tone" />
           <span><span class="font-medium text-ink">{{ ver.text }}</span><template v-if="ver.detail">. {{ ver.detail }}</template><template v-if="review.review.verification.status === 'unverified'">. Only turn it on if you trust where it came from.</template></span>
         </p>
+        <p v-if="item.packageHash" class="flex items-start gap-2 text-ink-2">
+          <Ico name="filecode" class="mt-px shrink-0 text-[14px] text-ink-3" />
+          <span class="min-w-0">SHA-256 <span class="break-all font-mono text-[12px] text-ink">{{ item.packageHash }}</span></span>
+        </p>
         <p v-if="ver?.revoked" class="flex items-start gap-2 text-ink-2">
           <Ico name="ban" class="mt-px shrink-0 text-[14px] text-bad" />
           <span><span class="font-medium text-ink">Revoked by Imperium</span>. {{ ver.revoked }}</span>
