@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Ico from '../../../components/Ico.vue'
+import Ico, { type IconRole } from '../../../components/Ico.vue'
 import Dialog from '../../ui/Dialog.vue'
 
-const props = withDefaults(defineProps<{ title: string; body?: string; word: string; action: string; danger?: boolean }>(), { danger: true })
+const props = withDefaults(defineProps<{ title: string; body?: string; word: string; action: string; danger?: boolean; icon?: IconRole }>(), { danger: true, icon: 'trash' })
 const emit = defineEmits<{ close: []; confirm: [] }>()
 const typed = ref('')
 const ok = computed(() => typed.value.trim() === props.word)
@@ -19,7 +19,7 @@ const ok = computed(() => typed.value.trim() === props.word)
     <template #foot>
       <button class="btn btn-quiet h-8" @click="emit('close')">Cancel</button>
       <button class="btn ml-auto h-8" :class="danger ? 'bg-bad text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_0_0_1px_color-mix(in_srgb,var(--color-bad)_80%,#000)] hover:bg-[color-mix(in_srgb,var(--color-bad)_90%,#000)]' : 'btn-primary'" :disabled="!ok" @click="emit('confirm')">
-        <Ico v-if="danger" name="trash" class="text-[14px]" />{{ action }}
+        <Ico v-if="danger" :name="icon" class="text-[14px]" />{{ action }}
       </button>
     </template>
   </Dialog>
