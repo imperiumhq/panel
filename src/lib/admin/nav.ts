@@ -2,11 +2,13 @@ import { computed, reactive } from 'vue'
 import type { IconRole } from '../../components/Ico.vue'
 import { go, parts } from '../app/route'
 import { nodes, servers, users } from './data'
+import { CORE, pages, parseKey, sidebar, sidebarGroups } from '../plugins/registry'
+import { openExternal } from '../plugins/links'
 
-export type NavItem = { id: string; n: string; i: IconRole; to?: string; count?: () => number | undefined; alert?: () => boolean; perm?: string }
+export type NavItem = { id: string; n: string; i: IconRole; to?: string; count?: () => number | undefined; alert?: () => boolean; perm?: string; run?: () => void }
 export type NavGroup = { id: string; name: string; i: IconRole; items: NavItem[] }
 
-export const adminGroups: NavGroup[] = [
+const adminCore: NavGroup[] = [
   { id: 'overview', name: 'Overview', i: 'grid', items: [{ id: '', n: 'Overview', i: 'grid' }] },
   {
     id: 'infra',
@@ -51,18 +53,41 @@ export const adminGroups: NavGroup[] = [
       { id: 'api', n: 'API keys', i: 'key', perm: 'admin' },
       { id: 'announcements', n: 'Announcements', i: 'megaphone', perm: 'admin' },
       { id: 'updates', n: 'Updates', i: 'update', perm: 'admin' },
+      { id: 'plugins', n: 'Plugins', i: 'plugins', perm: 'admin' },
+      { id: 'themes', n: 'Themes', i: 'palette', perm: 'admin' },
       { id: 'audit', n: 'Audit log', i: 'scroll', perm: 'admin.audit' },
       { id: 'license', n: 'License', i: 'tag', perm: 'admin' },
     ],
   },
 ]
 
-export const adminItems = adminGroups.flatMap((g) => g.items)
+for (const g of adminCore) for (const it of g.items) sidebar.add({ id: it.id, label: it.n, icon: it.i, area: 'admin', group: g.id, href: it.to, perm: it.perm, count: it.count, alert: it.alert })
+
+export const adminGroups = computed<NavGroup[]>(() =>
+  sidebarGroups(
+    'admin',
+    adminCore.map((g) => ({ id: g.id, name: g.name, icon: g.i })),
+  ).map((g) => ({
+    id: g.id,
+    name: g.name,
+    i: g.icon,
+    items: g.items.map((e) =>
+      e.owner === CORE
+        ? { id: e.id, n: e.label, i: e.icon, to: e.href, perm: e.perm, count: e.count, alert: e.alert }
+        : { id: e.page ?? e.id, n: e.label, i: e.icon, run: e.page ? undefined : () => e.href && openExternal(e.href) },
+    ),
+  })),
+)
+const adminItems = computed(() => adminGroups.value.flatMap((g) => g.items))
+const pluginItem = (id: string): NavItem | undefined => {
+  const k = parseKey(id)
+  return k ? { id, n: pages.find(id)?.title ?? 'Plugin', i: pages.find(id)?.icon ?? 'plugins' } : undefined
+}
 export const section = computed(() => (parts.value[0] === 'admin' ? (parts.value[1] ?? '') : ''))
 export const sub = computed(() => parts.value[2] ?? '')
 export const tab = computed(() => parts.value[3] ?? '')
-export const currentItem = computed(() => adminItems.find((i) => i.id === section.value) ?? adminItems[0])
-export const currentGroup = computed(() => adminGroups.find((g) => g.items.some((i) => i.id === section.value)) ?? adminGroups[0])
+export const currentItem = computed<NavItem>(() => adminItems.value.find((i) => i.id === section.value) ?? pluginItem(section.value) ?? adminItems.value[0]!)
+export const currentGroup = computed(() => adminGroups.value.find((g) => g.items.some((i) => i.id === section.value)) ?? adminGroups.value[0]!)
 
 export const intent = reactive<{ status?: string; node?: string; owner?: string; invite?: boolean; add?: boolean }>({})
 

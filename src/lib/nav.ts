@@ -1,13 +1,18 @@
 import { ref, watch } from 'vue'
 
 export const pages = ['Overview', 'Console', 'Files', 'Content', 'Players', 'Map', 'Performance', 'Tools', 'Backups', 'Automation', 'Usage', 'Settings', 'Activity'] as const
-export type Page = (typeof pages)[number]
+export type CorePage = (typeof pages)[number]
+export type PluginPage = `p:${string}:${string}`
+export type Page = CorePage | PluginPage
+const pluginRe = /^p:[a-z0-9.-]+:[a-z0-9-]+$/
+export const isPluginPage = (p: string): p is PluginPage => pluginRe.test(p)
 
 export const contentTabs = ['Plugins', 'Mods', 'Modpacks', 'Versions', 'Worlds', 'Datapacks', 'Workshop', 'Resources', 'Recipes', 'Server build', 'Wipes', 'Framework'] as const
 export type ContentTab = (typeof contentTabs)[number]
 
 export const settingsSections = ['General', 'Minecraft', 'FiveM', 'Steam', 'Game', 'Startup', 'Network', 'Databases', 'People', 'SFTP', 'GitHub', 'Split', 'Import', 'Danger zone'] as const
-export type SettingsSection = (typeof settingsSections)[number]
+export type CoreSection = (typeof settingsSections)[number]
+export type SettingsSection = CoreSection | PluginPage
 
 const slug = (s: string) => s.toLowerCase().replace(/\s+/g, '-')
 
@@ -33,13 +38,14 @@ export const section = ref<SettingsSection>('General')
 function parse(): { page: Page; content: ContentTab; settings: SettingsSection } {
   const [a = '', b = ''] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).toLowerCase().split('/')
   const out = { page: 'Overview' as Page, content: content.value, settings: section.value }
+  if (isPluginPage(a)) return { ...out, page: a }
   const old = legacy[a]
   const p = old ? old[0] : pages.find((x) => slug(x) === a)
   if (!p) return out
   out.page = p
   const sub = old?.[1] ? slug(old[1]) : b
   if (p === 'Content') out.content = contentTabs.find((x) => slug(x) === sub) ?? out.content
-  if (p === 'Settings') out.settings = settingsSections.find((x) => slug(x) === sub) ?? 'General'
+  if (p === 'Settings') out.settings = isPluginPage(sub) ? sub : (settingsSections.find((x) => slug(x) === sub) ?? 'General')
   return out
 }
 
@@ -50,6 +56,8 @@ section.value = first.settings
 
 function hashFor() {
   if (page.value === 'Overview') return ''
+  if (isPluginPage(page.value)) return `#/${page.value}`
+  if (page.value === 'Settings' && isPluginPage(section.value)) return `#/settings/${section.value}`
   if (page.value === 'Content') return `#/content/${slug(content.value)}`
   if (page.value === 'Settings') return section.value === 'General' ? '#/settings' : `#/settings/${slug(section.value)}`
   return `#/${slug(page.value)}`
@@ -57,7 +65,7 @@ function hashFor() {
 
 function foreign() {
   const a = decodeURIComponent(location.hash.replace(/^#\/?/, '')).toLowerCase().split('/')[0]
-  return !!a && !legacy[a] && !pages.some((x) => slug(x) === a)
+  return !!a && !legacy[a] && !isPluginPage(a) && !pages.some((x) => slug(x) === a)
 }
 
 function sync() {
