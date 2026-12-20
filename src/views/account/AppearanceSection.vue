@@ -5,6 +5,17 @@ import Seg from '../../components/ui/Seg.vue'
 import Card from '../../shell/ui/Card.vue'
 import { openCustomize } from '../../lib/app/ui'
 import { tweaks } from '../../lib/tweaks'
+import ThemeSwatch from '../../components/plugins/ThemeSwatch.vue'
+import { computed } from 'vue'
+import { themeState } from '../../lib/plugins/theme'
+
+const packs = computed(() => themeState.choices)
+const fallback = computed(() => themeState.fallback)
+const choices = computed(() => [
+  { id: '', n: fallback.value ? `Panel default, ${fallback.value.name}` : 'Panel default', t: fallback.value },
+  ...packs.value.filter((t) => t.id !== fallback.value?.id).map((t) => ({ id: t.id, n: t.name, t })),
+  ...(fallback.value ? [{ id: 'none', n: 'Imperium', t: null }] : []),
+])
 
 const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRole }[] = [
   { id: 'light', n: 'Light', d: 'Bright and crisp', i: 'sun' },
@@ -32,6 +43,18 @@ const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRo
           <span class="block text-[12.5px] text-ink-3">{{ t.d }}</span>
         </button>
       </div>
+    </Card>
+
+    <Card v-if="packs.length" title="Panel theme" body="Colours, fonts and corners from a theme your admin installed." flush>
+      <ul class="divide-y divide-line" role="radiogroup" aria-label="Panel theme">
+        <li v-for="c in choices" :key="c.id">
+          <button role="radio" :aria-checked="tweaks.themePackage === c.id" class="flex w-full items-center gap-3 px-5 py-3 text-left" @click="tweaks.themePackage = c.id">
+            <RadioDot :on="tweaks.themePackage === c.id" class="shrink-0" />
+            <ThemeSwatch :theme="c.t" />
+            <span class="min-w-0 truncate text-[13.5px] font-medium">{{ c.n }}</span>
+          </button>
+        </li>
+      </ul>
     </Card>
 
     <Card title="Layout" flush>

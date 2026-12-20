@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import Ico from '../../../components/Ico.vue'
+import Empty from '../../../components/ui/Empty.vue'
+import Menu, { type MenuItem } from '../../../components/ui/Menu.vue'
+import Panel from '../../../components/ui/Panel.vue'
+import Toggle from '../../../components/ui/Toggle.vue'
+import Bone from '../../../components/skel/Bone.vue'
+import InstallDialog from '../../../components/plugins/InstallDialog.vue'
+import ThemeSwatch from '../../../components/plugins/ThemeSwatch.vue'
+import PageHead from '../../../shell/admin/ui/PageHead.vue'
+import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
+import RadioDot from '../../../shell/ui/RadioDot.vue'
+import { ext } from '../../../lib/plugins/host'
+import { installedThemes, pluginActions, type AdminTheme } from '../../../lib/plugins/admin'
+import { themeState } from '../../../lib/plugins/theme'
+
+const installing = ref(false)
+const removing = ref<AdminTheme | null>(null)
+const busy = ref(false)
+
+const themes = computed(() => [...installedThemes.value].sort((a, b) => a.name.localeCompare(b.name)))
+const current = computed(() => themes.value.find((t) => t.defaultTheme) ?? null)
+
+async function run(work: () => Promise<unknown>) {
+  if (busy.value) return
+  busy.value = true
+  await work()
+  busy.value = false
+}
+
+const makeDefault = (t: AdminTheme | null) =>
+  run(async () => {
+    const was = current.value
+    if ((was?.id ?? null) === (t?.id ?? null)) return
+    if (!t) return void (was && (await pluginActions.setDefault(was.id, was.name, false)))
+    if (!t.enabled) await pluginActions.enable(t.id, t.name, [])
+    await pluginActions.setDefault(t.id, t.name, true)
+  })
+
+const toggle = (t: AdminTheme, on: boolean) => run(() => (on ? pluginActions.enable(t.id, t.name, []) : pluginActions.disable(t.id, t.name)))
+
+function menu(t: AdminTheme): MenuItem[] {
+  return [
+    { label: 'Update', icon: 'update', run: () => (installing.value = true) },
+    { sep: true, label: '' },
+    { label: 'Uninstall', icon: 'trash', danger: true, run: () => (removing.value = t) },
+  ]
+}
+
+async function remove(t: AdminTheme) {
+  removing.value = null
+  await pluginActions.remove(t.id, t.name)
+}
+</script>
+
+<template>
+  <div>
+    <PageHead title="Themes" body="Change how the panel looks. Themes only set colours, fonts, corners and the logo, so they never run code.">
+      <button class="btn btn-primary" @click="installing = true"><Ico name="plus" class="text-[15px]" />Install theme</button>
+    </PageHead>
+
+    <div v-if="!ext.loaded" class="sheet p-5"><div class="grid gap-4"><Bone v-for="i in 3" :key="i" class="h-12 w-full" /></div></div>
+    <Panel v-else flush>
+      <template #head>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Default theme</h2>
+      </template>
+      <div class="divide-y divide-line" role="radiogroup" aria-label="Default theme">
+        <div class="flex items-center gap-3 px-4 py-3">
+          <button role="radio" :aria-checked="!current" class="flex min-w-0 flex-1 items-center gap-3 text-left" :disabled="busy" @click="makeDefault(null)">
+            <RadioDot :on="!current" class="shrink-0" />
+            <ThemeSwatch :theme="null" />
+            <span class="min-w-0">
+              <span class="block truncate text-[13.5px] font-medium">Imperium</span>
+              <span class="block truncate text-[12.5px] text-ink-2">The built-in look</span>
+            </span>
+          </button>
+        </div>
+        <div v-for="t in themes" :key="t.id" class="flex items-center gap-3 px-4 py-3">
+          <button role="radio" :aria-checked="current?.id === t.id" class="flex min-w-0 flex-1 items-center gap-3 text-left" :disabled="busy" @click="makeDefault(t)">
+            <RadioDot :on="current?.id === t.id" class="shrink-0" />
+            <ThemeSwatch :theme="t" />
+            <span class="min-w-0">
+              <span class="flex min-w-0 items-baseline gap-2">
+                <span class="truncate text-[13.5px] font-medium">{{ t.name }}</span>
+                <span class="num shrink-0 font-mono text-[11.5px] text-ink-2">{{ t.version }}</span>
+              </span>
+              <span class="block truncate text-[12.5px] text-ink-2">{{ t.description || `By ${t.author?.name ?? 'an unknown author'}` }}</span>
+            </span>
+          </button>
+          <Toggle :model-value="t.enabled" :disabled="busy" :aria-label="`Let people pick ${t.name}`" @update:model-value="toggle(t, $event)" />
+          <Menu :items="menu(t)" />
+        </div>
+      </div>
+      <Empty v-if="!themes.length" title="No themes yet" body="Install one from a .imp file or a link, then make it the default here." />
+      <p v-else class="flex items-start gap-2 border-t border-line px-4 py-3 text-[12.5px] leading-[18px] text-ink-2">
+        <Ico name="info" class="mt-px shrink-0 text-[14px] text-ink-3" />Everyone sees the default. Themes that are on can also be picked by anyone in Account, Appearance.
+      </p>
+    </Panel>
+
+    <p v-if="themeState.error" class="mt-4 flex items-start gap-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-warn" />{{ themeState.error }}</p>
+
+    <InstallDialog v-if="installing" kind="theme" @close="installing = false" />
+    <TypeConfirm v-if="removing" :title="`Uninstall ${removing.name}?`" body="Anyone using it goes back to the default theme." :word="removing.id" action="Uninstall" @close="removing = null" @confirm="remove(removing!)" />
+  </div>
+</template>
