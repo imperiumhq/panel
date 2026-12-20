@@ -42,6 +42,7 @@ export async function act<T>(work: () => Promise<T>, done: string, fail: string)
     return r
   } catch (e) {
     toast({ title: fail, body: message(e), tone: 'bad' }, 5200)
+    await reload()
     return undefined
   }
 }
