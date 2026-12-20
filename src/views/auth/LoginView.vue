@@ -125,7 +125,7 @@ function social(n: string) {
       <button class="btn btn-quiet h-8" @click="go('signup')">Create an account</button>
     </template>
 
-    <div v-if="demo.on" class="mb-6 grid gap-3">
+    <div v-if="demo.on" class="mb-5 grid gap-3">
       <p class="text-[13.5px] leading-[20px] text-ink">This is the public demo. Anyone can use it, nothing you do leaves this page, and the data resets every hour.</p>
       <button type="button" class="btn btn-primary h-10 w-full justify-center text-[13.5px]" :disabled="!!busy" @click="tryDemo">
         <Spin v-if="busy === 'demo'" />
@@ -133,7 +133,7 @@ function social(n: string) {
       </button>
     </div>
 
-    <form class="grid gap-4" @submit.prevent="submit">
+    <form class="grid gap-3.5" @submit.prevent="submit">
       <Field label="Email or username">
         <input v-model="user" class="field h-10 text-[13.5px]" placeholder="you@example.com" autocomplete="username" />
       </Field>
@@ -150,26 +150,29 @@ function social(n: string) {
     </form>
 
     <template v-if="!demo.on">
-      <div class="my-6 flex items-center gap-3 text-[12px] text-ink-3">
+      <div class="my-5 flex items-center gap-3 text-[12px] text-ink-2">
         <span class="h-px flex-1 bg-line" />or<span class="h-px flex-1 bg-line" />
       </div>
 
       <div class="grid gap-2">
-        <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id)">
-          <Ico name="shield" class="text-[15px]" />
-          {{ m.name }}
-        </button>
-        <button class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="passkey">
-          <Spin v-if="busy === 'passkey'" />
-          <Ico v-else name="fingerprint" class="text-[16px]" />
-          Sign in with a passkey
-        </button>
+        <div class="grid gap-2" :class="sso.length === 1 && 'sm:grid-cols-2'">
+          <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id)">
+            <Ico name="shield" class="text-[15px]" />
+            <span class="truncate">{{ m.name }}</span>
+          </button>
+          <button class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="passkey">
+            <Spin v-if="busy === 'passkey'" />
+            <Ico v-else name="fingerprint" class="text-[16px]" />
+            <span v-if="sso.length === 1" class="sm:hidden">Sign in with a passkey</span>
+            <span :class="sso.length === 1 && 'hidden sm:inline'">{{ sso.length === 1 ? 'Use a passkey' : 'Sign in with a passkey' }}</span>
+          </button>
+        </div>
         <div v-if="socials.length" class="grid gap-2" :class="socials.length === 3 ? 'grid-cols-3' : socials.length === 2 ? 'grid-cols-2' : 'grid-cols-1'">
           <button v-for="o in socials" :key="o.id" class="btn btn-quiet h-10 justify-center px-2" @click="social(o.n)"><Brand :name="o.id as 'discord'" />{{ o.n }}</button>
         </div>
       </div>
 
-      <p class="mt-8 text-center text-[12.5px] leading-[19px] text-ink-3">
+      <p class="mt-6 text-center text-[12.5px] leading-[19px] text-ink-2">
         Got an invite from a server owner?
         <button class="font-medium text-ink hover:text-accent" @click="go('invite')">Open your invite</button>
       </p>

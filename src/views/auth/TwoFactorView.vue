@@ -72,13 +72,13 @@ function useRecovery() {
       </button>
     </form>
 
-    <div class="mt-8 grid gap-2 border-t border-line pt-6">
+    <div class="mt-6 grid gap-2 border-t border-line pt-5">
       <button class="btn btn-quiet h-10 w-full justify-center" @click="go('login')"><Ico name="fingerprint" class="text-[16px]" />Use a passkey instead</button>
       <button class="btn btn-quiet h-10 w-full justify-center" @click="((mode = mode === 'app' ? 'recovery' : 'app'), (state = 'idle'))">
         <Ico :name="mode === 'app' ? 'key' : 'phone'" class="text-[15px]" />
         {{ mode === 'app' ? 'Use a recovery code' : 'Use your authenticator app' }}
       </button>
     </div>
-    <p class="mt-6 text-center text-[12.5px] leading-[19px] text-ink-3">Lost your phone and your codes? <a href="#/404" class="font-medium text-ink hover:text-accent">Ask an admin to reset it</a></p>
+    <p class="mt-5 text-center text-[12.5px] leading-[19px] text-ink-2">Lost your phone and your codes? <a href="#/404" class="font-medium text-ink hover:text-accent">Ask an admin to reset it</a></p>
   </AuthShell>
 </template>

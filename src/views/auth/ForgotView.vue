@@ -59,7 +59,7 @@ onBeforeUnmount(() => clearInterval(t))
       <p v-if="error" class="flex items-start gap-2 text-[12.5px] leading-[18px] text-bad"><Ico name="info" class="mt-px text-[14px]" />{{ error }}</p>
       <button class="btn btn-primary h-10 w-full justify-center" :disabled="!/^\S+@\S+\.\S+$/.test(email) || busy"><Spin v-if="busy" />Send reset link</button>
     </form>
-    <p class="mt-8 text-center text-[12.5px] text-ink-3">Remembered it? <button class="font-medium text-ink hover:text-accent" @click="go('login')">Sign in</button></p>
+    <p class="mt-6 text-center text-[12.5px] text-ink-2">Remembered it? <button class="font-medium text-ink hover:text-accent" @click="go('login')">Sign in</button></p>
   </AuthShell>
 
   <AuthShell v-else title="Check your inbox">
