@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AuthShell from '../../shell/AuthShell.vue'
 import Brand from '../../shell/ui/Brand.vue'
@@ -13,11 +13,12 @@ import type { AuthMethods } from '../../lib/api/contract'
 import { auth } from '../../lib/api/server'
 import { enter, hashQuery } from '../../lib/api/session'
 import { passkeySignIn } from '../../lib/api/account'
+import { demo, enterDemo } from '../../lib/api/demo'
 
 const user = ref('')
 const pass = ref('')
 const keep = ref(true)
-const busy = ref<'' | 'form' | 'passkey'>('')
+const busy = ref<'' | 'form' | 'passkey' | 'demo'>('')
 const oauthErrors: Record<string, string> = {
   oauth_unavailable: 'That sign-in method is not set up on this panel.',
   oauth_denied: 'The sign-in was cancelled.',
@@ -71,6 +72,28 @@ async function passkey() {
   }
 }
 
+watch(
+  () => demo.on,
+  (on) => {
+    if (!on) return
+    user.value ||= demo.username
+    pass.value ||= demo.password
+  },
+  { immediate: true },
+)
+
+async function tryDemo() {
+  error.value = ''
+  busy.value = 'demo'
+  try {
+    const r = await enterDemo()
+    if (!r.twoFactor) enter(r.user)
+  } catch (e) {
+    busy.value = ''
+    error.value = message(e)
+  }
+}
+
 const methods = ref<AuthMethods | null>(null)
 onMounted(async () => {
   try {
@@ -97,49 +120,59 @@ function social(n: string) {
 
 <template>
   <AuthShell title="Welcome back" sub="Sign in to manage your servers.">
-    <template #top>
+    <template v-if="!demo.on" #top>
       <span class="hidden text-[13px] text-ink-3 sm:inline">New here?</span>
       <button class="btn btn-quiet h-8" @click="go('signup')">Create an account</button>
     </template>
+
+    <div v-if="demo.on" class="mb-6 grid gap-3">
+      <p class="text-[13.5px] leading-[20px] text-ink">This is the public demo. Anyone can use it, nothing you do leaves this page, and the data resets every hour.</p>
+      <button type="button" class="btn btn-primary h-10 w-full justify-center text-[13.5px]" :disabled="!!busy" @click="tryDemo">
+        <Spin v-if="busy === 'demo'" />
+        {{ busy === 'demo' ? 'Opening the demo' : 'Enter the demo' }}
+      </button>
+    </div>
 
     <form class="grid gap-4" @submit.prevent="submit">
       <Field label="Email or username">
         <input v-model="user" class="field h-10 text-[13.5px]" placeholder="you@example.com" autocomplete="username" />
       </Field>
       <Field label="Password">
-        <template #aside><button type="button" class="text-[12.5px] text-ink-3 hover:text-ink" @click="go('forgot')">Forgot?</button></template>
+        <template v-if="!demo.on" #aside><button type="button" class="text-[12.5px] text-ink-3 hover:text-ink" @click="go('forgot')">Forgot?</button></template>
         <Password v-model="pass" />
       </Field>
       <p v-if="error" class="flex items-start gap-2 text-[12.5px] leading-[18px] text-bad"><Ico name="info" class="mt-px text-[14px]" />{{ error }}</p>
       <Check v-model="keep" label="Keep me signed in for 30 days" />
-      <button class="btn btn-primary mt-1 h-10 w-full justify-center text-[13.5px]" :disabled="!!busy">
+      <button class="btn mt-1 h-10 w-full justify-center text-[13.5px]" :class="demo.on ? 'btn-quiet' : 'btn-primary'" :disabled="!!busy">
         <Spin v-if="busy === 'form'" />
         {{ busy === 'form' ? 'Signing in' : 'Continue' }}
       </button>
     </form>
 
-    <div class="my-6 flex items-center gap-3 text-[12px] text-ink-3">
-      <span class="h-px flex-1 bg-line" />or<span class="h-px flex-1 bg-line" />
-    </div>
-
-    <div class="grid gap-2">
-      <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id)">
-        <Ico name="shield" class="text-[15px]" />
-        {{ m.name }}
-      </button>
-      <button class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="passkey">
-        <Spin v-if="busy === 'passkey'" />
-        <Ico v-else name="fingerprint" class="text-[16px]" />
-        Sign in with a passkey
-      </button>
-      <div v-if="socials.length" class="grid gap-2" :class="socials.length === 3 ? 'grid-cols-3' : socials.length === 2 ? 'grid-cols-2' : 'grid-cols-1'">
-        <button v-for="o in socials" :key="o.id" class="btn btn-quiet h-10 justify-center px-2" @click="social(o.n)"><Brand :name="o.id as 'discord'" />{{ o.n }}</button>
+    <template v-if="!demo.on">
+      <div class="my-6 flex items-center gap-3 text-[12px] text-ink-3">
+        <span class="h-px flex-1 bg-line" />or<span class="h-px flex-1 bg-line" />
       </div>
-    </div>
 
-    <p class="mt-8 text-center text-[12.5px] leading-[19px] text-ink-3">
-      Got an invite from a server owner?
-      <button class="font-medium text-ink hover:text-accent" @click="go('invite')">Open your invite</button>
-    </p>
+      <div class="grid gap-2">
+        <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id)">
+          <Ico name="shield" class="text-[15px]" />
+          {{ m.name }}
+        </button>
+        <button class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="passkey">
+          <Spin v-if="busy === 'passkey'" />
+          <Ico v-else name="fingerprint" class="text-[16px]" />
+          Sign in with a passkey
+        </button>
+        <div v-if="socials.length" class="grid gap-2" :class="socials.length === 3 ? 'grid-cols-3' : socials.length === 2 ? 'grid-cols-2' : 'grid-cols-1'">
+          <button v-for="o in socials" :key="o.id" class="btn btn-quiet h-10 justify-center px-2" @click="social(o.n)"><Brand :name="o.id as 'discord'" />{{ o.n }}</button>
+        </div>
+      </div>
+
+      <p class="mt-8 text-center text-[12.5px] leading-[19px] text-ink-3">
+        Got an invite from a server owner?
+        <button class="font-medium text-ink hover:text-accent" @click="go('invite')">Open your invite</button>
+      </p>
+    </template>
   </AuthShell>
 </template>
