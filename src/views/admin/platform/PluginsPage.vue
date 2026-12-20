@@ -12,7 +12,7 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { ext } from '../../../lib/plugins/host'
 import { absolute } from '../../../lib/plugins/http'
-import { act, installed, lastChecked, permissionInfo, pluginActions, verificationText } from '../../../lib/plugins/admin'
+import { act, blockedBy, installed, installedThemes, lastChecked, permissionInfo, pluginActions, verificationText } from '../../../lib/plugins/admin'
 import Dialog from '../../../shell/ui/Dialog.vue'
 import { pluginsApi } from '../../../lib/plugins/http'
 import type { AdminPlugin } from '../../../lib/plugins/admin'
@@ -32,7 +32,7 @@ const policy = computed(() => ext.data?.policy ?? null)
 const policyBusy = ref(false)
 const confirmStrict = ref(false)
 const checking = ref(false)
-const wouldStop = computed(() => rows.value.filter((p) => p.enabled && p.signature !== 'verified'))
+const wouldStop = computed(() => [...rows.value, ...installedThemes.value].filter((p) => p.enabled && p.signature !== 'verified'))
 
 async function setPolicy(on: boolean) {
   if (policyBusy.value || !policy.value || policy.value.forced) return
@@ -51,7 +51,7 @@ async function checkNow() {
 }
 
 const ver = (p: Row) => verificationText(p.verification)
-const blocked = (p: Row) => !!p.verification.revoked || p.signature === 'invalid' || (!!policy.value?.verifiedOnly && p.signature !== 'verified')
+const blocked = (p: Row) => blockedBy(p, !!policy.value?.verifiedOnly)
 
 function status(p: Row): { text: string; icon: 'warning' | 'shield' | 'check' | 'pause'; tone: string } {
   const rt = ext.runtimes[p.id]
@@ -172,9 +172,9 @@ const perms = (p: Row) => p.permissions.map((x) => permissionInfo[x]?.label ?? x
       </div>
     </Panel>
 
-    <Dialog v-if="confirmStrict" title="Only allow verified plugins?" :body="`This turns off ${wouldStop.length === 1 ? 'one plugin that is' : `${wouldStop.length} plugins that are`} not verified. You can turn them back on if you change this again.`" @close="confirmStrict = false">
+    <Dialog v-if="confirmStrict" title="Only allow verified plugins?" :body="`This turns off ${wouldStop.length === 1 ? 'the one below, because it is' : `the ${wouldStop.length} below, because they are`} not verified. You can turn them back on if you change this again.`" @close="confirmStrict = false">
       <ul class="grid gap-1.5 text-[13px]">
-        <li v-for="p in wouldStop" :key="p.id" class="flex items-center gap-2"><Ico name="pause" class="shrink-0 text-[13px] text-ink-3" />{{ p.name }}</li>
+        <li v-for="p in wouldStop" :key="p.id" class="flex items-center gap-2"><Ico :name="p.kind === 'theme' ? 'palette' : 'pause'" class="shrink-0 text-[13px] text-ink-3" />{{ p.name }}<span v-if="p.kind === 'theme'" class="text-ink-3">theme</span></li>
       </ul>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="confirmStrict = false">Cancel</button>

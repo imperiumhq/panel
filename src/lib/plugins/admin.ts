@@ -69,6 +69,8 @@ export function verificationText(v: Verification): { text: string; detail: strin
   return { text: v.label, detail, ...look[v.status], revoked: v.revoked }
 }
 
+export const blockedBy = (p: { verification: Verification; signature: string }, verifiedOnly: boolean) => !!p.verification.revoked || p.signature === 'invalid' || (verifiedOnly && p.signature !== 'verified')
+
 export function installError(code: string): { title: string; body: string } | null {
   if (code === 'invalid_signature') return { title: 'This package was refused', body: 'Its signature does not match the package, so it may have been changed after it was signed. Download it again from where you found it.' }
   if (code === 'revoked') return { title: 'Imperium has revoked this version', body: 'It was pulled after review. Look for a newer version, or remove it if you no longer need it.' }
