@@ -1,0 +1,17 @@
+import { createApp } from 'vue'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/manrope'
+import '@fontsource-variable/plus-jakarta-sans'
+import '@fontsource-variable/jetbrains-mono'
+import '@fontsource/opendyslexic/400.css'
+import '@fontsource/opendyslexic/700.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
+import './lib/tweaks'
+import './lib/guard'
+import './style.css'
+import App from './App.vue'
+
+createApp(App).mount('#app')
