@@ -1,16 +1,14 @@
 import { watch } from 'vue'
-import { currentId, folders, hooks, notes, pickServer, playerTrail, servers, type AppServer } from '../app/data'
+import { currentId, folders, pickServer, playerTrail, servers, type AppServer } from '../app/data'
 import { go, root } from '../app/route'
-import { backups } from '../data'
-import { limits, mockHooks, state } from '../mock'
+import { limits, state, type PowerAction } from '../runtime'
 import { toast } from '../toast'
 import { api, message, titleFor } from './client'
-import { connect, disconnect, sendLine } from './console'
+import { connect, disconnect } from './console'
 import type { ServerCard } from './contract'
-import { serverApi, type Signal } from './server'
+import { serverApi } from './server'
 import { loadBrand } from '../brand'
 import { bootSession, user } from './session'
-import { apiKeys, connections, events, passkeys, sessions, sshKeys } from '../app/account'
 import { startAppearanceSync } from './account'
 import { startNotes } from './notifications'
 
@@ -31,9 +29,9 @@ function toApp(c: ServerCard, was?: AppServer): AppServer {
     power: c.status === 'installing' ? 'installing' : c.power,
     players: c.players,
     slots: c.slots,
-    cpu: was?.cpu ?? Array.from({ length: 24 }, () => 1),
+    cpu: c.cpuPct === null ? (was?.cpu ?? []) : [...(was?.cpu ?? []).slice(-23), Math.round(c.cpuPct)],
     cpuMax: c.limits.cpuPct || 100,
-    ram: was?.ram ?? 0,
+    ram: c.memMiB === null ? 0 : +(c.memMiB / 1024).toFixed(2),
     ramMax: c.limits.memoryMiB ? +(c.limits.memoryMiB / 1024).toFixed(1) : 1,
     folder: c.folder ?? UNSORTED,
     tags: c.tags,
@@ -54,7 +52,7 @@ export async function loadServers() {
   if (names.includes(UNSORTED)) names.push(...names.splice(names.indexOf(UNSORTED), 1))
   folders.splice(0, folders.length, ...names)
   if (next.length && !next.some((s) => s.id === currentId.value)) pickServer(next[0]!.id)
-  playerTrail.value = [...playerTrail.value.slice(1), next.reduce((a, s) => a + s.players, 0)]
+  playerTrail.value = [...playerTrail.value.slice(-23), next.reduce((a, s) => a + s.players, 0)]
 }
 
 export async function placeServer(a: AppServer, change: { folder?: string; tags?: string[]; pinned?: boolean }) {
@@ -79,15 +77,18 @@ export async function loadServer(id: string) {
   const s = await serverApi.get(id)
   const a = servers.find((x) => x.id === id)
   if (a) Object.assign(a, toApp(s, a))
-  limits.memGiB = s.limits.memoryMiB ? s.limits.memoryMiB / 1024 : limits.memGiB
-  limits.diskGiB = s.limits.diskMiB ? s.limits.diskMiB / 1024 : limits.diskGiB
-  limits.cpu = s.limits.cpuPct || limits.cpu
-  limits.slots = s.slots || limits.slots
-  if (currentId.value === id) state.power = s.power
+  if (currentId.value === id) {
+    limits.memGiB = s.limits.memoryMiB / 1024
+    limits.diskGiB = s.limits.diskMiB / 1024
+    limits.cpu = s.limits.cpuPct
+    limits.slots = s.slots
+    limits.backups = s.limits.backups
+    state.power = s.power
+  }
   return s
 }
 
-async function power(id: string, signal: Signal) {
+export async function powerServer(id: string, signal: PowerAction) {
   const a = servers.find((x) => x.id === id)
   try {
     const r = await serverApi.power(id, signal)
@@ -100,19 +101,49 @@ async function power(id: string, signal: Signal) {
 
 const inServer = () => !!user.value && root.value === null
 
+let onlinePoll: ReturnType<typeof setInterval> | undefined
+
+async function loadOnline(id: string) {
+  if (state.power !== 'running') return void (state.online = [])
+  try {
+    const r = await api.get<{ items: { name: string; online: boolean }[] }>(`/servers/${encodeURIComponent(id)}/players`, { scope: 'online' })
+    if (currentId.value === id) state.online = r.items.filter((p) => p.online).map((p) => p.name)
+  } catch {}
+}
+
+function watchOnline(id: string, perms: string[]) {
+  clearInterval(onlinePoll)
+  state.online = []
+  if (!perms.includes('players.read') && !perms.includes('*')) return
+  loadOnline(id)
+  onlinePoll = setInterval(() => document.visibilityState === 'visible' && currentId.value === id && loadOnline(id), 30_000)
+}
+
 function follow() {
   watch(
     [inServer, currentId],
     ([on, id]) => {
-      if (!on || !servers.some((s) => s.id === id)) return disconnect()
-      loadServer(id).catch((e) => toast({ title: titleFor(e, 'Could not open the server'), body: message(e), tone: 'bad' }))
+      if (!on || !servers.some((s) => s.id === id)) {
+        clearInterval(onlinePoll)
+        return disconnect()
+      }
+      loadServer(id)
+        .then((s) => watchOnline(id, s.permissions))
+        .catch((e) => toast({ title: titleFor(e, 'Could not open the server'), body: message(e), tone: 'bad' }))
       connect(id)
     },
     { immediate: true },
   )
+  let poll: ReturnType<typeof setInterval> | undefined
   watch(
     () => root.value,
-    (r) => r === 'home' && user.value && loadServers().catch(() => {}),
+    (r) => {
+      clearInterval(poll)
+      if (r !== 'home' || !user.value) return
+      loadServers().catch(() => {})
+      poll = setInterval(() => document.visibilityState === 'visible' && user.value && loadServers().catch(() => {}), 5000)
+    },
+    { immediate: true },
   )
 }
 
@@ -125,18 +156,11 @@ function openLinked() {
   } else go('home')
 }
 
-export function startLive() {
-  servers.splice(0, servers.length)
-  backups.splice(0, backups.length)
-  notes.splice(0, notes.length)
-  playerTrail.value = playerTrail.value.map(() => 0)
-  for (const list of [passkeys, sessions, apiKeys, sshKeys, events] as unknown[][]) list.splice(0, list.length)
-  for (const c of connections) c.as = ''
+export const setPower = (s: AppServer, action: PowerAction) => powerServer(s.id, action)
+
+export function start() {
   startNotes()
   startAppearanceSync()
-  hooks.setPower = (s, action) => power(s.id, action)
-  mockHooks.power = (action) => power(currentId.value, action)
-  mockHooks.send = (line) => sendLine(currentId.value, line)
   loadBrand()
   bootSession(async () => {
     await loadServers()

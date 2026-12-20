@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Modal from '../components/ui/Modal.vue'
-import { live } from '../lib/api/client'
 import { addPlace, loadMap, loadPlayers, meta, stateFor } from '../lib/api/players'
 import Ico from '../components/Ico.vue'
 import Head from '../components/ui/Head.vue'
@@ -12,17 +11,13 @@ import Check from '../shell/ui/Check.vue'
 import ActionModal from '../components/admin/ActionModal.vue'
 import MapCanvas from '../components/admin/MapCanvas.vue'
 import PlayerCard from '../components/admin/PlayerCard.vue'
-import { mcSea, paintMc, paintRust, rustSea } from '../components/admin/terrain'
 import { current } from '../lib/app/data'
-import { actionsFor, adminFor, drift, grid, mcPlaces, syncMinecraft, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
-import { state as mock } from '../lib/mock'
-import { rust } from '../lib/rust'
+import { actionsFor, grid, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
 
-const s = computed(() => (live ? stateFor(current().id, current().game) : adminFor(current().id, current().game)))
-const info = computed(() => (live ? meta[current().id] : undefined))
+const s = computed(() => stateFor(current().id, current().game))
+const info = computed(() => meta[current().id])
 const mapError = ref('')
 async function refresh() {
-  if (!live) return
   await loadPlayers(current().id, current().game)
   try {
     await loadMap(current().id, current().game)
@@ -33,33 +28,21 @@ async function refresh() {
 }
 onMounted(refresh)
 watch(() => current().id, refresh)
+const RUST_SIZE = 4250
 const isRust = computed(() => s.value.game === 'rust')
 const world = ref<McWorld>('overworld')
-
-watch(
-  () => [current().id, mock.online.join()],
-  () => {
-    if (s.value.game === 'minecraft' && !live) syncMinecraft(s.value)
-  },
-  { immediate: true },
-)
 
 const names = ref(current().game !== 'rust')
 const places = ref(true)
 const sleepers = ref(true)
 const showGrid = ref(true)
 
-const seed = computed(() => (isRust.value ? rust.seed : 7741))
-const paint = computed(() => (isRust.value ? paintRust(seed.value) : paintMc(world.value, seed.value)))
-const paintKey = computed(() => `${current().id}-${world.value}-${seed.value}`)
-const res = computed(() => (isRust.value ? 360 : 200))
-const sea = computed(() => (isRust.value ? rustSea : world.value === 'overworld' ? 'var(--color-well)' : mcSea[world.value]))
-const cells = computed(() => (isRust.value ? Math.floor(rust.size / 146.3) : 0))
-const label = (c: number, r: number) => grid((c + 0.5) / cells.value, (r + 0.5) / cells.value, rust.size)
+const cells = computed(() => (isRust.value ? Math.floor(RUST_SIZE / 146.3) : 0))
+const label = (c: number, r: number) => grid((c + 0.5) / cells.value, (r + 0.5) / cells.value, RUST_SIZE)
 
 const online = computed(() => s.value.players.filter((p) => p.online && (isRust.value || (p.world ?? 'overworld') === world.value)))
 const sleeping = computed(() => (isRust.value && sleepers.value ? s.value.players.filter((p) => !p.online && p.sleeping) : []))
-const landmarks = computed(() => (isRust.value ? s.value.places : live ? (s.value.places as { world?: string }[]).filter((p) => (p.world ?? 'overworld') === world.value) as typeof s.value.places : mcPlaces.filter((p) => p.world === world.value)))
+const landmarks = computed(() => (isRust.value ? s.value.places : ((s.value.places as { world?: string }[]).filter((p) => (p.world ?? 'overworld') === world.value) as typeof s.value.places)))
 const everyone = computed(() => s.value.players.filter((p) => p.online))
 
 const picked = ref<string | null>(null)
@@ -82,7 +65,7 @@ function ground(u: number, v: number) {
 
 const where = (u: number, v: number) => {
   const w = worldPos(s.value.game, u, v)
-  return isRust.value ? `${grid(u, v, rust.size)} · ${w.x}, ${w.z}` : `x ${w.x}, z ${w.z}`
+  return isRust.value ? `${grid(u, v, RUST_SIZE)} · ${w.x}, ${w.z}` : `x ${w.x}, z ${w.z}`
 }
 
 const tp = computed(() => actionsFor(s.value.game).find((a) => a.id === 'teleport')!)
@@ -106,7 +89,7 @@ async function savePlace() {
   }
 }
 
-const timer = setInterval(() => (live ? document.visibilityState === 'visible' && refresh() : drift(s.value)), live ? 10000 : 2500)
+const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), 10000)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 
@@ -124,8 +107,7 @@ onBeforeUnmount(() => clearInterval(timer))
           ]"
         />
         <span v-else class="min-w-0 text-[13px]">
-          <span class="font-semibold tracking-[-0.01em]">Procedural map</span>
-          <span class="num text-ink-2"> · {{ rust.size }} m · seed {{ rust.seed }}</span>
+          <span class="font-semibold tracking-[-0.01em]">Player positions</span>
         </span>
         <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <Check v-model="names">Names</Check>
@@ -136,7 +118,7 @@ onBeforeUnmount(() => clearInterval(timer))
       </header>
       <p v-if="mapError || (info?.loaded && !info.reachable)" class="flex items-start gap-2 px-3 pb-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-warn" />{{ mapError || 'The node is not answering, so no players show on the map. Places still work.' }}</p>
       <div class="inset aspect-square w-full overflow-hidden sm:aspect-auto sm:h-[min(68vh,720px)] sm:min-h-[360px]">
-        <MapCanvas ref="map" :res="res" :paint="paint" :paint-key="paintKey" :pixelated="!isRust" :sea="sea" :cells="cells" :show-grid="isRust && showGrid" :label="label" @ground="ground">
+        <MapCanvas ref="map" :cells="cells" :show-grid="isRust && showGrid" :label="label" @ground="ground">
           <template #default="{ place, size }">
             <template v-if="places">
               <span v-for="m in landmarks" :key="m.id" class="absolute flex -translate-x-1/2 -translate-y-[4.5px] flex-col items-center" :style="place(m.u, m.v)">
@@ -169,7 +151,7 @@ onBeforeUnmount(() => clearInterval(timer))
                 </span>
                 <button v-if="player && player.online" class="btn btn-primary h-7 px-2.5 text-[12.5px]" @click="teleporting = true">Teleport {{ player.name }} here</button>
                 <span v-else class="text-[12px] text-ink-2">Pick a player to send them here</span>
-                <button v-if="live" class="btn btn-quiet h-7 px-2.5 text-[12.5px]" @click="naming = true">Save as a place</button>
+                <button class="btn btn-quiet h-7 px-2.5 text-[12.5px]" @click="naming = true">Save as a place</button>
                 <button class="icon-btn size-7" title="Clear" @click="spot = null"><Ico name="close" class="text-[14px]" /></button>
               </div>
               <button v-if="k > 1" class="btn btn-quiet pointer-events-auto ml-auto h-8" @pointerdown.stop @click="reset()">Show all</button>
@@ -204,7 +186,7 @@ onBeforeUnmount(() => clearInterval(timer))
             <Pix v-else :seed="p.name" :size="24" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{{ p.name }}</span>
-              <span class="num block truncate text-[12px] text-ink-2">{{ isRust ? grid(p.u, p.v, rust.size) : p.world === 'nether' ? 'Nether' : 'Overworld' }} · {{ p.ping }} ms</span>
+              <span class="num block truncate text-[12px] text-ink-2">{{ isRust ? grid(p.u, p.v, RUST_SIZE) : p.world === 'nether' ? 'Nether' : 'Overworld' }} · {{ p.ping }} ms</span>
             </span>
             <Ico name="location" class="shrink-0 text-[14px] text-ink-3" />
           </button>

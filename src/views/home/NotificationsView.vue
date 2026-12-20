@@ -8,9 +8,7 @@ import AppShell from '../../shell/AppShell.vue'
 import NoteIcon from '../../shell/ui/NoteIcon.vue'
 import { ago, notes, servers, type Note } from '../../lib/app/data'
 import { go, openServer } from '../../lib/app/route'
-import { toast } from '../../lib/toast'
-import { live } from '../../lib/api/client'
-import { markAllRead, markRead } from '../../lib/api/notifications'
+import { markAllRead, markRead, removeNote } from '../../lib/api/notifications'
 
 const filter = ref<'all' | 'unread'>('all')
 const unread = computed(() => notes.filter((n) => !n.read).length)
@@ -22,29 +20,13 @@ const groups = computed(() =>
   ].filter((g) => g.items.length),
 )
 
-function remove(n: Note) {
-  const i = notes.indexOf(n)
-  notes.splice(i, 1)
-  toast({ title: 'Notification deleted', action: { label: 'Undo', run: () => notes.splice(i, 0, n) } })
-}
-
 function items(n: Note): MenuItem[] {
   const s = servers.find((x) => x.id === n.server)
-  if (live)
-    return [
-      ...(!n.read ? [{ label: 'Mark as read', icon: 'check' as const, run: () => markRead([n]) }] : []),
-      ...(s ? [{ label: `Open ${s.name}`, icon: 'popout' as const, run: () => (markRead([n]), openServer(undefined, s.id)) }] : []),
-    ]
   return [
-    { label: n.read ? 'Mark as unread' : 'Mark as read', icon: n.read ? 'bell' : 'check', run: () => (n.read = !n.read) },
-    ...(s
-      ? [
-          { label: `Open ${s.name}`, icon: 'popout' as const, run: () => openServer(undefined, s.id) },
-          { label: 'Mute this server', icon: 'eyeoff' as const, run: () => toast({ title: `Muted ${s.name}`, body: 'You can turn it back on in settings.' }) },
-        ]
-      : []),
+    ...(!n.read ? [{ label: 'Mark as read', icon: 'check' as const, run: () => markRead([n]) }] : []),
+    ...(s ? [{ label: `Open ${s.name}`, icon: 'popout' as const, run: () => (markRead([n]), openServer(undefined, s.id)) }] : []),
     { sep: true, label: '' },
-    { label: 'Delete', icon: 'trash', danger: true, run: () => remove(n) },
+    { label: 'Delete', icon: 'trash', danger: true, run: () => removeNote(n) },
   ]
 }
 </script>

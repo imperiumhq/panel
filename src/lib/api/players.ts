@@ -1,14 +1,7 @@
 import { reactive } from 'vue'
 import {
-  addNote as mockAddNote,
-  adminFor,
-  banIdent as mockBanIdent,
   durations,
   gameOf,
-  removeNote as mockRemoveNote,
-  run as mockRun,
-  targetsFor as mockTargets,
-  unbanRow as mockUnbanRow,
   worldPos,
   type ActionId,
   type AdminGame,
@@ -23,9 +16,8 @@ import {
   type Place,
   type Values,
 } from '../gameadmin'
-import { send } from '../mock'
 import { toast } from '../toast'
-import { api, live, message, nodeDown, titleFor } from './client'
+import { api, message, nodeDown, titleFor } from './client'
 import type { GamePlayer, PlayerNote } from './contract'
 import { serverApi } from './server'
 
@@ -51,6 +43,7 @@ export const playersApi = {
   moderation: (id: string, before?: string) => api.get<{ items: ApiAction[]; next: string | null }>(`${s(id)}/moderation`, { before, limit: 100 }),
   broadcasts: (id: string) => api.get<{ id: string; message: string; everyMins: number; enabled: boolean }[]>(`${s(id)}/broadcasts`),
   saveBroadcasts: (id: string, list: { message: string; everyMins: number; enabled?: boolean }[]) => api.put<{ id: string; message: string; everyMins: number; enabled: boolean }[]>(`${s(id)}/broadcasts`, { broadcasts: list }),
+  lists: (id: string) => api.get<{ ops: { uuid: string; name: string; level?: number }[]; whitelist: { uuid: string; name: string }[] }>(`${s(id)}/players/lists`),
   say: (id: string, text: string) => api.post<{ command: string }>(`${s(id)}/say`, { text }),
   map: (id: string, world?: string) => api.get<ApiMap>(`${s(id)}/map`, { world }),
   savePlaces: (id: string, world: string, places: { name: string; x: number; z: number; kind?: string }[]) => api.put<ApiPlace[]>(`${s(id)}/map/places`, { world, places }),
@@ -212,16 +205,14 @@ export function serverFor(st: AdminState) {
 }
 
 export function stateFor(serverId: string, game: string): AdminState {
-  if (!live) return adminFor(serverId, game)
   const st = liveState(serverId, game)
   serverOf.set(st, serverId)
   return st
 }
 
-export const isBanned = (st: AdminState, p: GPlayer) => (live ? !!meta[serverFor(st)]?.banned[p.id] : st.bans.some((b) => b.playerId === p.id))
+export const isBanned = (st: AdminState, p: GPlayer) => !!meta[serverFor(st)]?.banned[p.id]
 
 export function targetsFor(st: AdminState, p: GPlayer, world?: McWorld) {
-  if (!live) return mockTargets(st, p, world)
   const ppl = st.game === 'minecraft' || st.game === 'gmod' || st.game === 'rust' ? st.players.filter((x) => x.online && x.id !== p.id).map((x) => ({ value: `p:${x.id}`, label: x.name, group: 'Players' })) : []
   const pl = st.game === 'gmod' ? [] : (st.places as (Place & { world?: string })[]).filter((x) => st.game !== 'minecraft' || (x.world ?? 'overworld') === (world ?? 'overworld')).map((x) => ({ value: `m:${x.id}`, label: x.name, group: st.game === 'rust' ? 'Monuments' : 'Places' }))
   return [...pl, ...ppl]
@@ -254,10 +245,6 @@ const titles: Partial<Record<ActionId, (n: string) => string>> = {
 }
 
 export async function run(st: AdminState, a: ActionId, p: GPlayer, val: Values = {}): Promise<boolean> {
-  if (!live) {
-    mockRun(st, a, p, val)
-    return true
-  }
   const id = serverFor(st)
   try {
     await playersApi.act(id, p.id, { action: a, reason: val.reason?.trim() || undefined, text: val.text?.trim() || undefined, duration: val.duration || undefined, target: a === 'teleport' ? targetOf(st, val) : undefined })
@@ -277,7 +264,6 @@ export async function run(st: AdminState, a: ActionId, p: GPlayer, val: Values =
 }
 
 export async function addNote(st: AdminState, p: GPlayer, kind: PNote['kind'], body: string) {
-  if (!live) return mockAddNote(st, p, kind, body)
   const id = serverFor(st)
   try {
     const n = await playersApi.addNote(id, p.id, kind, body)
@@ -291,7 +277,6 @@ export async function addNote(st: AdminState, p: GPlayer, kind: PNote['kind'], b
 }
 
 export async function removeNote(st: AdminState, p: GPlayer, n: PNote) {
-  if (!live) return mockRemoveNote(st, n)
   try {
     await playersApi.removeNote(serverFor(st), p.id, String(n.id))
     const i = st.notes.indexOf(n)
@@ -304,7 +289,6 @@ export async function removeNote(st: AdminState, p: GPlayer, n: PNote) {
 
 export async function setWatched(st: AdminState, p: GPlayer, watched: boolean) {
   p.watched = watched
-  if (!live) return
   try {
     await playersApi.watch(serverFor(st), p.id, watched)
   } catch (e) {
@@ -314,10 +298,6 @@ export async function setWatched(st: AdminState, p: GPlayer, watched: boolean) {
 }
 
 export async function banIdent(st: AdminState, ident: string, name: string, reason: string, duration: number): Promise<boolean> {
-  if (!live) {
-    mockBanIdent(st, ident, name, reason, duration)
-    return true
-  }
   const id = serverFor(st)
   try {
     await playersApi.ban(id, { identifier: ident, name: name || undefined, reason: reason || undefined, duration: duration || undefined })
@@ -331,7 +311,6 @@ export async function banIdent(st: AdminState, ident: string, name: string, reas
 }
 
 export async function unbanRow(st: AdminState, b: Ban) {
-  if (!live) return mockUnbanRow(st, b)
   const id = serverFor(st)
   try {
     await playersApi.lift(id, String(b.id))
@@ -342,11 +321,7 @@ export async function unbanRow(st: AdminState, b: Ban) {
   }
 }
 
-export async function say(serverId: string, text: string, fallback: string): Promise<boolean> {
-  if (!live) {
-    send(fallback)
-    return true
-  }
+export async function say(serverId: string, text: string): Promise<boolean> {
   try {
     await playersApi.say(serverId, text)
     return true
@@ -357,10 +332,6 @@ export async function say(serverId: string, text: string, fallback: string): Pro
 }
 
 export async function command(serverId: string, cmd: string): Promise<boolean> {
-  if (!live) {
-    send(cmd)
-    return true
-  }
   try {
     await serverApi.command(serverId, cmd)
     return true
@@ -371,10 +342,6 @@ export async function command(serverId: string, cmd: string): Promise<boolean> {
 }
 
 export async function saveBroadcasts(st: AdminState, next: Broadcast[]): Promise<boolean> {
-  if (!live) {
-    st.broadcasts.splice(0, st.broadcasts.length, ...next)
-    return true
-  }
   try {
     const r = await playersApi.saveBroadcasts(
       serverFor(st),

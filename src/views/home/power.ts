@@ -1,5 +1,6 @@
 import type { MenuItem } from '../../components/ui/Menu.vue'
-import { setPower, type AppServer } from '../../lib/app/data'
+import type { AppServer } from '../../lib/app/data'
+import { setPower } from '../../lib/api/sync'
 import { openServer } from '../../lib/app/route'
 import { toast } from '../../lib/toast'
 

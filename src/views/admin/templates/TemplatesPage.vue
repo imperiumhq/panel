@@ -14,11 +14,10 @@ import { toast } from '../../../lib/toast'
 import { serversUsing, templates, type Template } from '../../../lib/admin/data'
 import { days, download } from '../../../lib/admin/ui'
 import { toEgg } from './egg'
-import { live } from '../../../lib/api/client'
 import { deleteTemplate, saveTemplate } from '../../../lib/api/admin'
 
 const q = ref('')
-const source = ref<'all' | 'built-in' | 'imported' | 'store'>('all')
+const source = ref<'all' | 'built-in' | 'imported'>('all')
 
 const groups = computed(() => {
   const t = q.value.trim().toLowerCase()
@@ -32,45 +31,28 @@ const groups = computed(() => {
 const total = computed(() => groups.value.reduce((a, g) => a + g.items.length, 0))
 
 async function duplicate(t: Template) {
-  if (live) {
-    const c: Template = JSON.parse(JSON.stringify(t))
-    c.name = `${t.name} copy`
-    const r = await saveTemplate(c, true)
-    if (r) toast({ title: `Made ${r.name}`, action: { label: 'Open', run: () => go(`admin/templates/${r.id}`) } })
-    return
-  }
   const c: Template = JSON.parse(JSON.stringify(t))
-  c.id = `${t.id}-copy-${Date.now().toString(36).slice(-3)}`
   c.name = `${t.name} copy`
-  c.source = 'imported'
-  c.updated = 0
-  templates.splice(templates.indexOf(t) + 1, 0, c)
-  toast({ title: `Made ${c.name}`, action: { label: 'Open', run: () => go(`admin/templates/${c.id}`) } })
+  const r = await saveTemplate(c, true)
+  if (r) toast({ title: `Made ${r.name}`, action: { label: 'Open', run: () => go(`admin/templates/${r.id}`) } })
 }
 
 async function remove(t: Template) {
-  const n = live ? (t.servers ?? serversUsing(t).length) : serversUsing(t).length
+  const n = t.servers ?? serversUsing(t).length
   if (n) return toast({ title: `${n} servers use ${t.name}`, body: 'Switch them to another template first.', tone: 'bad' })
-  if (live) {
-    if (await deleteTemplate(t)) toast({ title: `Deleted ${t.name}`, tone: 'info' })
-    return
-  }
-  const i = templates.indexOf(t)
-  templates.splice(i, 1)
-  toast({ title: `Deleted ${t.name}`, tone: 'info', action: { label: 'Undo', run: () => templates.splice(i, 0, t) } })
+  if (await deleteTemplate(t)) toast({ title: `Deleted ${t.name}`, tone: 'info' })
 }
 
-const sourceText = { 'built-in': 'Built in', imported: 'Imported', store: 'From the store' }
+const sourceText = { 'built-in': 'Built in', imported: 'Imported' }
 </script>
 
 <template>
   <div>
     <PageHead title="Templates" body="How each kind of server is installed and started: the image, the start command, the settings people can change and the install script.">
-      <button v-if="!live" class="btn btn-quiet" @click="go('admin/store')"><Ico name="store" class="text-[15px]" /><span class="max-sm:hidden">Template store</span></button>
       <button class="btn btn-primary" @click="go('admin/templates/import')"><Ico name="upload" class="text-[15px]" />Import an egg</button>
     </PageHead>
 
-    <Loaded id="admin-templates">
+    <Loaded>
       <template #skeleton><SkelTable cols="minmax(0,1.6fr) minmax(0,1fr) 100px 100px" :n="4" :rows="10" :h="54" /></template>
 
       <section class="sheet overflow-hidden">
@@ -86,16 +68,14 @@ const sourceText = { 'built-in': 'Built in', imported: 'Imported', store: 'From 
                 { id: 'all', label: 'All', count: templates.length },
                 { id: 'built-in', label: 'Built in', count: templates.filter((t) => t.source === 'built-in').length },
                 { id: 'imported', label: 'Imported', count: templates.filter((t) => t.source === 'imported').length },
-                { id: 'store', label: 'Store', count: templates.filter((t) => t.source === 'store').length },
               ]"
             />
           </div>
           <span class="num ml-auto text-[12px] text-ink-3 max-sm:hidden">{{ total }} templates in {{ groups.length }} games</span>
         </div>
 
-        <Empty v-if="!groups.length" title="No templates match" body="Try another name, or find one in the template store.">
-          <button class="btn btn-quiet" @click="go('admin/store')">Browse the store</button>
-        </Empty>
+        <Empty v-if="!groups.length && templates.length" title="No templates match" body="Try another name or source." />
+        <Empty v-else-if="!groups.length" title="No templates yet" body="Import an egg to add one." />
 
         <div v-for="(grp, gi) in groups" :key="grp.g.id">
           <div class="flex items-center gap-2.5 border-b border-line px-4 pb-2 text-[12.5px]" :class="gi ? 'border-t pt-5' : 'pt-3'">

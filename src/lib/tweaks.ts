@@ -35,7 +35,6 @@ export type Tweaks = { -readonly [K in keyof O]: O[K][number] } & {
   sidebarCounts: boolean
   sidebarPromo: boolean
   railPinned: boolean
-  slowNetwork: boolean
   timestamps: boolean
   consoleSize: number
   consoleBar: boolean
@@ -73,7 +72,6 @@ export const defaults: Tweaks = {
   sidebarCounts: true,
   sidebarPromo: true,
   railPinned: false,
-  slowNetwork: false,
   timestamps: true,
   consoleSize: 12,
   consoleBar: true,

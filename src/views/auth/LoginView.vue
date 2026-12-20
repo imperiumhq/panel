@@ -7,10 +7,8 @@ import Check from '../../shell/ui/Check.vue'
 import Field from '../../shell/ui/Field.vue'
 import Password from '../../shell/ui/Password.vue'
 import Spin from '../../shell/ui/Spin.vue'
-import Turnstile from '../../shell/ui/Turnstile.vue'
 import { go } from '../../lib/app/route'
-import { toast } from '../../lib/toast'
-import { api, live, message } from '../../lib/api/client'
+import { api, message } from '../../lib/api/client'
 import type { AuthMethods } from '../../lib/api/contract'
 import { auth } from '../../lib/api/server'
 import { enter, hashQuery } from '../../lib/api/session'
@@ -38,7 +36,7 @@ const oauthErrors: Record<string, string> = {
   sso_no_email: 'Your identity provider did not send an email address.',
   suspended: 'This account is suspended.',
 }
-const error = ref(live ? (oauthErrors[hashQuery().get('error') ?? ''] ?? '') : '')
+const error = ref(oauthErrors[hashQuery().get('error') ?? ''] ?? '')
 
 async function signIn() {
   try {
@@ -55,15 +53,10 @@ function submit() {
   error.value = ''
   if (!user.value || !pass.value) return (error.value = 'Enter your email or username and your password.')
   busy.value = 'form'
-  if (live) return signIn()
-  setTimeout(() => {
-    busy.value = ''
-    if (pass.value.length < 4) error.value = 'That password does not match. Try again or reset it.'
-    else go('2fa')
-  }, 900)
+  signIn()
 }
 
-async function passkeyLive() {
+async function passkey() {
   error.value = ''
   busy.value = 'passkey'
   try {
@@ -78,41 +71,27 @@ async function passkeyLive() {
   }
 }
 
-function passkey() {
-  if (live) return void passkeyLive()
-  busy.value = 'passkey'
-  setTimeout(() => {
-    busy.value = ''
-    toast({ title: 'Signed in with your passkey', body: 'Welcome back, luckyz.' })
-    go('home')
-  }, 1200)
-}
-
-const sample: AuthMethods = { password: true, passkey: true, oauth: ['discord', 'github', 'google'], sso: [{ id: 'oidc', name: 'Sign in with Authentik' }], registration: 'open' }
-const methods = ref<AuthMethods | null>(live ? null : sample)
+const methods = ref<AuthMethods | null>(null)
 onMounted(async () => {
-  if (!live) return
   try {
     methods.value = await api.get<AuthMethods>('/auth/methods', undefined, { quiet401: true })
   } catch {
-    methods.value = { ...sample, sso: [] }
+    methods.value = { password: true, passkey: true, oauth: [], sso: [], registration: 'off' }
   }
 })
 const socials = computed(() => [
   { id: 'discord', n: 'Discord' },
   { id: 'github', n: 'GitHub' },
   { id: 'google', n: 'Google' },
-].filter((x) => !methods.value || methods.value.oauth.includes(x.id as 'discord')))
+].filter((x) => !!methods.value?.oauth.includes(x.id as 'discord')))
 const sso = computed(() => methods.value?.sso ?? [])
 
-function single(id: string, name: string) {
-  if (live) return void (location.href = `/api/auth/sso/${id}`)
-  toast({ title: name, body: 'You will come back here once your identity provider signs you in.', tone: 'info' })
+function single(id: string) {
+  location.href = `/api/auth/sso/${id}`
 }
 
 function social(n: string) {
-  if (live) return void (location.href = `/api/auth/oauth/${n.toLowerCase()}`)
-  toast({ title: `Opening ${n}`, body: 'You will come back here once you approve.', tone: 'info' })
+  location.href = `/api/auth/oauth/${n.toLowerCase()}`
 }
 </script>
 
@@ -133,7 +112,6 @@ function social(n: string) {
       </Field>
       <p v-if="error" class="flex items-start gap-2 text-[12.5px] leading-[18px] text-bad"><Ico name="info" class="mt-px text-[14px]" />{{ error }}</p>
       <Check v-model="keep" label="Keep me signed in for 30 days" />
-      <Turnstile />
       <button class="btn btn-primary mt-1 h-10 w-full justify-center text-[13.5px]" :disabled="!!busy">
         <Spin v-if="busy === 'form'" />
         {{ busy === 'form' ? 'Signing in' : 'Continue' }}
@@ -145,7 +123,7 @@ function social(n: string) {
     </div>
 
     <div class="grid gap-2">
-      <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id, m.name)">
+      <button v-for="m in sso" :key="m.id" class="btn btn-quiet h-10 w-full justify-center" :disabled="!!busy" @click="single(m.id)">
         <Ico name="shield" class="text-[15px]" />
         {{ m.name }}
       </button>

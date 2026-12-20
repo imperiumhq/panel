@@ -4,9 +4,8 @@ import { computed } from 'vue'
 import Ico from './Ico.vue'
 import Lockup from '../shell/ui/Lockup.vue'
 import SideNav, { type NavGroup } from './side/SideNav.vue'
-import { limits, state } from '../lib/mock'
+import { limits, state } from '../lib/runtime'
 import { current, me, servers } from '../lib/app/data'
-import { live } from '../lib/api/client'
 import { managePages, pagesFor } from '../lib/features'
 import ServerIcon from './ui/ServerIcon.vue'
 import { tweaks } from '../lib/tweaks'
@@ -50,12 +49,12 @@ const groups = computed<NavGroup[]>(() => [
   {
     name: 'Server',
     icon: 'server',
-    items: pagesFor(current().game).map((p) => item(p, icons[p], live ? {} : p === 'Content' ? { c: 9 } : p === 'Players' ? { live: state.online.length } : {})),
+    items: pagesFor(current().game).map((p) => item(p, icons[p], p === 'Players' && state.power === 'running' ? { live: current().players } : {})),
   },
   {
     name: 'Manage',
     icon: 'settings',
-    items: managePages.map((p) => item(p, icons[p], live ? {} : p === 'Backups' ? { c: 12 } : p === 'Automation' ? { c: 4 } : {})),
+    items: managePages.map((p) => item(p, icons[p])),
   },
 ])
 

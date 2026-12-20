@@ -59,7 +59,7 @@ function remove(l: Location) {
     <PageHead title="Locations" body="Group nodes by where they are. People pick a location when they make a server, and the panel picks the least busy node in it.">
       <button class="btn btn-primary" @click="open()"><Ico name="plus" class="text-[15px]" />Add location</button>
     </PageHead>
-    <Loaded id="admin-locations">
+    <Loaded>
       <template #skeleton><SkelTable :cols="cols" :n="5" :rows="5" :toolbar="false" /></template>
       <Panel flush>
         <template #head><h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">All locations</h2><span class="num text-[12.5px] text-ink-3">{{ locations.length }}</span></template>

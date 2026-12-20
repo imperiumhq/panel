@@ -15,7 +15,6 @@ import {
   templates,
   users,
   allAdminPerms,
-  adminPermGroups,
   type AdminNode,
   type AdminServer,
   type AdminUser,
@@ -31,7 +30,7 @@ import {
   type Storage,
   type Template,
 } from '../admin/data'
-import { api, ApiError, live, message, titleFor } from './client'
+import { api, ApiError, message, titleFor } from './client'
 import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, LicenseStatus, Page, ScimStatus, SsoSettings } from './contract'
 import { user } from './session'
 
@@ -167,6 +166,8 @@ export const adminApi = {
   users: (q?: { q?: string; status?: string; cursor?: string; limit?: number }) => api.get<Page<ApiUser>>('/admin/users', q),
   createUser: (b: { username: string; email: string; name?: string; admin?: boolean; password?: string }) => api.post<{ user: ApiUser; invite: { sent: boolean; url?: string } | null }>('/admin/users', b),
   updateUser: (id: string, b: { name?: string; email?: string; username?: string; admin?: boolean; suspended?: boolean; reason?: string }) => api.patch<ApiUser>(`/admin/users/${enc(id)}`, b),
+  resetTwoFactor: (id: string) => api.post<ApiUser>(`/admin/users/${enc(id)}/reset-2fa`, {}),
+  endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
   servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number }) => api.get<Page<ApiServer>>('/admin/servers', q),
   updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
@@ -176,6 +177,7 @@ export const adminApi = {
   node: (id: string) => api.get<ApiNodeDetail>(`/admin/nodes/${enc(id)}`),
   createNode: (b: { name: string; fqdn: string; locationId?: string | null; memoryMiB: number; diskMiB: number; public?: boolean; memoryOver?: number; diskOver?: number }) => api.post<ApiNode>('/admin/nodes', b),
   updateNode: (id: string, b: Partial<{ name: string; fqdn: string; locationId: string | null; memoryMiB: number; diskMiB: number; memoryOver: number; diskOver: number; public: boolean; maintenance: boolean; apiUrl: string | null; cpuThreads: number | null }>) => api.patch<ApiNode>(`/admin/nodes/${enc(id)}`, b),
+  deleteNode: (id: string) => api.del<void>(`/admin/nodes/${enc(id)}`, {}),
   enrolToken: (node?: string) => api.post<Enrol>('/admin/nodes/enrol-token', node ? { node } : {}),
   addAllocations: (id: string, b: { ip: string; ports: string; alias?: string }) => api.post<{ added: number; skipped: number }>(`/admin/nodes/${enc(id)}/allocations`, b),
   removeAllocation: (id: string, allocation: string) => api.del<void>(`/admin/nodes/${enc(id)}/allocations/${enc(allocation)}`, {}),
@@ -218,20 +220,9 @@ export const auditExportUrl = (format: 'csv' | 'jsonl', from?: string, to?: stri
   return `${base}/api/admin/audit/export?${q}`
 }
 
-export const livePermGroups = [
-  { id: 'overview', label: 'Overview', perms: [{ id: 'admin.overview', label: 'See the overview', hint: 'Counts, node health and recent changes' }] },
-  { id: 'users', label: 'People', perms: [{ id: 'admin.users', label: 'Manage users', hint: 'Create, edit and suspend people without a role' }] },
-  { id: 'servers', label: 'Servers', perms: [{ id: 'admin.servers', label: 'Manage servers', hint: 'Limits, owners, suspend and move' }] },
-  { id: 'nodes', label: 'Nodes', perms: [{ id: 'admin.nodes', label: 'Manage nodes', hint: 'Nodes, ports and locations' }] },
-  { id: 'templates', label: 'Templates', perms: [{ id: 'admin.templates', label: 'Manage templates', hint: 'Edit and import eggs' }] },
-  { id: 'resources', label: 'Resources', perms: [{ id: 'admin.resources', label: 'Shared resources', hint: 'Database hosts, backup storage and mounts' }] },
-  { id: 'settings', label: 'Settings', perms: [{ id: 'admin.settings', label: 'Panel settings', hint: 'Name, branding, sign-in buttons and email' }] },
-  { id: 'audit', label: 'Audit log', perms: [{ id: 'admin.audit', label: 'Read and export the audit log', hint: 'Everything staff have done' }] },
-]
-
 export const canAdmin = (perm: AdminPermission | 'admin') => {
   const u = user.value
-  if (!live || !u || u.admin) return true
+  if (!u || u.admin) return true
   return perm !== 'admin' && !!u.adminRole?.permissions.includes(perm)
 }
 
@@ -288,7 +279,6 @@ const mins = (t: string | null | undefined) => (t ? Math.max(0, Math.round((Date
 const daysAgo = (t: string | null | undefined) => (t ? Math.max(0, (Date.now() - new Date(t).getTime()) / 864e5) : 0)
 const gib = (mib: number) => Math.round((Number(mib) / 1024) * 100) / 100
 const mib = (gb: number) => Math.round(Number(gb) * 1024)
-const flat = (n = 40) => Array.from({ length: n }, () => 1)
 
 function clearErrors() {
   for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
@@ -350,21 +340,12 @@ function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
     disk: gib(n.diskMiB),
     os: s('os'),
     kernel: s('kernel_version'),
-    uptime: 0,
-    cpu: was?.cpu ?? flat(),
     mem: gib(n.used.memoryMiB),
     diskUsed: gib(n.used.diskMiB),
-    netIn: was?.netIn ?? flat(),
-    netOut: was?.netOut ?? flat(),
     ports: d ? ranges(d.allocationList) : (was?.ports ?? []),
     overMem: n.memoryOver,
     overDisk: n.diskOver,
-    upload: was?.upload ?? 0,
-    daemonPort: was?.daemonPort ?? 0,
-    sftpPort: was?.sftpPort ?? 0,
-    proxied: false,
     public: n.public,
-    storage: '',
     apiUrl: n.apiUrl,
     linked: n.linked,
     lastSeen: n.lastSeenAt,
@@ -385,8 +366,6 @@ function toUser(u: ApiUser): AdminUser {
     joined: daysAgo(u.createdAt),
     seen: mins(u.lastSeenAt),
     via: (['discord', 'github', 'google'] as const).find((p) => u.oauth.includes(p)),
-    limit: { servers: 0, memory: 0, disk: 0 },
-    sessions: [],
     owns: u.servers,
     reason: u.suspendedReason ?? '',
   }
@@ -499,7 +478,7 @@ const toLocation = (l: ApiLocation): Location => {
   return { id: l.short, name: l.name, country: l.country, code: l.short.slice(0, 2).toUpperCase(), note: l.note }
 }
 
-const toDbHost = (h: ApiDbHost): DbHost => ({ id: Number(h.id), name: h.name, host: h.host, port: h.port, user: h.username, node: h.nodeId, databases: h.databases, max: h.maxDatabases ?? 0, engine: 'MySQL', ok: true })
+const toDbHost = (h: ApiDbHost): DbHost => ({ id: Number(h.id), name: h.name, host: h.host, port: h.port, user: h.username, node: h.nodeId, databases: h.databases, max: h.maxDatabases ?? 0, engine: 'MySQL' })
 
 const toMount = (m: ApiMount): Mount => ({ id: Number(m.id), name: m.name, desc: m.description, source: m.source, target: m.target, readOnly: m.readOnly, userMountable: m.userMountable, nodes: [...m.nodes], templates: [...m.templates] })
 
@@ -515,14 +494,10 @@ const toStorage = (d: ApiDestination): Storage => ({
   endpoint: cfg(d.config, 'endpoint'),
   keyId: cfg(d.config, 'keyId') || cfg(d.config, 'accessKeyId'),
   sealed: isSet(d.config, 'secretKey') || isSet(d.config, 'secretAccessKey') || isSet(d.config, 'applicationKey'),
-  used: 0,
-  quota: 0,
   keepDaily: Number(d.config.keepDaily ?? 0),
   keepWeekly: Number(d.config.keepWeekly ?? 0),
   keepMonthly: Number(d.config.keepMonthly ?? 0),
   maxPerServer: Number(d.config.maxPerServer ?? 0),
-  ok: true,
-  tested: -1,
   isDefault: d.isDefault,
   backups: d.backups,
 })
@@ -743,8 +718,6 @@ export async function loadAdmin() {
   adminState.loading = true
   adminState.error = ''
   try {
-    replace(adminPermGroups, livePermGroups)
-    replace(allAdminPerms, livePermGroups.flatMap((g) => g.perms.map((p) => p.id)))
     const [ov, s] = await Promise.all([canAdmin('admin.overview') ? adminApi.overview() : null, canAdmin('admin.settings') ? adminApi.settings() : null])
     if (ov) Object.assign(counts, { users: ov.users.total, suspendedUsers: ov.users.suspended, admins: ov.users.admins, servers: ov.servers.total })
     if (s) applySettings(s)
@@ -781,12 +754,6 @@ export function findProblems() {
   replace(problems, out)
 }
 
-export function clearMock() {
-  for (const a of [nodes, users, servers, templates, audit, locations, dbHosts, mounts, storages, problems] as unknown[][]) a.splice(0)
-}
-
-export const isLive = live
-
 export async function createUser(f: { username: string; email: string; name?: string; admin?: boolean; password?: string }) {
   const r = await run('Could not add them', () => adminApi.createUser(f))
   if (!r) return null
@@ -799,6 +766,16 @@ export async function updateUser(u: AdminUser, b: Parameters<typeof adminApi.upd
   const r = await run(`Could not save ${u.name}`, () => adminApi.updateUser(String(u.id), b))
   if (r) Object.assign(u, toUser(r))
   return !!r
+}
+
+export async function resetTwoFactor(u: AdminUser) {
+  const r = await run(`Could not reset two-factor for ${u.name}`, () => adminApi.resetTwoFactor(String(u.id)))
+  if (r) Object.assign(u, toUser(r))
+  return !!r
+}
+
+export async function endSessions(u: AdminUser) {
+  return run(`Could not sign ${u.name} out`, () => adminApi.endSessions(String(u.id)))
 }
 
 export async function deleteUser(u: AdminUser, transferTo?: number) {
@@ -938,6 +915,14 @@ export async function reinstallServer(s: AdminServer) {
   const ok = await run(`Could not reinstall ${s.name}`, () => api.post(`/servers/${enc(s.id)}/reinstall`, {}).then(() => true))
   if (ok) s.status = 'installing'
   return !!ok
+}
+
+export async function deleteNode(n: AdminNode) {
+  const ok = await run(`Could not remove ${n.name}`, () => adminApi.deleteNode(n.id).then(() => true))
+  if (!ok) return false
+  const i = nodes.indexOf(n)
+  if (i >= 0) nodes.splice(i, 1)
+  return true
 }
 
 export async function deleteServer(s: AdminServer) {

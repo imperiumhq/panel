@@ -3,12 +3,12 @@ import { me } from '../app/data'
 import { policy } from '../app/policy'
 import { go } from '../app/route'
 import { toast } from '../toast'
-import { ApiError, live, message, onAuthRoute } from './client'
+import { ApiError, message, onAuthRoute } from './client'
 import type { Me } from './contract'
 import { auth } from './server'
 
 export const user = ref<Me | null>(null)
-export const booted = ref(!live)
+export const booted = ref(false)
 
 const initials = (s: string) =>
   s
@@ -25,6 +25,7 @@ export function signedIn(u: Me) {
   me.email = u.email
   me.initials = initials(u.name || u.username)
   me.twoFactor = u.twoFactor
+  me.pendingEmail = u.pendingEmail ?? ''
   me.role = u.admin ? 'Admin' : (u.adminRole?.name ?? 'Member')
   policy.admin = u.admin
   policy.staff = !u.admin && !!u.adminRole?.permissions.length
@@ -72,12 +73,10 @@ export async function bootSession(after: () => Promise<void>) {
 }
 
 export async function signOut() {
-  if (live) {
-    try {
-      await auth.logout()
-    } catch {}
-    user.value = null
-  }
+  try {
+    await auth.logout()
+  } catch {}
+  user.value = null
   go('login')
 }
 

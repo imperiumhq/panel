@@ -1,8 +1,8 @@
-import { startRegistration, startAuthentication, browserSupportsWebAuthn } from '@simplewebauthn/browser'
+import { startRegistration, startAuthentication } from '@simplewebauthn/browser'
 import { watch } from 'vue'
 import { apiKeys, connections, events, passkeys, sessions, sshKeys, type ApiKey, type Event, type Passkey, type Session, type SshKey } from '../app/account'
 import { tweaks, type Tweaks } from '../tweaks'
-import { api, live } from './client'
+import { api } from './client'
 import type { Activity, Me, Page } from './contract'
 import { signedIn, user } from './session'
 import type { Signin } from './server'
@@ -17,7 +17,7 @@ export type NotifyPref = { event: 'backup' | 'crash' | 'invite' | 'update' | 'lo
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const day = (d: Date) => `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`
 
-export function dateText(t: string | null) {
+function dateText(t: string | null) {
   if (!t) return 'Never'
   const d = new Date(t)
   const today = new Date()
@@ -25,7 +25,7 @@ export function dateText(t: string | null) {
   return day(d)
 }
 
-export function sinceText(t: string | null) {
+function sinceText(t: string | null) {
   if (!t) return 'Never'
   const mins = Math.round((Date.now() - new Date(t).getTime()) / 60000)
   if (mins < 2) return 'Just now'
@@ -60,15 +60,19 @@ const toSsh = (k: RawSsh): SshKey => ({ id: k.id, name: k.name, fp: k.fingerprin
 const fill = <T>(list: T[], items: T[]) => list.splice(0, list.length, ...items)
 
 export const accountApi = {
-  profile: (b: { name?: string; username?: string }) => api.patch<Me>('/me', b),
+  profile: (b: { name?: string; username?: string; timeZone?: string }) => api.patch<Me>('/me', b),
   password: (current: string, password: string) => api.put<void>('/me/password', { current, password }),
   email: (email: string, password: string) => api.put<{ pending: string }>('/me/email', { email, password }),
+  cancelEmail: () => api.del<void>('/me/email-change'),
   resendVerification: () => api.post<void>('/auth/resend-verification'),
   twoFactorStart: () => api.post<{ secret: string; url: string }>('/me/two-factor', {}),
   twoFactorConfirm: (code: string) => api.post<{ recoveryCodes: string[] }>('/me/two-factor', { code }),
   twoFactorOff: (b: { password?: string; code?: string }) => api.del<void>('/me/two-factor', b),
   passkeys: () => api.get<RawPasskey[]>('/me/passkeys'),
   removePasskey: (id: string) => api.del<void>(`/me/passkeys/${id}`, {}),
+  renamePasskey: (id: string, name: string) => api.patch<RawPasskey>(`/me/passkeys/${id}`, { name }),
+  recoveryState: () => api.get<{ enabled: boolean; remaining: number }>('/me/recovery-codes'),
+  newRecoveryCodes: (b: { password: string } | { code: string }) => api.post<{ recoveryCodes: string[]; remaining: number }>('/me/recovery-codes', b),
   sessions: () => api.get<RawSession[]>('/me/sessions'),
   revokeSession: (id: string) => api.del<void>(`/me/sessions/${encodeURIComponent(id)}`, {}),
   keys: () => api.get<RawKey[]>('/me/api-keys'),
@@ -85,8 +89,8 @@ export const accountApi = {
   appearance: (v: Record<string, unknown>) => api.put<{ appearance: Record<string, unknown> }>('/me/appearance', v),
 }
 
-export async function saveProfile(display: string, username: string) {
-  const u = await accountApi.profile({ name: display, username })
+export async function saveProfile(display: string, username: string, timeZone: string) {
+  const u = await accountApi.profile({ name: display, username, timeZone })
   signedIn(u)
 }
 
@@ -111,7 +115,6 @@ export async function addSsh(name: string, key: string) {
   sshKeys.push(toSsh(await accountApi.addSsh(name, key)))
 }
 
-export const passkeysSupported = () => browserSupportsWebAuthn()
 
 export async function addPasskey(name: string) {
   const options = await api.post<Parameters<typeof startRegistration>[0]['optionsJSON']>('/me/passkeys', {})
@@ -228,7 +231,6 @@ function applyAppearance(a: Record<string, unknown>) {
 }
 
 export function startAppearanceSync() {
-  if (!live) return
   watch(
     () => user.value?.id,
     (id) => id && applyAppearance(user.value!.appearance ?? {}),

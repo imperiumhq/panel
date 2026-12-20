@@ -1,5 +1,3 @@
-import { reactive } from 'vue'
-
 export const mcColors: { code: string; name: string; hex: string }[] = [
   { code: '0', name: 'Black', hex: '#000000' },
   { code: '1', name: 'Dark blue', hex: '#0000aa' },
@@ -65,19 +63,5 @@ export const visibleLength = (line: string) => line.replace(/[§&][0-9a-fk-or]/g
 export const toProperty = (motd: string) => motd.replace(/\n/g, '\\n')
 export const fromProperty = (value: string) => value.replace(/\\n/g, '\n')
 
-export const logFiles = reactive([
-  { name: 'latest.log', size: 184_320, ago: 1 },
-  { name: '2026-12-19-3.log.gz', size: 41_200, ago: 600 },
-  { name: '2026-12-19-2.log.gz', size: 38_900, ago: 1300 },
-  { name: '2026-12-19-1.log.gz', size: 52_400, ago: 2100 },
-  { name: '2026-12-18-1.log.gz', size: 61_800, ago: 3600 },
-])
-
 export type Problem = { message: string; solutions: string[] }
 
-export const mclogsProblems: Record<string, Problem[]> = {
-  'latest.log': [
-    { message: 'The plugin "Essentials" could not be loaded because Vault is missing.', solutions: ['Install Vault from Plugins.', 'Or remove Essentials if you no longer use it.'] },
-    { message: 'The server is running behind: up to 27 ticks skipped.', solutions: ['Lower the view distance in server.properties.', 'Pre-generate the world with Chunky.'] },
-  ],
-}

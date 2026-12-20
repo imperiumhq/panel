@@ -8,20 +8,18 @@ import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import { current } from '../../lib/app/data'
-import { ago, compact, size } from '../../lib/data'
-import { datapackFile, datapacks, gameVersion, gameVersions, searchDatapacks, type Datapack, type PackHit } from '../../lib/mcextra'
-import { send, state } from '../../lib/mock'
+import { compact } from '../../lib/data'
+import { datapackFile, gameVersion, gameVersions, searchDatapacks, type PackHit } from '../../lib/mcextra'
+import { send, state } from '../../lib/runtime'
 import { go } from '../../lib/nav'
-import { worlds } from '../../lib/server'
 import { toast } from '../../lib/toast'
-import { live as apiLive, message, nodeDown, titleFor } from '../../lib/api/client'
+import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item } from '../../lib/api/content'
 
-type Row = Datapack & { rowId?: string; path?: string; projectId?: string }
+type Row = { id: string; rowId: string; name: string; enabled: boolean; desc: string; icon?: string; slug: string; projectId: string; path: string }
 const rows = ref<Item[]>([])
 const loadError = ref('')
 async function loadRows() {
-  if (!apiLive) return
   loadError.value = ''
   try {
     rows.value = await contentApi.list(current().id, 'datapack')
@@ -37,13 +35,11 @@ const bedrock = computed(() => current().loader === 'bedrock')
 const proxy = computed(() => ['velocity', 'bungeecord', 'waterfall'].includes(current().loader))
 const running = computed(() => state.power === 'running')
 
-const worldList = computed(() =>
-  apiLive ? [...new Set(['world', ...rows.value.map((r) => r.world ?? 'world')])].map((name) => ({ name, isDefault: name === 'world' })) : worlds.filter((w) => w.dim === 'overworld' || w.dim === 'custom'),
-)
+const worldList = computed(() => [...new Set(['world', ...rows.value.map((r) => r.world ?? 'world')])].map((name) => ({ name, isDefault: name === 'world' })))
 const world = ref(worldList.value.find((w) => w.isDefault)?.name ?? worldList.value[0]?.name ?? 'world')
 const worldOptions = computed(() => worldList.value.map((w) => ({ value: w.name, label: w.name, hint: w.isDefault ? 'Active world' : undefined })))
-const toRow = (r: Item): Row => ({ id: r.id, rowId: r.id, name: r.name, file: r.path.endsWith('.zip'), size: 0, ago: 0, enabled: r.enabled, desc: r.versionName ? `Version ${r.versionName}` : '', slug: r.projectId, projectId: r.projectId, path: r.path })
-const list = computed<Row[]>(() => (apiLive ? rows.value.filter((r) => (r.world ?? 'world') === world.value).map(toRow) : (datapacks[world.value] ?? [])))
+const toRow = (r: Item): Row => ({ id: r.id, rowId: r.id, name: r.name, enabled: r.enabled, desc: r.versionName ? `Version ${r.versionName}` : '', slug: r.projectId, projectId: r.projectId, path: r.path })
+const list = computed<Row[]>(() => rows.value.filter((r) => (r.world ?? 'world') === world.value).map(toRow))
 const pending = ref(false)
 
 const detected = computed(() => gameVersion(current().version, current().loader))
@@ -84,7 +80,8 @@ search()
 const slugs = computed(() => new Set(list.value.map((d) => d.slug).filter(Boolean)))
 const has = (p: PackHit) => slugs.value.has(p.slug) || slugs.value.has(p.id)
 const installing = ref<string | null>(null)
-async function installLive(p: PackHit) {
+async function install(p: PackHit) {
+  if (installing.value || has(p)) return
   installing.value = p.slug
   const target = world.value
   try {
@@ -99,37 +96,16 @@ async function installLive(p: PackHit) {
     installing.value = null
   }
 }
-async function install(p: PackHit) {
-  if (installing.value || has(p)) return
-  if (apiLive) return installLive(p)
-  installing.value = p.slug
-  const target = world.value
-  const [file] = await Promise.all([datapackFile(p, versionFilter.value), new Promise((r) => setTimeout(r, 700))])
-  installing.value = null
-  if (!file) {
-    toast({ title: `No ${versionFilter.value ?? ''} download for ${p.name}`.replace('  ', ' '), body: 'Try another Minecraft version', tone: 'bad' })
-    return
-  }
-  ;(datapacks[target] ??= []).unshift({ id: `${p.slug}-${Date.now()}`, name: p.name, file: true, size: file.size, ago: 0, enabled: true, desc: p.desc, icon: p.icon, slug: p.slug })
-  pending.value = true
-  toast({ title: `${p.name} added to ${target}`, body: `${file.filename} is in ${target}/datapacks. Reload to load it.` })
-}
-
 async function flip(d: Row) {
-  if (apiLive && d.rowId) {
-    try {
-      await contentApi.update(current().id, d.rowId, { enabled: d.enabled })
-      await loadRows()
-      pending.value = true
-      toast({ title: `${d.name} turned ${d.enabled ? 'on' : 'off'}`, body: 'Reload datapacks to apply it' })
-    } catch (e) {
-      d.enabled = !d.enabled
-      fail(e, `Could not turn ${d.name} ${d.enabled ? 'off' : 'on'}`)
-    }
-    return
+  try {
+    await contentApi.update(current().id, d.rowId, { enabled: d.enabled })
+    await loadRows()
+    pending.value = true
+    toast({ title: `${d.name} turned ${d.enabled ? 'on' : 'off'}`, body: 'Reload datapacks to apply it' })
+  } catch (e) {
+    d.enabled = !d.enabled
+    fail(e, `Could not turn ${d.name} ${d.enabled ? 'off' : 'on'}`)
   }
-  pending.value = true
-  toast({ title: `${d.name} turned ${d.enabled ? 'on' : 'off'}`, body: 'Reload datapacks to apply it', action: { label: 'Undo', run: () => (d.enabled = !d.enabled) } })
 }
 
 const reloading = ref(false)
@@ -137,11 +113,9 @@ function reload() {
   if (reloading.value || !running.value) return
   reloading.value = true
   send('minecraft:reload')
-  setTimeout(() => {
-    reloading.value = false
-    pending.value = false
-    toast({ title: 'Datapacks reloaded', body: 'Changes to new land show up as players explore' })
-  }, 900)
+  reloading.value = false
+  pending.value = false
+  toast({ title: 'Reload sent', body: 'The console shows when the datapacks are loaded.' })
 }
 
 const removing = ref<Row | null>(null)
@@ -150,29 +124,17 @@ async function remove() {
   const d = removing.value
   if (!d || removeBusy.value) return
   removeBusy.value = true
-  if (apiLive && d.rowId) {
-    try {
-      await contentApi.remove(current().id, d.rowId)
-      await loadRows()
-      removing.value = null
-      pending.value = true
-      toast({ title: `${d.name} removed`, body: 'Reload or restart to finish' })
-    } catch (e) {
-      fail(e, `Could not remove ${d.name}`)
-    } finally {
-      removeBusy.value = false
-    }
-    return
-  }
-  setTimeout(() => {
-    const arr = datapacks[world.value]
-    const i = arr?.indexOf(d) ?? -1
-    if (arr && i >= 0) arr.splice(i, 1)
+  try {
+    await contentApi.remove(current().id, d.rowId)
+    await loadRows()
     removing.value = null
-    removeBusy.value = false
     pending.value = true
     toast({ title: `${d.name} removed`, body: 'Reload or restart to finish' })
-  }, 500)
+  } catch (e) {
+    fail(e, `Could not remove ${d.name}`)
+  } finally {
+    removeBusy.value = false
+  }
 }
 </script>
 
@@ -203,8 +165,7 @@ async function remove() {
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[13.5px] font-medium">{{ d.name }}</span>
             <span class="block truncate text-[12.5px] text-ink-2">{{ d.desc || 'No description' }}</span>
-            <span v-if="d.path" class="block truncate font-mono text-[12px] text-ink-2">{{ d.path }}</span>
-            <span v-else class="block truncate text-[12px] text-ink-2">{{ d.file ? 'Zip file' : 'Folder' }} · {{ size(d.size) }} · added {{ ago(d.ago) }}</span>
+            <span class="block truncate font-mono text-[12px] text-ink-2">{{ d.path }}</span>
           </span>
           <Toggle v-model="d.enabled" :aria-label="`${d.name} on or off`" @update:model-value="flip(d)" />
           <button class="icon-btn" :aria-label="`Remove ${d.name}`" title="Remove" @click="removing = d"><Ico name="trash" class="text-[15px]" /></button>
@@ -232,7 +193,7 @@ async function remove() {
       </template>
 
       <p v-if="version === 'pick'" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">We could not tell which Minecraft version this server runs. Pick it so you only see datapacks that work.</p>
-      <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so these are saved examples.</p>
+      <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so search is not available.</p>
       <div v-if="!hits.length && !searching" class="px-4 py-10 text-center text-[13px] text-ink-2">No datapacks match “{{ query }}”{{ versionFilter ? ` on ${versionFilter}` : '' }}.</div>
       <div class="divide-y divide-line">
         <div v-for="p in hits" :key="p.id" class="flex items-center gap-3 px-4 py-3">

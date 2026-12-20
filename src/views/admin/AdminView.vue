@@ -4,14 +4,13 @@ import AdminShell from '../../shell/admin/AdminShell.vue'
 import { currentItem, section, sub } from '../../lib/admin/nav'
 import { nodeOf, serverOf, templateOf, userOf, roles } from '../../lib/admin/data'
 import { usePageTransition } from '../../lib/motion'
-import { live } from '../../lib/api/client'
 import { adminState, canAdmin } from '../../lib/api/admin'
 import { brand } from '../../lib/brand'
 import NotLive from '../../shell/admin/ui/NotLive.vue'
 import SkelTable from '../../shell/admin/ui/SkelTable.vue'
 import SkelHead from '../../shell/admin/ui/SkelHead.vue'
 
-const offline = ['store', 'api', 'announcements', 'updates']
+const offline = ['store', 'domains', 'integrations', 'api', 'announcements', 'updates']
 
 const lazy = (f: () => Promise<{ default: unknown }>) => defineAsyncComponent(f as never)
 
@@ -29,16 +28,10 @@ const pages = {
   templates: lazy(() => import('./templates/TemplatesPage.vue')),
   template: lazy(() => import('./templates/TemplatePage.vue')),
   templateImport: lazy(() => import('./templates/ImportPage.vue')),
-  store: lazy(() => import('./templates/StorePage.vue')),
   users: lazy(() => import('./people/UsersPage.vue')),
   user: lazy(() => import('./people/UserPage.vue')),
   roles: lazy(() => import('./people/RolesPage.vue')),
   settings: lazy(() => import('./platform/SettingsPage.vue')),
-  domains: lazy(() => import('./platform/DomainsPage.vue')),
-  integrations: lazy(() => import('./platform/IntegrationsPage.vue')),
-  api: lazy(() => import('./platform/ApiKeysPage.vue')),
-  announcements: lazy(() => import('./platform/AnnouncementsPage.vue')),
-  updates: lazy(() => import('./platform/UpdatesPage.vue')),
   audit: lazy(() => import('./platform/AuditPage.vue')),
   license: lazy(() => import('./platform/LicensePage.vue')),
 }
@@ -77,7 +70,7 @@ const crumbs = computed(() => {
 })
 
 const pt = usePageTransition({ scroll: true })
-const blocked = computed(() => live && !canAdmin(((section.value ? currentItem.value.perm : 'admin.overview') ?? 'admin') as never))
+const blocked = computed(() => !canAdmin(((section.value ? currentItem.value.perm : 'admin.overview') ?? 'admin') as never))
 
 watch(
   () => [section.value, detail.value],
@@ -89,9 +82,9 @@ watch(
 <template>
   <AdminShell :crumbs="crumbs">
     <Transition v-bind="pt">
-      <div v-if="live && !adminState.loaded" key="loading" class="pt-9"><SkelHead /><SkelTable /></div>
+      <div v-if="!adminState.loaded" key="loading" class="pt-9"><SkelHead /><SkelTable /></div>
       <NotLive v-else-if="blocked" :key="`no-${section}`" :title="currentItem.n" heading="Not part of your role" body="Ask an admin to add this area to your role under Admin, Roles." />
-      <NotLive v-else-if="live && offline.includes(section)" :key="`off-${section}`" :title="currentItem.n" />
+      <NotLive v-else-if="offline.includes(section)" :key="`off-${section}`" :title="currentItem.n" />
       <component :is="pages[which]" v-else :key="key" />
     </Transition>
   </AdminShell>

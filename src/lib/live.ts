@@ -1,8 +1,6 @@
 import { reactive, ref } from 'vue'
 import { mods, plugins, type Addon } from './data'
 
-export const GAME = '1.21.4'
-
 const MR = 'https://api.modrinth.com/v2'
 const HANGAR = 'https://hangar.papermc.io/api/v1'
 const PLUGIN_LOADERS = ['paper', 'purpur', 'folia', 'spigot', 'bukkit']
@@ -181,56 +179,15 @@ export function bullets(md: string, n = 5) {
     .slice(0, n)
 }
 
-const knownRefs: Record<string, string> = {
-  essentialsx: 'essentialsx',
-  luckperms: 'luckperms',
-  coreprotect: 'coreprotect',
-  chunky: 'chunky',
-  squaremap: 'squaremap',
-  spark: 'spark',
-}
-
-async function hydrateInstalled(list: Addon[], kind: 'plugins' | 'mods') {
-  await Promise.all(
-    list
-      .filter((a) => a.installed)
-      .map(async (a) => {
-        const stale = a.installed !== a.latest
-        const vs = await versionsOf(a, kind)
-        const all = vs.filter((v) => v.channel === 'release')
-        const fit = all.filter((v) => v.games.includes(GAME))
-        const rel = fit.length ? fit : all
-        if (!rel.length) return
-        a.latest = rel[0].number
-        a.installed = stale ? (rel[1]?.number ?? rel[0].number) : rel[0].number
-      }),
-  )
-}
-
 export async function loadLive(kind: 'plugins' | 'mods') {
   if (status[kind] === 'loading' || status[kind] === 'live') return
   status[kind] = 'loading'
   const target = kind === 'plugins' ? plugins : mods
   try {
-    const installed = target.filter((a) => a.installed)
-    const [mr, hg, extra] = await Promise.all([
-      mrSearch(kind),
-      kind === 'plugins' ? hgSearch().catch(() => [] as HgProject[]) : Promise.resolve([] as HgProject[]),
-      Promise.all(installed.map((a) => json<MrHit & { id: string; team: string; published: string; updated: string }>(`${MR}/project/${knownRefs[a.id] ?? a.id}`).catch(() => null))),
-    ])
-    const out: Addon[] = []
-    const seen = new Set<string>()
-    installed.forEach((a, i) => {
-      const p = extra[i]
-      if (!p) return out.push(a)
-      const g = (p as unknown as { gallery: { url: string; featured: boolean }[] }).gallery ?? []
-      const live = fromModrinth({ ...p, gallery: [], author: a.author, date_modified: p.updated, display_categories: p.categories, project_id: p.id } as MrHit)
-      live.banner = (g.find((x) => x.featured) ?? g[0])?.url
-      live.installed = a.installed
-      live.latest = a.latest
-      out.push(live)
-      seen.add(live.name.toLowerCase())
-    })
+    const [mr, hg] = await Promise.all([mrSearch(kind), kind === 'plugins' ? hgSearch().catch(() => [] as HgProject[]) : Promise.resolve([] as HgProject[])])
+    const kept = target.filter((a) => a.id.startsWith('installed-'))
+    const out: Addon[] = [...kept]
+    const seen = new Set<string>(kept.map((a) => a.name.toLowerCase()))
     for (const h of mr) {
       if (seen.has(h.title.toLowerCase())) continue
       seen.add(h.title.toLowerCase())
@@ -241,7 +198,6 @@ export async function loadLive(kind: 'plugins' | 'mods') {
       seen.add(p.name.toLowerCase())
       out.push(fromHangar(p))
     }
-    await hydrateInstalled(out, kind)
     target.splice(0, target.length, ...out)
     status[kind] = 'live'
   } catch {

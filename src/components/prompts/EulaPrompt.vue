@@ -2,38 +2,28 @@
 import { ref } from 'vue'
 import Ico from '../Ico.vue'
 import PromptDialog from './PromptDialog.vue'
-import { power, state } from '../../lib/mock'
+import { power, state } from '../../lib/runtime'
 import { close, done } from '../../lib/prompts'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
-import { live, message, titleFor } from '../../lib/api/client'
+import { message, titleFor } from '../../lib/api/client'
 import { promptsApi } from '../../lib/api/prompts'
 
 const busy = ref(false)
 async function agree() {
   if (busy.value) return
   busy.value = true
-  if (live) {
-    try {
-      await promptsApi.acceptEula(currentId.value)
-      done()
-      const start = state.power === 'offline'
-      toast({ title: 'EULA accepted', body: start ? 'Wrote eula=true to eula.txt. Starting the server.' : 'Wrote eula=true to eula.txt.' })
-      if (start) power('start')
-    } catch (e) {
-      toast({ title: titleFor(e, 'Could not write eula.txt'), body: message(e), tone: 'bad' }, 5200)
-    } finally {
-      busy.value = false
-    }
-    return
-  }
-  setTimeout(() => {
-    busy.value = false
+  try {
+    await promptsApi.acceptEula(currentId.value)
     done()
     const start = state.power === 'offline'
     toast({ title: 'EULA accepted', body: start ? 'Wrote eula=true to eula.txt. Starting the server.' : 'Wrote eula=true to eula.txt.' })
     if (start) power('start')
-  }, 500)
+  } catch (e) {
+    toast({ title: titleFor(e, 'Could not write eula.txt'), body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 

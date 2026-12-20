@@ -5,7 +5,7 @@ import Line from '../components/skel/Line.vue'
 import Loaded from '../components/skel/Loaded.vue'
 import AddonDrawer from '../components/AddonDrawer.vue'
 import Empty from '../components/ui/Empty.vue'
-import { power } from '../lib/mock'
+import { power } from '../lib/runtime'
 import { toast } from '../lib/toast'
 import { computed, ref, watch } from 'vue'
 import AddonIcon from '../components/ui/AddonIcon.vue'
@@ -14,7 +14,6 @@ import Select from '../components/ui/Select.vue'
 import { loadLive, searchLive, searching, status } from '../lib/live'
 import Ico from '../components/Ico.vue'
 import Panel from '../components/ui/Panel.vue'
-import Pix from '../components/ui/Pix.vue'
 import Seg from '../components/ui/Seg.vue'
 import Toggle from '../components/ui/Toggle.vue'
 import { compact, days, mods, plugins, type Addon } from '../lib/data'
@@ -22,7 +21,7 @@ import { go } from '../lib/nav'
 import Modal from '../components/ui/Modal.vue'
 import { current } from '../lib/app/data'
 import { versionsOf } from '../lib/live'
-import { ApiError, live as apiLive, message, nodeDown, titleFor } from '../lib/api/client'
+import { ApiError, message, nodeDown, titleFor } from '../lib/api/client'
 import { addonKind, canInstall, contentApi, installed as liveInstalled, loadInstalled, needsOthers } from '../lib/api/content'
 
 const open = ref<Addon | null>(null)
@@ -38,7 +37,6 @@ const sort = ref<'popular' | 'updated' | 'name'>('popular')
 const query = ref('')
 const tags = ref<Set<string>>(new Set())
 const busy = ref<Record<string, 'install' | 'update' | undefined>>({})
-const disabled = ref<Set<string>>(new Set())
 
 const allTags = computed(() => {
   const m = new Map<string, number>()
@@ -47,10 +45,10 @@ const allTags = computed(() => {
 })
 
 const ck = computed(() => addonKind(props.kind))
-const locked = computed(() => (apiLive ? !canInstall(props.kind, current().loader) : props.kind === 'mods'))
+const locked = computed(() => !canInstall(props.kind, current().loader))
 const software = computed(() => current().loader.charAt(0).toUpperCase() + current().loader.slice(1))
-const liveError = computed(() => (apiLive ? liveInstalled.error[ck.value] : ''))
-const isOff = (a: Addon) => (apiLive ? liveInstalled.links[a.id]?.enabled === false : disabled.value.has(a.id))
+const liveError = computed(() => liveInstalled.error[ck.value])
+const isOff = (a: Addon) => liveInstalled.links[a.id]?.enabled === false
 const refresh = () => loadInstalled(current().id, ck.value, list.value)
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The panel saved nothing. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
@@ -64,10 +62,8 @@ let seq = 0
 watch(
   () => props.kind,
   (k) => {
-    if (apiLive) {
-      for (const a of list.value) if (!liveInstalled.links[a.id]) a.installed = undefined
-      loadLive(k).finally(refresh)
-    } else loadLive(k)
+    for (const a of list.value) if (!liveInstalled.links[a.id]) a.installed = undefined
+    loadLive(k).finally(refresh)
     remote.value = null
     query.value = ''
     tags.value = new Set()
@@ -118,7 +114,7 @@ async function versionId(a: Addon, number: string) {
   return v?.id
 }
 
-async function actLive(a: Addon, what: 'install' | 'update', version: string, quiet: boolean) {
+async function act(a: Addon, what: 'install' | 'update', version = a.latest, quiet = false) {
   if (busy.value[a.id]) return
   busy.value = { ...busy.value, [a.id]: what }
   try {
@@ -146,35 +142,17 @@ async function actLive(a: Addon, what: 'install' | 'update', version: string, qu
   }
 }
 
-function act(a: Addon, what: 'install' | 'update', version = a.latest, quiet = false) {
-  if (apiLive) return actLive(a, what, version, quiet)
-  busy.value = { ...busy.value, [a.id]: what }
-  return new Promise<void>((done) =>
-    setTimeout(() => {
-      a.installed = version
-      busy.value = { ...busy.value, [a.id]: undefined }
-      if (!quiet) toast({ title: `${what === 'install' ? 'Installed' : 'Updated'} ${a.name} ${version}`, body: 'It loads on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
-      done()
-    }, 1300 + Math.random() * 700),
-  )
-}
-
 async function updateAll() {
   const list = [...outdated.value]
-  if (apiLive) {
-    let ok = 0
-    for (const a of list) if (await actLive(a, 'update', a.latest, true)) ok++
-    if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
-    else toast({ title: `Updated ${ok} of ${list.length} ${noun.value}s`, body: 'The rest could not be updated. Try them one by one to see why.', tone: 'bad' }, 5200)
-    return
-  }
-  await Promise.all(list.map((a) => act(a, 'update', a.latest, true)))
-  toast({ title: `Updated ${list.length} ${noun.value}s`, body: 'A backup was taken first. They load on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
+  let ok = 0
+  for (const a of list) if (await act(a, 'update', a.latest, true)) ok++
+  if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
+  else toast({ title: `Updated ${ok} of ${list.length} ${noun.value}s`, body: 'The rest could not be updated. Try them one by one to see why.', tone: 'bad' }, 5200)
 }
 
 const forcing = ref<{ a: Addon; why: string } | null>(null)
 const removingLive = ref(false)
-async function removeLive(a: Addon, force = false) {
+async function remove(a: Addon, force = false) {
   const row = liveInstalled.links[a.id]
   if (!row || removingLive.value) return
   removingLive.value = true
@@ -209,7 +187,7 @@ async function checkUpdates() {
   }
 }
 
-async function setEnabledLive(a: Addon, on: boolean) {
+async function setEnabled(a: Addon, on: boolean) {
   const row = liveInstalled.links[a.id]
   if (!row) return
   try {
@@ -219,22 +197,6 @@ async function setEnabledLive(a: Addon, on: boolean) {
   } catch (e) {
     fail(e, `Could not turn ${a.name} ${on ? 'on' : 'off'}`)
   }
-}
-
-function remove(a: Addon) {
-  if (apiLive) return removeLive(a)
-  const was = a.installed
-  a.installed = undefined
-  if (open.value === a) open.value = null
-  toast({ title: `Removed ${a.name}`, body: 'Its config folder is kept.', tone: 'info', action: { label: 'Undo', run: () => (a.installed = was) } })
-}
-
-function setEnabled(a: Addon, on: boolean) {
-  if (apiLive) return setEnabledLive(a, on)
-  const s = new Set(disabled.value)
-  if (on) s.delete(a.id)
-  else s.add(a.id)
-  disabled.value = s
 }
 </script>
 
@@ -267,14 +229,14 @@ function setEnabled(a: Addon, on: boolean) {
       </div>
       <div class="mx-1.5 mb-1 mt-1 flex items-center gap-2 border-t border-line px-1.5 pt-3 text-[11.5px] leading-[16px] text-ink-3">
         <span class="size-1.5 shrink-0 rounded-full" :class="status[kind] === 'live' ? 'bg-good' : status[kind] === 'offline' ? 'bg-warn' : 'animate-pulse bg-accent'" />
-        {{ status[kind] === 'live' ? (kind === 'plugins' ? 'Live from Modrinth and Hangar' : 'Live from Modrinth') : status[kind] === 'offline' ? 'Offline, showing a saved list' : 'Connecting to Modrinth' }}
+        {{ status[kind] === 'live' ? (kind === 'plugins' ? 'Live from Modrinth and Hangar' : 'Live from Modrinth') : status[kind] === 'offline' ? 'Modrinth can not be reached right now' : 'Connecting to Modrinth' }}
       </div>
     </aside>
 
     <div class="min-w-0">
       <div v-if="locked" class="sheet mb-4 flex items-center gap-3 px-4 py-3 text-[13px]">
         <span class="flex -space-x-1.5"><template v-if="kind === 'mods'"><LoaderIcon name="fabric" :size="26" /><LoaderIcon name="neoforge" :size="26" /></template><LoaderIcon v-else name="paper" :size="26" /></span>
-        <span class="text-ink-2">{{ kind === 'mods' ? 'Mods need Fabric or NeoForge.' : 'Plugins need Paper, Purpur or a proxy.' }} This server runs {{ apiLive ? software : 'Paper' }}, so you can browse but not install yet.</span>
+        <span class="text-ink-2">{{ kind === 'mods' ? 'Mods need Fabric or NeoForge.' : 'Plugins need Paper, Purpur or a proxy.' }} This server runs {{ software }}, so you can browse but not install yet.</span>
         <button class="ml-auto whitespace-nowrap font-medium text-accent hover:underline" @click="go('Content', 'Versions')">Switch software</button>
       </div>
 
@@ -301,13 +263,13 @@ function setEnabled(a: Addon, on: boolean) {
           />
         </template>
 
-        <div v-if="tab === 'updates' && (outdated.length || apiLive)" class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 text-[13px]">
-          <span class="min-w-0 flex-1 text-ink-2">{{ outdated.length ? `${outdated.length} ${noun}${outdated.length === 1 ? ' has' : 's have'} a newer version.${apiLive ? '' : ' A backup is taken before updating.'}` : `Updates are checked when you open this page.` }}</span>
-          <button v-if="apiLive" class="btn btn-quiet h-8" :disabled="checking" @click="checkUpdates"><Ico name="update" class="text-[14px]" :class="checking && 'animate-spin'" />{{ checking ? 'Checking…' : 'Check for updates' }}</button>
+        <div v-if="tab === 'updates'" class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 text-[13px]">
+          <span class="min-w-0 flex-1 text-ink-2">{{ outdated.length ? `${outdated.length} ${noun}${outdated.length === 1 ? ' has' : 's have'} a newer version.` : `Updates are checked when you open this page.` }}</span>
+          <button class="btn btn-quiet h-8" :disabled="checking" @click="checkUpdates"><Ico name="update" class="text-[14px]" :class="checking && 'animate-spin'" />{{ checking ? 'Checking…' : 'Check for updates' }}</button>
           <button v-if="outdated.length" class="btn btn-primary h-8" @click="updateAll"><Ico name="restart" class="text-[14px]" />Update all</button>
         </div>
 
-        <Loaded :id="`srv-content-${kind}`">
+        <Loaded>
           <template #skeleton>
             <div class="divide-y divide-line">
               <div v-for="i in loading && tab === 'browse' ? 7 : shown.length" :key="i" class="flex items-center gap-4 px-4 py-3.5">
@@ -408,7 +370,7 @@ function setEnabled(a: Addon, on: boolean) {
     <Modal v-if="forcing" :title="`Remove ${forcing.a.name} anyway?`" :body="forcing.why.replace(/ Remove those first, or send force to remove it anyway\.$/, ' They may stop working without it.')" @close="forcing = null">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="forcing = null">Cancel</button>
-        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="removingLive" @click="removeLive(forcing.a, true)"><Ico name="trash" class="text-[14px]" />{{ removingLive ? 'Removing…' : 'Remove anyway' }}</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="removingLive" @click="remove(forcing.a, true)"><Ico name="trash" class="text-[14px]" />{{ removingLive ? 'Removing…' : 'Remove anyway' }}</button>
       </template>
     </Modal>
   </div>

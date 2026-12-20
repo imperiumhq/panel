@@ -2,20 +2,17 @@
 import { ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AuthShell from '../../shell/AuthShell.vue'
-import Check from '../../shell/ui/Check.vue'
 import Otp from '../../shell/ui/Otp.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { go } from '../../lib/app/route'
-import { ApiError, live } from '../../lib/api/client'
+import { ApiError } from '../../lib/api/client'
 import { auth } from '../../lib/api/server'
 import { enter } from '../../lib/api/session'
 
 const mode = ref<'app' | 'recovery'>('app')
 const state = ref<'idle' | 'busy' | 'bad' | 'good'>('idle')
-const trust = ref(false)
 const recovery = ref('')
 const otp = ref<InstanceType<typeof Otp>>()
-const tries = ref(0)
 const note = ref('')
 
 async function check(code: string) {
@@ -43,29 +40,11 @@ async function check(code: string) {
   }
 }
 
-function verify(code: string) {
-  if (live) return check(code)
-  state.value = 'busy'
-  setTimeout(() => {
-    if (code === '000000' || (tries.value === 0 && code === '123456')) {
-      tries.value++
-      state.value = 'bad'
-      setTimeout(() => {
-        state.value = 'idle'
-        otp.value?.clear()
-      }, 700)
-      return
-    }
-    state.value = 'good'
-    setTimeout(() => go('home'), 650)
-  }, 800)
-}
+const verify = (code: string) => check(code)
 
 function useRecovery() {
   if (recovery.value.replace(/\W/g, '').length < 10) return
-  if (live) return check(recovery.value.trim())
-  state.value = 'busy'
-  setTimeout(() => go('home'), 900)
+  check(recovery.value.trim())
 }
 </script>
 
@@ -83,7 +62,6 @@ function useRecovery() {
         <template v-else-if="state === 'good'"><Ico name="check" class="text-[14px]" />Verified. Taking you in.</template>
         <template v-else>You can paste the whole code into the first box.</template>
       </p>
-      <Check v-model="trust" label="Trust this browser for 30 days" />
     </div>
 
     <form v-else class="grid gap-4" @submit.prevent="useRecovery">
@@ -95,7 +73,7 @@ function useRecovery() {
     </form>
 
     <div class="mt-8 grid gap-2 border-t border-line pt-6">
-      <button class="btn btn-quiet h-10 w-full justify-center" @click="go(live ? 'login' : 'home')"><Ico name="fingerprint" class="text-[16px]" />Use a passkey instead</button>
+      <button class="btn btn-quiet h-10 w-full justify-center" @click="go('login')"><Ico name="fingerprint" class="text-[16px]" />Use a passkey instead</button>
       <button class="btn btn-quiet h-10 w-full justify-center" @click="((mode = mode === 'app' ? 'recovery' : 'app'), (state = 'idle'))">
         <Ico :name="mode === 'app' ? 'key' : 'phone'" class="text-[15px]" />
         {{ mode === 'app' ? 'Use a recovery code' : 'Use your authenticator app' }}

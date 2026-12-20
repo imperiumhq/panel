@@ -12,15 +12,15 @@ import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
 import { me } from '../../lib/app/data'
 import { toast } from '../../lib/toast'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { user as account } from '../../lib/api/session'
 import { accountApi, saveProfile } from '../../lib/api/account'
 
+if (account.value) me.pendingEmail = account.value.pendingEmail ?? ''
+
 const display = ref(me.display)
 const user = ref(me.name)
-const lang = ref('en-GB')
-const tz = ref('Europe/Berlin')
-const pic = ref(true)
+const tz = ref(account.value?.timeZone ?? 'UTC')
 const saving = ref(false)
 const dirty = ref(false)
 
@@ -29,12 +29,16 @@ const nextEmail = ref('')
 const pass = ref('')
 const sending = ref(false)
 
-const verified = computed(() => !live || !!account.value?.emailVerified)
+const verified = computed(() => !!account.value?.emailVerified)
 const resending = ref(false)
+const zones = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
+const zoneOpts = computed(() => [...new Set(['UTC', tz.value, ...zones])].map((z) => ({ value: z, label: z.replace(/_/g, ' ') })))
+const since = computed(() => (account.value?.createdAt ? new Date(account.value.createdAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : ''))
 
-async function saveLive() {
+async function save() {
+  saving.value = true
   try {
-    await saveProfile(display.value.trim(), user.value.trim())
+    await saveProfile(display.value.trim(), user.value.trim(), tz.value)
     display.value = me.display
     user.value = me.name
     dirty.value = false
@@ -58,7 +62,9 @@ async function resendVerify() {
   }
 }
 
-async function sendLive() {
+async function sendChange() {
+  if (!/^\S+@\S+\.\S+$/.test(nextEmail.value) || !pass.value) return
+  sending.value = true
   try {
     const r = await accountApi.email(nextEmail.value.trim(), pass.value)
     me.pendingEmail = r.pending
@@ -73,63 +79,36 @@ async function sendLive() {
   }
 }
 
-function save() {
-  saving.value = true
-  if (live) return saveLive()
-  setTimeout(() => {
-    me.display = display.value
-    me.name = user.value
-    saving.value = false
-    dirty.value = false
-    toast({ title: 'Profile saved' })
-  }, 700)
-}
-
 function reset() {
   display.value = me.display
   user.value = me.name
+  tz.value = account.value?.timeZone ?? 'UTC'
   dirty.value = false
 }
 
-function sendChange() {
-  if (!/^\S+@\S+\.\S+$/.test(nextEmail.value) || !pass.value) return
-  sending.value = true
-  if (live) return sendLive()
-  setTimeout(() => {
-    me.pendingEmail = nextEmail.value
-    sending.value = false
-    changing.value = false
-    nextEmail.value = ''
-    pass.value = ''
-    toast({ title: 'Check your new inbox', body: `We sent a link to ${me.pendingEmail}.` })
-  }, 800)
-}
-
-function cancelChange() {
-  const was = me.pendingEmail
-  me.pendingEmail = ''
-  toast({ title: 'Email change cancelled', action: { label: 'Undo', run: () => (me.pendingEmail = was) } })
+async function cancelChange() {
+  try {
+    await accountApi.cancelEmail()
+    me.pendingEmail = ''
+    toast({ title: 'Email change cancelled' })
+  } catch (e) {
+    toast({ title: 'Could not cancel it', body: message(e), tone: 'bad' })
+  }
 }
 </script>
 
 <template>
   <div class="grid gap-4">
-    <Loaded id="acct-profile">
+    <Loaded>
       <template #skeleton>
         <div class="grid gap-4">
           <Card title="Your details" body="Shown to the people you share servers with.">
             <div class="flex flex-wrap items-center gap-4 pb-5">
               <Bone class="size-14 !rounded-full" />
-              <div class="flex gap-2">
-                <button class="btn btn-quiet" tabindex="-1"><Ico name="upload" class="text-[14px]" />Upload</button>
-                <button class="btn text-ink-2" tabindex="-1">Remove</button>
-              </div>
-              <p class="w-full text-[12px] text-ink-3 sm:ml-auto sm:w-auto">PNG or JPG, up to 2 MB.</p>
             </div>
             <div class="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
               <Field label="Display name"><div class="field flex h-9 items-center"><Bone class="h-3 w-28" /></div></Field>
               <Field label="Username" hint="Used to sign in and in activity logs."><div class="field flex h-9 items-center"><Bone class="h-3 w-20" /></div></Field>
-              <Field label="Language"><div class="field flex h-9 items-center"><Bone class="h-3 w-24" /></div></Field>
               <Field label="Time zone" hint="Schedules and logs use this."><div class="field flex h-9 items-center"><Bone class="h-3 w-16" /></div></Field>
             </div>
             <template #foot>
@@ -152,13 +131,7 @@ function cancelChange() {
       <div class="grid gap-4">
         <Card title="Your details" body="Shown to the people you share servers with.">
           <div class="flex flex-wrap items-center gap-4 pb-5">
-            <Head v-if="pic" :name="me.name" :size="56" class="!rounded-full" />
-            <span v-else class="grid size-14 place-items-center rounded-full bg-ink text-[17px] font-semibold text-ground">{{ me.initials }}</span>
-            <div v-if="!live" class="flex gap-2">
-              <button class="btn btn-quiet" @click="((pic = true), toast({ title: 'Picture updated' }))"><Ico name="upload" class="text-[14px]" />Upload</button>
-              <button class="btn text-ink-2 hover:text-ink" :disabled="!pic" @click="pic = false">Remove</button>
-            </div>
-            <p v-if="!live" class="w-full text-[12px] text-ink-3 sm:ml-auto sm:w-auto">PNG or JPG, up to 2 MB.</p>
+            <Head :name="me.name || '?'" :size="56" class="!rounded-full" />
           </div>
           <div class="grid gap-4 border-t border-line pt-5 sm:grid-cols-2" @input="dirty = true">
             <Field label="Display name">
@@ -170,15 +143,12 @@ function cancelChange() {
                 <input v-model="user" class="h-full" />
               </label>
             </Field>
-            <Field v-if="!live" label="Language">
-              <Select v-model="lang" class="h-9" :options="[{ value: 'en-GB', label: 'English (UK)' }, { value: 'en-US', label: 'English (US)' }, { value: 'de', label: 'Deutsch' }, { value: 'fr', label: 'Français' }, { value: 'es', label: 'Español' }, { value: 'pt-BR', label: 'Português (Brasil)' }]" @update:model-value="dirty = true" />
-            </Field>
-            <Field v-if="!live" label="Time zone" hint="Schedules and logs use this.">
-              <Select v-model="tz" class="h-9" searchable :options="[{ value: 'Europe/Berlin', label: 'Berlin', hint: 'UTC+1' }, { value: 'Europe/London', label: 'London', hint: 'UTC+0' }, { value: 'America/New_York', label: 'New York', hint: 'UTC−5' }, { value: 'America/Los_Angeles', label: 'Los Angeles', hint: 'UTC−8' }, { value: 'Asia/Tokyo', label: 'Tokyo', hint: 'UTC+9' }, { value: 'Australia/Sydney', label: 'Sydney', hint: 'UTC+11' }]" @update:model-value="dirty = true" />
+            <Field label="Time zone" hint="Schedules and logs use this.">
+              <Select v-model="tz" class="h-9" searchable :options="zoneOpts" @update:model-value="dirty = true" />
             </Field>
           </div>
           <template #foot>
-            <span class="text-[12.5px] text-ink-3">{{ dirty ? 'You have unsaved changes.' : live ? '' : `Member since ${me.joined}.` }}</span>
+            <span class="text-[12.5px] text-ink-3">{{ dirty ? 'You have unsaved changes.' : since ? `Member since ${since}.` : '' }}</span>
             <div class="ml-auto flex gap-2">
               <button v-if="dirty" class="btn btn-quiet" @click="reset">Cancel</button>
               <button class="btn btn-primary" :disabled="!dirty || saving" @click="save"><Spin v-if="saving" />Save changes</button>
@@ -200,10 +170,7 @@ function cancelChange() {
           <div v-if="me.pendingEmail" class="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <span class="relative flex size-2"><span class="absolute inset-0 animate-ping rounded-full bg-warn/50" /><span class="relative size-2 rounded-full bg-warn" /></span>
             <span class="min-w-0 flex-1 text-[13px] text-ink-2">Confirm the link we sent to <span class="font-medium text-ink">{{ me.pendingEmail }}</span>. Until then we keep using your current email.</span>
-            <div v-if="!live" class="flex gap-2">
-              <button class="btn text-ink-2 hover:text-ink" @click="cancelChange">Cancel</button>
-              <button class="btn btn-quiet" @click="toast({ title: 'Sent it again', body: me.pendingEmail })">Resend</button>
-            </div>
+            <button class="btn text-ink-2 hover:text-ink" @click="cancelChange">Cancel</button>
           </div>
         </Card>
       </div>

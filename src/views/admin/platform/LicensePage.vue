@@ -10,12 +10,12 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
 import { toast } from '../../../lib/toast'
-import { live, message, ApiError } from '../../../lib/api/client'
+import { message, ApiError } from '../../../lib/api/client'
 import { adminApi } from '../../../lib/api/admin'
 import { enterpriseFeatures, type LicenseStatus } from '../../../lib/api/contract'
-import { ENTERPRISE_URL, featureLabels, sampleLicense } from '../../../lib/admin/enterprise'
+import { ENTERPRISE_URL, featureLabels } from '../../../lib/admin/enterprise'
 
-const status = ref<LicenseStatus | null>(live ? null : JSON.parse(JSON.stringify(sampleLicense)))
+const status = ref<LicenseStatus | null>(null)
 const loadError = ref('')
 const text = ref('')
 const error = ref('')
@@ -24,7 +24,6 @@ const replacing = ref(false)
 const removing = ref(false)
 
 onMounted(async () => {
-  if (!live) return
   try {
     status.value = await adminApi.license()
   } catch (e) {
@@ -52,15 +51,6 @@ async function add() {
   if (!v) return (error.value = 'Paste the license key you got by email.')
   if (busy.value) return
   busy.value = true
-  if (!live) {
-    setTimeout(() => {
-      busy.value = false
-      replacing.value = false
-      text.value = ''
-      toast({ title: 'License added', body: 'Enterprise features are on.' })
-    }, 700)
-    return
-  }
   try {
     status.value = await adminApi.setLicense(v)
     text.value = ''
@@ -77,10 +67,8 @@ async function remove() {
   if (busy.value) return
   busy.value = true
   try {
-    if (live) {
-      await adminApi.removeLicense()
-      status.value = await adminApi.license()
-    } else status.value = { ...sampleLicense, state: 'none', license: null, features: [], graceEndsAt: null, nodes: { used: 4, seats: null, over: false } }
+    await adminApi.removeLicense()
+    status.value = await adminApi.license()
     removing.value = false
     toast({ title: 'License removed', body: 'Enterprise features are off. Servers keep running.', tone: 'info' })
   } catch (e) {

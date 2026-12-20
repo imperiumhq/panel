@@ -4,16 +4,15 @@ import Brand from '../../shell/ui/Brand.vue'
 import Card from '../../shell/ui/Card.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { connections } from '../../lib/app/account'
-import { passkeys } from '../../lib/app/account'
 import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { hashQuery } from '../../lib/api/session'
 import { accountApi, loadConnections } from '../../lib/api/account'
 
 const busy = ref('')
-const hasPassword = false
+const loaded = ref(false)
 
 const linkErrors: Record<string, string> = {
   oauth_unavailable: 'That sign-in method is not set up on this panel.',
@@ -25,8 +24,9 @@ const linkErrors: Record<string, string> = {
 }
 
 onMounted(() => {
-  if (!live) return
-  loadConnections().catch((e) => toast({ title: 'Could not load your connections', body: message(e), tone: 'bad' }))
+  loadConnections()
+    .catch((e) => toast({ title: 'Could not load your connections', body: message(e), tone: 'bad' }))
+    .finally(() => (loaded.value = true))
   const q = hashQuery()
   const linked = connections.find((c) => c.id === q.get('linked'))
   const err = q.get('error')
@@ -35,7 +35,7 @@ onMounted(() => {
   if (linked || err) history.replaceState(null, '', `${location.pathname}#/account/connections`)
 })
 
-async function disconnectLive(c: (typeof connections)[number]) {
+async function disconnect(c: (typeof connections)[number]) {
   busy.value = c.id
   try {
     await accountApi.unlink(c.id)
@@ -50,26 +50,13 @@ async function disconnectLive(c: (typeof connections)[number]) {
 
 function connect(c: (typeof connections)[number]) {
   busy.value = c.id
-  if (live) return void (location.href = `/api/auth/oauth/${c.id}`)
-  setTimeout(() => {
-    c.as = c.id === 'google' ? 'luckyz@example.com' : 'luckyz'
-    busy.value = ''
-    toast({ title: `${c.name} connected`, body: `You can sign in with ${c.name} now.` })
-  }, 1100)
+  location.href = `/api/auth/oauth/${c.id}`
 }
 
-function disconnect(c: (typeof connections)[number]) {
-  if (live) return disconnectLive(c)
-  const others = connections.filter((x) => x.as && x.id !== c.id).length + passkeys.length + (hasPassword ? 1 : 0)
-  if (!others) return toast({ title: 'Keep at least one way in', body: 'Add a passkey or another account first.', tone: 'bad' })
-  const was = c.as
-  c.as = ''
-  toast({ title: `${c.name} disconnected`, action: { label: 'Undo', run: () => (c.as = was) } })
-}
 </script>
 
 <template>
-  <Loaded id="acct-connections">
+  <Loaded :until="loaded">
     <template #skeleton>
       <Card title="Sign-in accounts" body="Sign in with any account connected here. Your admin decides which ones are offered." flush>
         <ul class="divide-y divide-line">

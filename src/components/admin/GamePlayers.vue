@@ -12,13 +12,12 @@ import ActionModal from './ActionModal.vue'
 import PlayerCard from './PlayerCard.vue'
 import ServerTools from './ServerTools.vue'
 import { current } from '../../lib/app/data'
-import { actionIcon, actionsFor, drift, durations, playtime, since, until, verbs, type ActionDef, type GPlayer } from '../../lib/gameadmin'
-import { live } from '../../lib/api/client'
+import { actionIcon, actionsFor, durations, playtime, since, until, verbs, type ActionDef, type GPlayer } from '../../lib/gameadmin'
 import { banIdent, loadAll, meta, stateFor, unbanRow } from '../../lib/api/players'
 
 const s = computed(() => stateFor(current().id, current().game))
-const info = computed(() => (live ? meta[current().id] : undefined))
-const refresh = () => live && loadAll(current().id, current().game)
+const info = computed(() => meta[current().id])
+const refresh = () => loadAll(current().id, current().game)
 onMounted(refresh)
 watch(() => current().id, refresh)
 const tab = ref<'online' | 'all' | 'bans' | 'history'>('online')
@@ -84,25 +83,13 @@ function openAdd() {
 async function addBan() {
   if (!nIdent.value.trim() || busy.value) return
   busy.value = true
-  if (live) {
-    const ok = await banIdent(s.value, nIdent.value.trim(), nName.value.trim(), nReason.value.trim(), nLen.value)
-    busy.value = false
-    if (ok) adding.value = false
-    return
-  }
-  setTimeout(() => {
-    banIdent(s.value, nIdent.value.trim(), nName.value.trim(), nReason.value.trim(), nLen.value)
-    busy.value = false
-    adding.value = false
-  }, 400)
+  const ok = await banIdent(s.value, nIdent.value.trim(), nName.value.trim(), nReason.value.trim(), nLen.value)
+  busy.value = false
+  if (ok) adding.value = false
 }
 
 
-const timer = setInterval(() => {
-  if (live) return void (document.visibilityState === 'visible' && loadAll(current().id, current().game))
-  drift(s.value)
-  for (const p of s.value.players) if (p.online && Math.random() > 0.7) p.session++
-}, live ? 15000 : 3000)
+const timer = setInterval(() => document.visibilityState === 'visible' && loadAll(current().id, current().game), 15000)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 

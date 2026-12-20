@@ -1,7 +1,7 @@
 import { reactive, watch, type WatchSource } from 'vue'
 import { currentId, servers } from '../app/data'
 import { toast } from '../toast'
-import { api, ApiError, live, message, nodeDown, titleFor } from './client'
+import { api, ApiError, message, nodeDown, titleFor } from './client'
 import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server } from './contract'
 import { user } from './session'
 
@@ -71,8 +71,6 @@ export const settingsApi = {
   templates: () => api.get<(Template & Record<string, unknown>)[]>('/admin/templates'),
 }
 
-export { live }
-
 export function fail(e: unknown, what: string) {
   toast({ title: titleFor(e, what), body: nodeDown(e) ? offlineText(e) : message(e), tone: 'bad' }, 5600)
 }
@@ -109,9 +107,9 @@ export async function loadDetail(force = false) {
   }
 }
 
-export const can = (perm: string) => !live || !detail.server || detail.server.permissions.includes(perm)
+export const can = (perm: string) => !detail.server || detail.server.permissions.includes(perm)
 
-export const isOwner = () => !live || !!detail.server?.owner || !!user.value?.admin
+export const isOwner = () => !!detail.server?.owner || !!user.value?.admin
 
 export function rename(next: { name?: string; description?: string; icon?: string | null }) {
   return settingsApi.rename(next).then((r) => {
@@ -185,20 +183,20 @@ const labels: Record<string, [string, string]> = {
 
 const groupLabels: Record<string, string> = { console: 'Console', power: 'Power', files: 'Files', content: 'Content', players: 'Players', map: 'Map', backups: 'Backups', schedules: 'Schedules', databases: 'Databases', network: 'Network', startup: 'Startup', settings: 'Settings', people: 'People', activity: 'Activity', usage: 'Usage' }
 
-export const livePermGroups = Object.entries(permissions).map(([id, list]) => ({
+export const permGroups = Object.entries(permissions).map(([id, list]) => ({
   id,
   label: groupLabels[id] ?? id,
   perms: list.map((p) => ({ id: p, label: labels[p]?.[0] ?? p, hint: labels[p]?.[1] ?? '' })),
 }))
 
-export const liveAllPerms = livePermGroups.flatMap((g) => g.perms.map((p) => p.id))
+export const allPerms = permGroups.flatMap((g) => g.perms.map((p) => p.id))
 
-const pick = (...groups: string[]) => livePermGroups.filter((g) => groups.includes(g.id)).flatMap((g) => g.perms.map((p) => p.id))
+const pick = (...groups: string[]) => permGroups.filter((g) => groups.includes(g.id)).flatMap((g) => g.perms.map((p) => p.id))
 
-export const livePresets = {
+export const presets = {
   Viewer: ['console.read', 'files.read', 'files.read-content', 'content.read', 'players.read', 'map.read', 'backups.read', 'schedules.read', 'databases.read', 'network.read', 'startup.read', 'people.read', 'activity.read', 'usage.read'],
   Moderator: ['console.read', 'console.send', 'console.prompts', ...pick('power'), 'files.read', 'files.read-content', 'content.read', 'players.read', 'players.message', 'players.kick', 'players.ban', 'players.notes', 'map.read', 'backups.read', 'backups.create', 'schedules.read', 'databases.read', 'network.read', 'startup.read', 'people.read', 'activity.read', 'usage.read'],
-  Admin: liveAllPerms.filter((p) => p !== 'settings.rename'),
+  Admin: allPerms.filter((p) => p !== 'settings.rename'),
 }
 
 type Bag = Record<string, unknown>
@@ -243,18 +241,7 @@ export function patchState(key: StateKey, part: Bag) {
   )
 }
 
-export async function saveState(key: StateKey, part: Bag) {
-  const id = currentId.value
-  const k = slot(key, id)
-  const base = await loadState(key).catch(() => ({}) as Bag)
-  const next = { ...base, ...JSON.parse(JSON.stringify(part)) }
-  await settingsApi.putState(key, next, id)
-  states[k] = { value: next, loaded: true, error: '' }
-  return next
-}
-
 export function bindState<T extends object>(key: StateKey, ns: string, target: () => T | undefined, fields: (keyof T)[]) {
-  if (!live) return
   let ready = false
   const snap = () => {
     const t = target()

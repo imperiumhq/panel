@@ -1,9 +1,8 @@
-import type { Page, ContentTab, SettingsSection } from './nav'
+import type { Page, SettingsSection } from './nav'
 
-export const steamGames = ['gmod', 'rust', 'valheim', 'palworld', 'terraria']
-export const workshopGames = ['gmod']
-export const mapGames = ['minecraft', 'rust']
-export const toolGames = ['minecraft', 'rust', 'fivem', 'gmod']
+const steamGames = ['gmod', 'rust', 'valheim', 'palworld', 'terraria']
+const mapGames = ['minecraft', 'rust']
+const toolGames = ['minecraft', 'rust', 'fivem', 'gmod']
 
 export function pagesFor(game: string): Page[] {
   const out: Page[] = ['Overview', 'Console', 'Files', 'Content', 'Players']
@@ -22,10 +21,4 @@ export function sectionsFor(game: string, all: readonly SettingsSection[]): Sett
     if (s === 'Steam') return steamGames.includes(game)
     return true
   })
-}
-
-export function extraTabs(game: string): ContentTab[] {
-  if (game === 'minecraft') return ['Datapacks']
-  if (workshopGames.includes(game)) return ['Workshop']
-  return []
 }

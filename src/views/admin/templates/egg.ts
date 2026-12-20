@@ -90,41 +90,6 @@ export function fromEgg(text: string): Parsed {
   }
 }
 
-export const sampleEgg = JSON.stringify(
-  {
-    _comment: 'DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO',
-    meta: { version: 'PTDL_v2', update_url: null },
-    exported_at: '2026-11-02T14:21:09+00:00',
-    name: 'Pufferfish',
-    author: 'parker@pterodactyl.io',
-    description: 'A highly optimized Paper fork designed for large servers.',
-    features: ['eula', 'java_version', 'pid_limit'],
-    docker_images: { 'Java 21': 'ghcr.io/pterodactyl/yolks:java_21', 'Java 17': 'ghcr.io/pterodactyl/yolks:java_17' },
-    file_denylist: [],
-    startup: 'java -Xms128M -XX:MaxRAMPercentage=95.0 -jar {{SERVER_JARFILE}}',
-    config: {
-      files: '{"server.properties":{"parser":"properties","find":{"server-ip":"0.0.0.0","server-port":"{{server.build.default.port}}"}}}',
-      startup: '{"done":")! For help, type "}',
-      logs: '{}',
-      stop: 'stop',
-    },
-    scripts: {
-      installation: {
-        script: '#!/bin/ash\ncd /mnt/server\n\nVERSION=${MINECRAFT_VERSION:-1.21}\nURL="https://ci.pufferfish.host/job/Pufferfish-${VERSION}/lastSuccessfulBuild/artifact/build/libs/pufferfish-paperclip-${VERSION}-R0.1-SNAPSHOT-reobf.jar"\n\necho "Downloading Pufferfish ${VERSION}"\ncurl -fsSL -o ${SERVER_JARFILE} "$URL"\necho "eula=true" > eula.txt',
-        container: 'ghcr.io/pterodactyl/installers:alpine',
-        entrypoint: 'ash',
-      },
-    },
-    variables: [
-      { name: 'Minecraft version', description: 'Which major version to download.', env_variable: 'MINECRAFT_VERSION', default_value: '1.21', user_viewable: true, user_editable: true, rules: 'required|string|in:1.21,1.20,1.19', field_type: 'text' },
-      { name: 'Server jar file', description: 'The name of the jar to run.', env_variable: 'SERVER_JARFILE', default_value: 'server.jar', user_viewable: true, user_editable: true, rules: 'required|regex:/^([\\w\\d._-]+)(\\.jar)$/', field_type: 'text' },
-      { name: 'Build', description: 'Leave as latest unless something broke.', env_variable: 'BUILD_NUMBER', default_value: 'latest', user_viewable: true, user_editable: false, rules: 'required|string|max:20', field_type: 'text' },
-    ],
-  },
-  null,
-  2,
-)
-
 export function describeRules(rules: string) {
   return rules
     .split('|')

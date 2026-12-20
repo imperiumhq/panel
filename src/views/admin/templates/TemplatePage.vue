@@ -22,7 +22,6 @@ import { serversUsing, templateOf, type Parser, type Template, type TemplateVar 
 import { sub, tab } from '../../../lib/admin/nav'
 import { download } from '../../../lib/admin/ui'
 import { check, describeRules, toEgg } from './egg'
-import { live } from '../../../lib/api/client'
 import { errorFor, saveTemplate } from '../../../lib/api/admin'
 
 type T = 'general' | 'startup' | 'install' | 'config'
@@ -58,22 +57,14 @@ const tabs = computed(() => [
 
 const saving = ref(false)
 async function save() {
-  if (live) {
-    if (!t.value || bad.value || saving.value) return
-    saving.value = true
-    const r = await saveTemplate(d.value, false)
-    saving.value = false
-    if (!r) return
-    d.value = clone(r)
-    const n = serversUsing(r).length
-    return toast({ title: `Saved ${r.name}`, body: n ? `${n} servers pick up the changes on their next restart.` : undefined })
-  }
-  const live2 = t.value
-  if (!live2 || bad.value) return
-  const before = clone(live2)
-  Object.assign(live2, clone(d.value), { updated: 0 })
-  const n = serversUsing(live2).length
-  toast({ title: `Saved ${live2.name}`, body: n ? `${n} servers pick up the changes on their next restart.` : undefined, action: { label: 'Undo', run: () => Object.assign(live2, before) } })
+  if (!t.value || bad.value || saving.value) return
+  saving.value = true
+  const r = await saveTemplate(d.value, false)
+  saving.value = false
+  if (!r) return
+  d.value = clone(r)
+  const n = r.servers ?? serversUsing(r).length
+  toast({ title: `Saved ${r.name}`, body: n ? `${n} servers pick up the changes on their next restart.` : undefined })
 }
 function discard() {
   if (t.value) d.value = clone(t.value)
@@ -143,7 +134,7 @@ const lines = computed(() => (d.value.install ?? '').split('\n').length)
     <div v-if="!t" class="sheet mt-9">
       <Empty title="That template is gone" body="It may have been deleted."><button class="btn btn-quiet" @click="go('admin/templates')">Back to templates</button></Empty>
     </div>
-    <Loaded v-else :id="`admin-template-${id}`">
+    <Loaded v-else>
       <template #skeleton>
         <SkelHead back icon :actions="2" />
         <div class="mb-5 flex gap-6 border-b border-line pb-3"><Bone v-for="i in 4" :key="i" class="h-3 w-20" /></div>

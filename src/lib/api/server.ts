@@ -37,6 +37,7 @@ export const filesApi = {
   remove: (id: string, root: string, files: string[]) => api.post<{ ok: boolean }>(`${s(id)}/files/delete`, { root, files }),
   uploadUrl: (id: string, directory: string) => api.post<{ url: string; expiresAt: string | null }>(`${s(id)}/files/upload-url`, { directory }),
   downloadUrl: (id: string, file: string) => api.get<{ url: string; expiresAt: string | null }>(`${s(id)}/files/download-url`, { file }),
+  compress: (id: string, root: string, files: string[]) => api.post<{ path: string | null }>(`${s(id)}/files/compress`, { root, files }),
 }
 
 export const backupsApi = {

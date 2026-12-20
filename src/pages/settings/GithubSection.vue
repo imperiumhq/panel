@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Menu, { type MenuItem } from '../../components/ui/Menu.vue'
@@ -10,14 +10,38 @@ import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Copy from '../../components/cross/Copy.vue'
 import { ago } from '../../lib/data'
-import { deploys, folderPresets, repoLimit, repos, secret, sha, webhookUrl, type DeployStatus, type Repo } from '../../lib/crossgame'
-import { power } from '../../lib/mock'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, live, settingsApi, type Repo as LiveRepo } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, settingsApi, type Repo as LiveRepo } from '../../lib/api/settings'
 import type { Deploy as LiveDeploy, GitRepo } from '../../lib/api/contract'
 
+type DeployStatus = 'queued' | 'running' | 'success' | 'failed'
+type Repo = {
+  id: number
+  name: string
+  repository: string
+  branch: string
+  source: string
+  directory: string
+  mode: 'overwrite' | 'mirror'
+  keep: string
+  token: boolean
+  auto: boolean
+  after: 'none' | 'restart' | 'command'
+  command: string
+  secret: string
+  status: DeployStatus
+  commit: string
+  message: string
+  at: number
+}
+type Deploy = { id: number; repo: number; commit: string; message: string; by: 'push' | 'manual'; author: string; status: DeployStatus; at: number; secs: number; error?: string }
+
+
+const folderPresets = ['/', '/plugins', '/config', '/datapacks', '/resources', '/oxide/plugins', '/garrysmod/addons']
+const repos = reactive<Repo[]>([])
+const deploys = reactive<Deploy[]>([])
 const hooks = reactive<Record<number, string>>({})
-const limit = ref(repoLimit)
+const limit = ref(0)
 const loadErr = ref('')
 const formErr = ref('')
 const mins = (t: string | null) => (t ? Math.max(0, (Date.now() - new Date(t).getTime()) / 60000) : 0)
@@ -67,13 +91,8 @@ async function reload() {
     loadErr.value = errorText(e)
   }
 }
-onMounted(() => {
-  if (!live) return
-  repos.splice(0, repos.length)
-  deploys.splice(0, deploys.length)
-  reload()
-})
-const hookOf = (r: Repo) => (live ? (hooks[r.id] ?? '') : webhookUrl(r))
+onMounted(reload)
+const hookOf = (r: Repo) => hooks[r.id] ?? ''
 const bodyOf = () => ({
   name: draft.name.trim(),
   repository: repoName.value,
@@ -89,7 +108,6 @@ const bodyOf = () => ({
 })
 async function setAuto(r: Repo, v: boolean) {
   r.auto = v
-  if (!live) return
   try {
     await settingsApi.editRepo(String(r.id), { autoDeploy: v })
   } catch (e) {
@@ -98,21 +116,16 @@ async function setAuto(r: Repo, v: boolean) {
   }
 }
 
-const open = ref<number | null>(repos[0]?.id ?? null)
+const open = ref<number | null>(null)
 const reveal = ref(false)
-const steps = ['Finding the latest commit', 'Downloading', 'Unpacking', 'Copying files']
-const running = ref<{ id: number; step: number } | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => clearTimeout(timer))
+const running = ref<{ id: number } | null>(null)
 
 const statusText: Record<DeployStatus, string> = { queued: 'Queued', running: 'Deploying', success: 'Deployed', failed: 'Failed' }
 const statusIcon = (s: DeployStatus) => (s === 'success' ? 'check' : s === 'failed' ? 'warning' : 'clock')
 const statusTone = (s: DeployStatus) => (s === 'success' ? 'text-good' : s === 'failed' ? 'text-bad' : 'text-accent')
 
-const messages = ['Update the shop prices', 'Tidy up the permissions', 'New welcome message', 'Bump the plugin config', 'Fix the warp list']
-
 async function deployLive(r: Repo) {
-  running.value = { id: r.id, step: 1 }
+  running.value = { id: r.id }
   r.status = 'running'
   try {
     const d = await settingsApi.deploy(String(r.id))
@@ -129,28 +142,9 @@ async function deployLive(r: Repo) {
   }
 }
 
-function deploy(r: Repo, by: 'manual' | 'push' = 'manual') {
+function deploy(r: Repo) {
   if (running.value) return
-  if (live) return void deployLive(r)
-  running.value = { id: r.id, step: 0 }
-  r.status = 'running'
-  const next = () => {
-    const run = running.value
-    if (!run) return
-    if (run.step < steps.length - 1) {
-      run.step++
-      timer = setTimeout(next, 700)
-      return
-    }
-    const commit = sha()
-    const message = by === 'push' ? 'Test push from GitHub' : messages[Math.floor(Math.random() * messages.length)]
-    Object.assign(r, { status: 'success', commit, message, at: 0 })
-    deploys.unshift({ id: Date.now(), repo: r.id, commit, message, by, author: by === 'push' ? 'github' : 'luckyz', status: 'success', at: 0, secs: 8 + Math.round(Math.random() * 8) })
-    running.value = null
-    if (r.after === 'restart') toast({ title: `Deployed ${commit}`, body: 'Restarting the server to load it.' }), power('restart')
-    else toast({ title: `Deployed ${commit}`, body: r.after === 'command' ? `Ran ${r.command || 'your command'} afterwards.` : `Copied into ${r.directory}.` })
-  }
-  timer = setTimeout(next, 700)
+  deployLive(r)
 }
 
 type Draft = Omit<Repo, 'id' | 'status' | 'commit' | 'message' | 'at' | 'secret' | 'token'> & { token: string; hasToken: boolean }
@@ -208,34 +202,17 @@ async function saveLive() {
 
 function save() {
   if (!repoName.value || saving.value) return
-  if (live) return void saveLive()
-  saving.value = true
-  timer = setTimeout(() => {
-    saving.value = false
-    const data = { name: draft.name.trim() || repoName.value.split('/')[1], repository: repoName.value, branch: draft.branch, source: draft.source.trim(), directory: draft.directory, mode: draft.mode, keep: draft.keep, auto: draft.auto, after: draft.after, command: draft.command, token: draft.token ? true : draft.hasToken }
-    if (editing.value) {
-      Object.assign(editing.value, data)
-      toast({ title: `Saved ${data.name}` })
-    } else {
-      const r: Repo = { id: Date.now(), ...data, secret: secret(), status: 'queued', commit: '', message: 'Waiting for the first deploy', at: 0 }
-      repos.push(r)
-      open.value = r.id
-      toast({ title: `Connected ${data.repository}`, body: data.auto ? 'Add the webhook on GitHub so pushes deploy by themselves.' : 'Deploy it whenever you like.' })
-    }
-    dialog.value = false
-  }, 700)
+  saveLive()
 }
 
 const removing = ref<Repo | null>(null)
 async function remove() {
   const r = removing.value
   if (!r) return
-  if (live) {
-    try {
-      await settingsApi.removeRepo(String(r.id))
-    } catch (e) {
-      return fail(e, `Could not disconnect ${r.repository}`)
-    }
+  try {
+    await settingsApi.removeRepo(String(r.id))
+  } catch (e) {
+    return fail(e, `Could not disconnect ${r.repository}`)
   }
   repos.splice(repos.indexOf(r), 1)
   removing.value = null
@@ -243,18 +220,16 @@ async function remove() {
 }
 
 async function rotate(r: Repo) {
-  if (live) {
-    try {
-      r.secret = (await settingsApi.newSecret(String(r.id))).secret
-    } catch (e) {
-      return fail(e, 'Could not make a new secret')
-    }
-  } else r.secret = secret()
+  try {
+    r.secret = (await settingsApi.newSecret(String(r.id))).secret
+  } catch (e) {
+    return fail(e, 'Could not make a new secret')
+  }
   reveal.value = true
   toast({ title: 'New secret made', body: 'Paste it into the webhook on GitHub, or pushes stop deploying.' })
 }
 
-const items = (r: Repo): MenuItem[] => (live && !can('settings.github') ? [{ label: 'Open on GitHub', icon: 'popout', run: () => window.open(`https://github.com/${r.repository}`, '_blank') }] : [
+const items = (r: Repo): MenuItem[] => (!can('settings.github') ? [{ label: 'Open on GitHub', icon: 'popout', run: () => window.open(`https://github.com/${r.repository}`, '_blank') }] : [
   { label: 'Edit', icon: 'edit', run: () => openEdit(r) },
   { label: 'Open on GitHub', icon: 'popout', run: () => window.open(`https://github.com/${r.repository}`, '_blank') },
   { label: 'New webhook secret', icon: 'key', run: () => rotate(r) },
@@ -295,7 +270,7 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
                 </span>
                 <span class="flex items-center gap-1.5 truncate text-[12.5px] text-ink-2">
                   <template v-if="running?.id === r.id">
-                    <span class="size-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />{{ steps[running.step] }}…
+                    <span class="size-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Deploying…
                   </template>
                   <template v-else>
                     <Ico :name="statusIcon(r.status)" class="shrink-0 text-[13px]" :class="statusTone(r.status)" />
@@ -355,7 +330,6 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
                 <p class="mt-2.5 text-[12.5px] leading-[18px] text-ink-2">
                   On GitHub, open the repo's Settings, then Webhooks, and add one with these. Pick <span class="font-mono text-[12px] text-ink">application/json</span> and just the push event.
                 </p>
-                <button v-if="!live" class="mt-2 text-[12.5px] font-medium text-accent hover:underline" :disabled="!!running" @click="deploy(r, 'push')">Send a test push</button>
               </template>
             </div>
           </div>

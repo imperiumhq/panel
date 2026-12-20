@@ -4,12 +4,10 @@ import Ico from '../../../components/Ico.vue'
 import Empty from '../../../components/ui/Empty.vue'
 import Menu from '../../../components/ui/Menu.vue'
 import Panel from '../../../components/ui/Panel.vue'
-import Select from '../../../components/ui/Select.vue'
 import Meter from '../../../shell/ui/Meter.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { serversOn, type AdminNode, type PortRange } from '../../../lib/admin/data'
-import { live } from '../../../lib/api/client'
 import { addPorts, errorFor, removeRange } from '../../../lib/api/admin'
 
 const props = defineProps<{ node: AdminNode }>()
@@ -43,7 +41,7 @@ const clashes = computed(() =>
   parsed.value.out.filter((r) => n.value.ports.some((p) => p.ip === ip.value && r.from <= p.to && r.to >= p.from)),
 )
 const total = computed(() => parsed.value.out.reduce((a, r) => a + r.to - r.from + 1, 0))
-const ipOk = computed(() => !live || /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ip.value.trim()))
+const ipOk = computed(() => /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ip.value.trim()))
 const canAdd = computed(() => parsed.value.out.length > 0 && !parsed.value.bad.length && !clashes.value.length && ipOk.value)
 const saving = ref(false)
 
@@ -56,27 +54,13 @@ function start() {
 
 async function add() {
   if (!canAdd.value) return
-  if (live) {
-    if (saving.value) return
-    saving.value = true
-    const r = await addPorts(n.value, ip.value.trim(), parsed.value.out, alias.value.trim())
-    saving.value = false
-    if (!r) return
-    adding.value = false
-    return toast({ title: `Added ${r.added} ${r.added === 1 ? 'port' : 'ports'}`, body: r.skipped ? `${r.skipped} were already there.` : `On ${ip.value.trim()}` })
-  }
-  const made = parsed.value.out.map((r, i) => ({ id: Date.now() + i, ip: ip.value, from: r.from, to: r.to, alias: alias.value.trim(), used: 0 }))
-  n.value.ports.push(...made)
+  if (saving.value) return
+  saving.value = true
+  const r = await addPorts(n.value, ip.value.trim(), parsed.value.out, alias.value.trim())
+  saving.value = false
+  if (!r) return
   adding.value = false
-  toast({ title: `Added ${total.value} ${total.value === 1 ? 'port' : 'ports'}`, body: `${made.length} ${made.length === 1 ? 'range' : 'ranges'} on ${ip.value}`, action: { label: 'Undo', run: () => made.forEach((m) => n.value.ports.splice(n.value.ports.indexOf(m), 1)) } })
-}
-
-function rename(r: PortRange, e: Event) {
-  const v = (e.target as HTMLInputElement).value.trim()
-  if (v === r.alias) return
-  const before = r.alias
-  r.alias = v
-  toast({ title: v ? 'Alias saved' : 'Alias removed', body: v ? `Players see ${v} instead of the IP.` : undefined, action: { label: 'Undo', run: () => (r.alias = before) } })
+  toast({ title: `Added ${r.added} ${r.added === 1 ? 'port' : 'ports'}`, body: r.skipped ? `${r.skipped} were already there.` : `On ${ip.value.trim()}` })
 }
 
 function copyRange(r: PortRange) {
@@ -86,13 +70,7 @@ function copyRange(r: PortRange) {
 }
 
 async function remove(r: PortRange) {
-  if (live) {
-    if (await removeRange(n.value, r)) toast({ title: `Removed ${r.from === r.to ? r.from : `${r.from}–${r.to}`}`, tone: 'info' })
-    return
-  }
-  const i = n.value.ports.indexOf(r)
-  n.value.ports.splice(i, 1)
-  toast({ title: `Removed ${r.from}–${r.to}`, tone: 'info', action: { label: 'Undo', run: () => n.value.ports.splice(i, 0, r) } })
+  if (await removeRange(n.value, r)) toast({ title: `Removed ${r.from === r.to ? r.from : `${r.from}–${r.to}`}`, tone: 'info' })
 }
 
 const inRange = (r: PortRange) => serversOn(n.value.id).flatMap((s) => s.ports.filter((p) => p >= r.from && p <= r.to).map((p) => ({ p, s }))).sort((a, b) => a.p - b.p)
@@ -112,8 +90,7 @@ const toggle = (id: number) => (open.value = open.value.includes(id) ? open.valu
     <Transition name="row">
       <form v-if="adding" class="grid gap-3 border-b border-line px-4 py-4" @submit.prevent="add">
         <div class="grid gap-2 sm:grid-cols-[180px_minmax(0,1fr)_200px]">
-          <input v-if="live" v-model="ip" class="field h-9 font-mono" placeholder="203.0.113.10" spellcheck="false" />
-          <Select v-else v-model="ip" class="h-9" mono :options="[{ value: n.ip, label: n.ip, hint: 'Public' }, { value: '0.0.0.0', label: '0.0.0.0', hint: 'Every interface' }, { value: '10.0.4.12', label: '10.0.4.12', hint: 'Private network' }]" />
+          <input v-model="ip" class="field h-9 font-mono" placeholder="203.0.113.10" spellcheck="false" />
           <input ref="field" v-model="text" class="field h-9 font-mono" placeholder="25601-25620, 27015" spellcheck="false" @keydown.esc="adding = false" />
           <input v-model="alias" class="field h-9" placeholder="Alias, optional" />
         </div>
@@ -143,8 +120,7 @@ const toggle = (id: number) => (open.value = open.value.includes(id) ? open.valu
             <Ico name="right" class="text-[13px] text-ink-3 transition-transform duration-300 ease-[var(--ease-out-soft)]" :class="open.includes(r.id) && 'rotate-90'" />{{ r.ip }}
           </button>
           <span class="num font-mono text-[12.5px] md:order-none">{{ r.from === r.to ? r.from : `${r.from}–${r.to}` }}</span>
-          <span v-if="live" class="truncate text-[12.5px] text-ink-2 max-md:col-span-2">{{ r.alias || 'No alias' }}</span>
-          <input v-else :value="r.alias" class="field h-8 w-full !bg-transparent hover:!bg-well focus:!bg-ground max-md:col-span-2" placeholder="Add an alias" @keydown.enter="($event.target as HTMLInputElement).blur()" @blur="rename(r, $event)" />
+          <span class="truncate text-[12.5px] text-ink-2 max-md:col-span-2">{{ r.alias || 'No alias' }}</span>
           <div class="max-md:hidden">
             <div class="num mb-1.5 text-[11.5px] text-ink-2">{{ r.used }} of {{ r.to - r.from + 1 }}</div>
             <Meter :value="(r.used / (r.to - r.from + 1)) * 100" />
@@ -169,7 +145,7 @@ const toggle = (id: number) => (open.value = open.value.includes(id) ? open.valu
       </div>
     </TransitionGroup>
     <template #foot>
-      <span class="pl-2 text-[12px] text-ink-2">{{ live ? 'Set an alias when you add ports. ' : '' }}Aliases are what players see in the panel, like play.example.com instead of the IP.</span>
+      <span class="pl-2 text-[12px] text-ink-2">Set an alias when you add ports. Aliases are what players see in the panel, like play.example.com instead of the IP.</span>
     </template>
   </Panel>
 </template>

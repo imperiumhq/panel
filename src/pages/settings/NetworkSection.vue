@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import McServerIcon from '../../components/ui/McServerIcon.vue'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Menu, { type MenuItem } from '../../components/ui/Menu.vue'
 import Modal from '../../components/ui/Modal.vue'
@@ -12,32 +12,33 @@ import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Copy from '../../components/cross/Copy.vue'
-import { limits, power, state } from '../../lib/mock'
+import { limits, power, state } from '../../lib/runtime'
 import { current } from '../../lib/app/data'
 import { gameOf } from '../../lib/app/games'
-import { allocLimit, copy, freePorts, subdomain, takenNames, type Allocation } from '../../lib/server'
-import { domainsFor, dedicated, domainLimit, extrasFor, minPort, portsFor, recordsFor, type CustomDomain, type ExtraPort } from '../../lib/crossgame'
+import { copy } from '../../lib/server'
+import { extraPortsFor, minPort, type CustomDomain, type ExtraPort } from '../../lib/network'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, live, settingsApi, type Network } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, settingsApi, type Network } from '../../lib/api/settings'
 import type { CustomDomain as ApiDomain, DnsRecord } from '../../lib/api/contract'
 
 const srv = computed(() => current())
-const ready = ref(!live)
+type Allocation = { id: number; ip: string; port: number; note: string; primary?: boolean }
+
+const ready = ref(false)
 const loadError = ref('')
-const net = reactive({ limit: 0, domainLimit, zones: [] as string[], records: {} as Record<number, DnsRecord[]>, subRecords: [] as DnsRecord[] })
+const subdomain = reactive({ name: '', zone: '', on: false })
+const net = reactive({ limit: 0, domainLimit: 0, zones: [] as string[], records: {} as Record<number, DnsRecord[]>, subRecords: [] as DnsRecord[] })
 const busy = ref(false)
 const game = computed(() => gameOf(srv.value.game))
 const isMc = computed(() => srv.value.game === 'minecraft')
 const srvRecord = computed(() => !!game.value?.srv)
-const allocations = computed(() => portsFor(srv.value))
-const extras = computed(() => extrasFor(srv.value))
-const customDomains = computed(() => domainsFor(srv.value))
-const primary = computed(() => allocations.value.find((a) => a.primary) ?? allocations.value[0])
-const nextId = () => Math.max(0, ...allocations.value.map((a) => a.id)) + 1
+const allocations = ref<Allocation[]>([])
+const extras = ref<ExtraPort[]>(extraPortsFor(srv.value.game))
+const customDomains = ref<CustomDomain[]>([])
+const primary = computed(() => allocations.value.find((a) => a.primary) ?? allocations.value[0] ?? { id: 0, ip: '', port: 0, note: '' })
 const used = computed(() => allocations.value.map((a) => a.port))
-const dediUsed = computed(() => allocations.value.filter((a) => a.ip === dedicated.ip).length)
-const portCap = computed(() => (live ? net.limit + 1 : allocLimit))
-const domainCap = computed(() => (live ? net.domainLimit : domainLimit))
+const portCap = computed(() => net.limit + 1)
+const domainCap = computed(() => net.domainLimit)
 
 function toDomain(d: ApiDomain): CustomDomain {
   net.records[Number(d.id)] = d.records
@@ -70,7 +71,7 @@ async function reload() {
   }
 }
 
-onMounted(() => live && reload())
+onMounted(reload)
 
 async function run(what: string, f: () => Promise<unknown>, after?: () => void) {
   if (busy.value) return false
@@ -88,33 +89,27 @@ async function run(what: string, f: () => Promise<unknown>, after?: () => void) 
   }
 }
 
-const recordsOf = (d: CustomDomain) => (live ? (net.records[d.id] ?? []) : recordsFor(d, srv.value.game))
+const recordsOf = (d: CustomDomain) => net.records[d.id] ?? []
 
 function saveNote(a: Allocation) {
-  if (!live) return
   settingsApi.editPort(String(a.id), { note: a.note.trim() }).catch((e) => fail(e, 'Could not save the note'))
 }
 
 const adding = ref(false)
-const addIp = ref<'shared' | 'dedicated'>('shared')
 const addHow = ref<'auto' | 'pick'>('auto')
 const addPort = ref<number | ''>('')
 const addNote = ref('')
-const pool = computed(() => [...freePorts, ...freePorts.map((p) => p + 1000)].filter((p) => !used.value.includes(p)))
 const pickError = computed(() => {
   if (addHow.value === 'auto') return ''
   const p = Number(addPort.value)
   if (!addPort.value) return ' '
   if (!Number.isInteger(p) || p < minPort || p > 65535) return `Pick a number from ${minPort} to 65535.`
   if (used.value.includes(p)) return 'This server already has that port.'
-  if (live) return ''
-  if (addIp.value === 'shared' && [25565, 25566, 25567, 28015, 30120].includes(p) && p !== primary.value.port) return 'Another server on this node uses that one.'
   return ''
 })
 
 function openAdd() {
   if (allocations.value.length >= portCap.value) return
-  addIp.value = 'shared'
   addHow.value = 'auto'
   addPort.value = ''
   addNote.value = ''
@@ -123,32 +118,19 @@ function openAdd() {
 
 function add() {
   if (pickError.value) return
-  if (live) {
-    const note = addNote.value.trim()
-    return void run('Could not add the port', () => settingsApi.addPort({ port: addHow.value === 'pick' ? Number(addPort.value) : undefined, note }), () => {
-      adding.value = false
-      toast({ title: 'Added a port', body: note ? undefined : 'Give it a note so you remember what it is for.' })
-    })
-  }
-  const port = addHow.value === 'auto' ? pool.value[0] : Number(addPort.value)
-  if (!port) return
-  allocations.value.push({ id: nextId(), ip: addIp.value === 'dedicated' ? dedicated.ip : primary.value.ip, port, note: addNote.value.trim() })
-  adding.value = false
-  toast({ title: `Added port ${port}`, body: addNote.value.trim() ? undefined : 'Give it a note so you remember what it is for.' })
+  const note = addNote.value.trim()
+  run('Could not add the port', () => settingsApi.addPort({ port: addHow.value === 'pick' ? Number(addPort.value) : undefined, note }), () => {
+    adding.value = false
+    toast({ title: 'Added a port', body: note ? undefined : 'Give it a note so you remember what it is for.' })
+  })
 }
 
 function makePrimary(a: Allocation) {
-  if (live) return void run('Could not change the game port', () => settingsApi.editPort(String(a.id), { primary: true }), () => toast({ title: `${a.port} is now the game port`, body: 'Restart to start using it.', action: { label: 'Restart', run: () => power('restart') } }))
-  allocations.value.forEach((x) => (x.primary = x === a))
-  toast({ title: `${a.port} is now the game port`, body: 'Restart to start using it.', action: { label: 'Restart', run: () => power('restart') } })
+  run('Could not change the game port', () => settingsApi.editPort(String(a.id), { primary: true }), () => toast({ title: `${a.port} is now the game port`, body: 'Restart to start using it.', action: { label: 'Restart', run: () => power('restart') } }))
 }
 
 function remove(a: Allocation) {
-  if (live) return void run(`Could not remove port ${a.port}`, () => settingsApi.removePort(String(a.id)), () => toast({ title: `Removed port ${a.port}`, tone: 'info' }))
-  const list = allocations.value
-  const i = list.indexOf(a)
-  list.splice(i, 1)
-  toast({ title: `Removed port ${a.port}`, tone: 'info', action: { label: 'Undo', run: () => list.splice(i, 0, a) } })
+  run(`Could not remove port ${a.port}`, () => settingsApi.removePort(String(a.id)), () => toast({ title: `Removed port ${a.port}`, tone: 'info' }))
 }
 
 function items(a: Allocation): MenuItem[] {
@@ -160,56 +142,32 @@ function items(a: Allocation): MenuItem[] {
 
 const claiming = ref<string | null>(null)
 const releasing = ref<ExtraPort | null>(null)
-let claimTimer: ReturnType<typeof setTimeout> | undefined
 
 function claim(e: ExtraPort) {
   if (claiming.value) return
   if (allocations.value.length >= portCap.value) return void toast({ title: 'No ports left', body: `Your plan has ${portCap.value}. Remove one first.`, tone: 'bad' })
   claiming.value = e.name
-  if (live) {
-    run(`Could not get a port for ${e.name}`, () => settingsApi.addPort({ note: e.name, variable: e.variable }), () =>
-      toast({ title: `${e.name} is on port ${e.port}`, body: `We set ${e.variable} for you. Restart to use it.`, action: { label: 'Restart', run: () => power('restart') } }),
-    ).finally(() => (claiming.value = null))
-    return
-  }
-  claimTimer = setTimeout(() => {
-    const port = pool.value[0]
-    e.port = port
-    allocations.value.push({ id: nextId(), ip: primary.value.ip, port, note: e.name })
-    claiming.value = null
-    toast({ title: `${e.name} is on port ${port}`, body: `We set ${e.variable} for you. Restart to use it.`, action: { label: 'Restart', run: () => power('restart') } })
-  }, 700)
+  run(`Could not get a port for ${e.name}`, () => settingsApi.addPort({ note: e.name, variable: e.variable }), () =>
+    toast({ title: `${e.name} is on port ${e.port}`, body: `We set ${e.variable} for you. Restart to use it.`, action: { label: 'Restart', run: () => power('restart') } }),
+  ).finally(() => (claiming.value = null))
 }
 
 function release() {
   const e = releasing.value
   if (!e) return
-  if (live) {
-    const a = allocations.value.find((x) => x.port === e.port && !x.primary)
-    releasing.value = null
-    if (a) run(`Could not remove the ${e.name} port`, () => settingsApi.removePort(String(a.id)), () => toast({ title: `Removed the ${e.name} port`, tone: 'info' }))
-    return
-  }
-  const list = allocations.value
-  const i = list.findIndex((a) => a.port === e.port && !a.primary)
-  if (i >= 0) list.splice(i, 1)
-  toast({ title: `Removed the ${e.name} port`, tone: 'info' })
-  e.port = null
+  const a = allocations.value.find((x) => x.port === e.port && !x.primary)
   releasing.value = null
+  if (a) run(`Could not remove the ${e.name} port`, () => settingsApi.removePort(String(a.id)), () => toast({ title: `Removed the ${e.name} port`, tone: 'info' }))
 }
 
-const name = ref(subdomain.name)
+const name = ref('')
 const check = ref<'idle' | 'checking' | 'free' | 'taken' | 'bad'>('idle')
-let timer: ReturnType<typeof setTimeout> | undefined
 
 watch(name, (raw) => {
-  clearTimeout(timer)
   const n = raw.trim().toLowerCase()
   if (n === subdomain.name) return void (check.value = 'idle')
   if (!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(n)) return void (check.value = n ? 'bad' : 'idle')
-  if (live) return void (check.value = 'free')
-  check.value = 'checking'
-  timer = setTimeout(() => (check.value = takenNames.includes(n) ? 'taken' : 'free'), 650)
+  check.value = 'free'
 })
 
 const subError = ref('')
@@ -226,7 +184,6 @@ function claimLive() {
 }
 
 function setSub(on: boolean) {
-  if (!live) return void (subdomain.on = on)
   if (on) return void (subdomain.on = true)
   if (!subdomain.name) return void (subdomain.on = false)
   run('Could not remove the subdomain', () => settingsApi.subdomain(null), () => toast({ title: 'Subdomain removed', tone: 'info' }))
@@ -236,11 +193,7 @@ const suggestion = computed(() => `${name.value.trim().toLowerCase()}-${srv.valu
 
 function claimSub() {
   if (check.value !== 'free') return
-  if (live) return claimLive()
-  const old = subdomain.name
-  subdomain.name = name.value.trim().toLowerCase()
-  check.value = 'idle'
-  toast({ title: 'Subdomain saved', body: `${subdomain.name}.${subdomain.zone} works in about a minute.`, action: { label: 'Undo', run: () => ((subdomain.name = old), (name.value = old)) } })
+  claimLive()
 }
 
 const domainInput = ref('')
@@ -248,7 +201,7 @@ const domainType = ref<'game' | 'web'>('game')
 const domainPort = ref<number>(0)
 const portOptions = computed(() => allocations.value.map((a) => ({ value: a.port, label: String(a.port), hint: a.note || (a.primary ? 'Game port' : 'Extra') })))
 watch(allocations, (l) => (domainPort.value = l.find((a) => a.primary)?.port ?? l[0]?.port ?? 0), { immediate: true })
-const ours = (d: string) => (live ? net.zones.some((z) => d === z || d.endsWith(`.${z}`)) : d.includes('imperiumhq.gg'))
+const ours = (d: string) => net.zones.some((z) => d === z || d.endsWith(`.${z}`))
 const domainOk = computed(() => /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(domainInput.value.trim()) && !ours(domainInput.value.trim().toLowerCase()))
 const domainErr = ref('')
 watch(domainInput, () => (domainErr.value = ''))
@@ -260,74 +213,48 @@ async function addDomain() {
   if (!domainOk.value) return
   const d = domainInput.value.trim().toLowerCase()
   if (customDomains.value.some((x) => x.domain === d)) return void toast({ title: `${d} is already added`, tone: 'bad' })
-  if (live) {
-    if (busy.value) return
-    busy.value = true
-    try {
-      const made = await settingsApi.addDomain({ domain: d, kind: domainType.value, port: domainPort.value })
-      customDomains.value.push(toDomain(made))
-      openDomain.value = Number(made.id)
-      domainInput.value = ''
-    } catch (e) {
-      if (fieldOf(e)) domainErr.value = errorText(e)
-      else fail(e, `Could not add ${d}`)
-    } finally {
-      busy.value = false
-    }
-    return
+  if (busy.value) return
+  busy.value = true
+  try {
+    const made = await settingsApi.addDomain({ domain: d, kind: domainType.value, port: domainPort.value })
+    customDomains.value.push(toDomain(made))
+    openDomain.value = Number(made.id)
+    domainInput.value = ''
+  } catch (e) {
+    if (fieldOf(e)) domainErr.value = errorText(e)
+    else fail(e, `Could not add ${d}`)
+  } finally {
+    busy.value = false
   }
-  const item: CustomDomain = { id: Date.now(), domain: d, type: domainType.value, port: domainPort.value, status: 'pending' }
-  customDomains.value.push(item)
-  openDomain.value = item.id
-  domainInput.value = ''
 }
 
 async function verify(d: CustomDomain) {
   if (d.status === 'checking') return
   d.status = 'checking'
   d.error = undefined
-  if (live) {
-    try {
-      const r = toDomain(await settingsApi.verifyDomain(String(d.id)))
-      Object.assign(d, r)
-      if (r.status === 'active') toast({ title: `${d.domain} is live`, body: d.type === 'web' ? 'It points at this server now.' : 'Players can join with it now.' })
-    } catch (e) {
-      d.status = 'failed'
-      d.error = errorText(e)
-    }
-    return
+  try {
+    const r = toDomain(await settingsApi.verifyDomain(String(d.id)))
+    Object.assign(d, r)
+    if (r.status === 'active') toast({ title: `${d.domain} is live`, body: d.type === 'web' ? 'It points at this server now.' : 'Players can join with it now.' })
+  } catch (e) {
+    d.status = 'failed'
+    d.error = errorText(e)
   }
-  setTimeout(() => {
-    if (d.domain.startsWith('test') || Math.random() < 0.25) {
-      d.status = 'failed'
-      d.error = 'We could not find the TXT record yet. DNS can take up to an hour.'
-      return
-    }
-    d.status = 'active'
-    toast({ title: `${d.domain} is live`, body: d.type === 'web' ? 'We added a free certificate, so it works over https.' : 'Players can join with it now.' })
-  }, 1400)
 }
 
 function removeDomain() {
   const d = removingDomain.value
   if (!d) return
-  if (live) {
-    removingDomain.value = null
-    return void run(`Could not remove ${d.domain}`, () => settingsApi.removeDomain(String(d.id)), () => toast({ title: `Removed ${d.domain}`, body: 'You can delete its records at your DNS host.', tone: 'info' }))
-  }
-  customDomains.value.splice(customDomains.value.indexOf(d), 1)
   removingDomain.value = null
-  toast({ title: `Removed ${d.domain}`, body: 'You can delete its records at your DNS host.', tone: 'info' })
+  run(`Could not remove ${d.domain}`, () => settingsApi.removeDomain(String(d.id)), () => toast({ title: `Removed ${d.domain}`, body: 'You can delete its records at your DNS host.', tone: 'info' }))
 }
-
-onBeforeUnmount(() => (clearTimeout(timer), clearTimeout(claimTimer)))
 
 const statusText = { pending: 'Waiting for DNS', checking: 'Checking…', active: 'Live', failed: 'Not found yet' }
 
 const via = ref<'sub' | 'domain' | 'ip'>('sub')
 const withPort = (host: string) => (srvRecord.value || (isMc.value && primary.value.port === 25565) ? host : `${host}:${primary.value.port}`)
 const firstDomain = computed(() => customDomains.value.find((d) => d.type === 'game')?.domain ?? 'play.yourdomain.com')
-const address = computed(() => (via.value === 'sub' && (!live || subdomain.name) ? withPort(`${subdomain.name}.${subdomain.zone}`) : via.value === 'domain' ? withPort(firstDomain.value) : isMc.value && primary.value.port === 25565 ? primary.value.ip : `${primary.value.ip}:${primary.value.port}`))
+const address = computed(() => (via.value === 'sub' && subdomain.name ? withPort(`${subdomain.name}.${subdomain.zone}`) : via.value === 'domain' ? withPort(firstDomain.value) : isMc.value && primary.value.port === 25565 ? primary.value.ip : `${primary.value.ip}:${primary.value.port}`))
 const viaHint = computed(() =>
   via.value === 'sub' ? (srvRecord.value ? 'Short, free and no port to type.' : 'Short and free. This game still needs the port.') : via.value === 'domain' ? 'Your own domain. Add it in Custom domains.' : 'Works, but changes if the server ever moves to another node.',
 )
@@ -344,7 +271,7 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
 </script>
 
 <template>
-  <Loaded id="set-network" :until="ready">
+  <Loaded :until="ready">
     <template #skeleton>
       <div class="grid grid-cols-1 gap-4 @[1000px]:grid-cols-[minmax(0,1fr)_380px]">
         <div class="flex min-w-0 flex-col gap-4">
@@ -398,17 +325,11 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
               </button>
               <input v-model="a.note" placeholder="Add a note" maxlength="100" :disabled="!can('network.ports')" @change="saveNote(a)" class="-ml-2 h-8 min-w-0 rounded-[6px] bg-transparent px-2 text-[13px] outline-none placeholder:text-ink-3 hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)] focus:bg-ground focus:shadow-[0_0_0_1px_var(--color-accent),0_0_0_4px_var(--color-accent-tint)]" />
               <span class="hidden items-center gap-1.5 @[620px]:flex" :class="a.primary ? 'text-ink' : 'text-ink-2'">
-                <Ico v-if="a.primary" name="star" class="text-[13px] text-accent" />{{ a.primary ? 'Game port' : a.ip === dedicated.ip ? 'Dedicated' : 'Extra' }}
+                <Ico v-if="a.primary" name="star" class="text-[13px] text-accent" />{{ a.primary ? 'Game port' : 'Extra' }}
               </span>
               <span class="flex justify-end"><Menu :items="items(a)" /></span>
             </div>
           </TransitionGroup>
-          <div v-if="!live" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-3 text-[12.5px] text-ink-2">
-            <span class="flex items-center gap-2"><Ico name="lock" class="text-[14px]" />Dedicated IP</span>
-            <button class="copyable rounded-[6px] font-mono text-[12px] text-ink" title="Click to copy" @click="copy(dedicated.ip, 'IP copied')">{{ dedicated.ip }}</button>
-            <span class="truncate font-mono text-[12px]">{{ dedicated.alias }}</span>
-            <span class="num ml-auto">{{ dediUsed }} of {{ dedicated.limit }} ports used</span>
-          </div>
         </Panel>
 
         <Panel v-if="extras.length" flush>
@@ -443,7 +364,7 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
             <span class="text-[12.5px] text-ink-2">{{ srvRecord ? 'We add the SRV record, so nobody types a port' : 'An easy name that points at this server' }}</span>
           </template>
           <template #actions><Toggle :model-value="subdomain.on" :disabled="busy || !can('network.domains')" @update:model-value="setSub" /></template>
-          <div v-if="live && !net.zones.length" class="flex items-center gap-2 p-4 text-[12.5px] text-ink-2"><Ico name="info" class="text-[14px]" />Free subdomains are not set up on this panel yet. An admin can add a zone.</div>
+          <div v-if="!net.zones.length" class="flex items-center gap-2 p-4 text-[12.5px] text-ink-2"><Ico name="info" class="text-[14px]" />Free subdomains are not set up on this panel yet. An admin can add a zone.</div>
           <div v-else class="p-4 transition-opacity" :class="!subdomain.on && 'pointer-events-none opacity-50'">
             <form class="flex gap-2" @submit.prevent="claimSub">
               <label class="field field-wrap min-w-0 flex-1 !gap-0 !pr-0" :class="(check === 'taken' || check === 'bad') && '!shadow-[0_0_0_1px_var(--color-bad)]'">
@@ -460,15 +381,11 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
                 <span>Someone has that one. Try <button type="button" class="font-mono text-accent hover:underline" @click="name = suggestion">{{ suggestion }}</button></span>
               </template>
               <template v-else-if="check === 'bad'"><Ico name="warning" class="text-[14px] text-bad" />Letters, numbers and dashes, at least 3 long.</template>
-              <template v-else-if="live && !subdomain.name"><Ico name="info" class="text-[14px]" />Pick a name to get one.</template>
+              <template v-else-if="!subdomain.name"><Ico name="info" class="text-[14px]" />Pick a name to get one.</template>
               <template v-else><Ico name="check" class="text-[14px] text-good" /><span>Live and pointing at port <span class="num font-mono">{{ primary.port }}</span></span></template>
             </div>
-            <div v-if="live && check === 'idle' && net.subRecords.length" class="mt-3 grid grid-cols-[56px_minmax(0,1fr)] gap-y-1 font-mono text-[12px] text-ink-2">
+            <div v-if="check === 'idle' && net.subRecords.length" class="mt-3 grid grid-cols-[56px_minmax(0,1fr)] gap-y-1 font-mono text-[12px] text-ink-2">
               <template v-for="r in net.subRecords" :key="r.type + r.name"><span>{{ r.type }}</span><span class="truncate text-ink">{{ r.name }} → {{ r.value }}</span></template>
-            </div>
-            <div v-else-if="!live && srvRecord && check === 'idle'" class="mt-3 grid grid-cols-[56px_minmax(0,1fr)] gap-y-1 font-mono text-[12px] text-ink-2">
-              <span>A</span><span class="truncate text-ink">{{ subdomain.name }}.{{ subdomain.zone }} → {{ primary.ip }}</span>
-              <span>SRV</span><span class="truncate text-ink">_minecraft._tcp.{{ subdomain.name }} → {{ primary.port }}</span>
             </div>
           </div>
         </Panel>
@@ -580,16 +497,12 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
 
     <Modal v-if="adding" title="Add a port" body="Use it for a web map, voice chat or anything else that needs its own port." @close="adding = false">
       <div class="space-y-3.5">
-        <div v-if="!live" class="flex items-center justify-between gap-3">
-          <span class="text-[12.5px] text-ink-2">IP address</span>
-          <Seg v-model="addIp" :options="[{ id: 'shared', label: primary.ip }, { id: 'dedicated', label: dedicated.ip }]" />
-        </div>
         <div class="flex items-center justify-between gap-3">
           <span class="text-[12.5px] text-ink-2">Port</span>
           <Seg v-model="addHow" :options="[{ id: 'auto', label: 'Next free' }, { id: 'pick', label: 'Pick my own' }]" />
         </div>
         <div v-if="addHow === 'auto'" class="flex items-center gap-2 text-[13px]">
-          <Ico name="check" class="text-[14px] text-good" /><template v-if="live">You get the next free port on this node</template><template v-else>You get <span class="num font-mono">{{ pool[0] }}</span></template>
+          <Ico name="check" class="text-[14px] text-good" />You get the next free port on this node
         </div>
         <div v-else>
           <input v-model.number="addPort" type="number" :min="minPort" max="65535" class="field num w-full font-mono" placeholder="25580" />

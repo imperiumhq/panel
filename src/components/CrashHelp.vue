@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import Ico from './Ico.vue'
 import Modal from './ui/Modal.vue'
 import Select from './ui/Select.vue'
-import { crashReports, type CrashReport, type Diagnosis } from '../lib/crashes'
+import type { CrashReport, Diagnosis } from '../lib/crashes'
 import { ago, size } from '../lib/data'
 import { go } from '../lib/nav'
 import { toast } from '../lib/toast'
@@ -11,10 +11,10 @@ import { currentId } from '../lib/app/data'
 import { message } from '../lib/api/client'
 import { shareCrash, type LiveCrash } from '../lib/api/crashes'
 
-const props = defineProps<{ reports?: LiveCrash[] }>()
+const props = defineProps<{ reports: LiveCrash[] }>()
 const emit = defineEmits<{ close: [] }>()
 
-const list = computed<CrashReport[]>(() => props.reports ?? crashReports)
+const list = computed<CrashReport[]>(() => props.reports)
 const pick = ref(list.value[0]?.name ?? '')
 const report = computed(() => list.value.find((r) => r.name === pick.value) ?? list.value[0]!)
 const options = computed(() => list.value.map((r) => ({ value: r.name, label: r.name, hint: `${size(r.size)} · ${ago(r.ago)}` })))
@@ -52,13 +52,7 @@ async function shareLive(r: LiveCrash) {
 function share() {
   if (sharing.value) return
   sharing.value = true
-  if (props.reports) return void shareLive(report.value as LiveCrash)
-  setTimeout(() => {
-    sharing.value = false
-    const url = `https://mclo.gs/${Math.random().toString(36).slice(2, 9)}`
-    navigator.clipboard?.writeText(url).catch(() => {})
-    toast({ title: 'Link copied', body: url })
-  }, 800)
+  shareLive(report.value as LiveCrash)
 }
 </script>
 
@@ -72,7 +66,7 @@ function share() {
       <div class="px-5 pt-4">
         <p class="break-words font-mono text-[12.5px] leading-[19px] text-bad">{{ report.exception }}</p>
         <p class="mt-1.5 text-[13px] leading-[20px] text-ink-2">{{ report.description }}</p>
-        <a v-if="reports && (report as LiveCrash).shared" :href="(report as LiveCrash).shared!" target="_blank" rel="noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">{{ (report as LiveCrash).shared }}<Ico name="popout" class="text-[13px]" /></a>
+        <a v-if="(report as LiveCrash).shared" :href="(report as LiveCrash).shared!" target="_blank" rel="noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">{{ (report as LiveCrash).shared }}<Ico name="popout" class="text-[13px]" /></a>
       </div>
 
       <div class="mt-4 divide-y divide-line border-t border-line">

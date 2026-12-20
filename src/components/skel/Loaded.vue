@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useLoad } from '../../lib/load'
-
-const props = withDefaults(defineProps<{ id: string; ms?: number; until?: boolean }>(), { until: true })
-const timer = useLoad(props.id, props.ms)
-const ready = computed(() => timer.value && props.until)
+withDefaults(defineProps<{ until?: boolean }>(), { until: true })
 </script>
 
 <template>
   <div class="loaded grid">
     <Transition name="sk-out">
-      <div v-if="!ready" class="loaded-cell pointer-events-none" aria-busy="true" aria-label="Loading"><slot name="skeleton" /></div>
+      <div v-if="!until" class="loaded-cell pointer-events-none" aria-busy="true" aria-label="Loading"><slot name="skeleton" /></div>
     </Transition>
     <Transition name="sk-in">
-      <div v-if="ready" class="loaded-cell min-w-0"><slot /></div>
+      <div v-if="until" class="loaded-cell min-w-0"><slot /></div>
     </Transition>
   </div>
 </template>

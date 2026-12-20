@@ -2,22 +2,18 @@
 import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
 import TweaksPanel from './components/TweaksPanel.vue'
 import Toasts from './components/ui/Toasts.vue'
-import { startMock } from './lib/mock'
 import AppRoot from './shell/AppRoot.vue'
 import { root } from './lib/app/route'
 import { servers } from './lib/app/data'
-import { live } from './lib/api/client'
 import { booted } from './lib/api/session'
-import { startLive } from './lib/api/sync'
+import { start } from './lib/api/sync'
 import { tweaks } from './lib/tweaks'
 
 const NewPanel = defineAsyncComponent(() => import('./components/NewPanel.vue'))
 
-startMock()
-if (live) startLive()
+start()
 
-const ready = computed(() => booted.value && (!live || !!root.value || servers.length > 0))
-
+const ready = computed(() => booted.value && (!!root.value || servers.length > 0))
 
 watch(
   () => !!root.value,

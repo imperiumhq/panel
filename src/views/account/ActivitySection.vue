@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import Ico from '../../components/Ico.vue'
 import Seg from '../../components/ui/Seg.vue'
 import { events } from '../../lib/app/account'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { loadActivity } from '../../lib/api/account'
 import { toast } from '../../lib/toast'
 
-onMounted(() => live && loadActivity().catch((e) => toast({ title: 'Could not load your activity', body: message(e), tone: 'bad' })))
+const loaded = ref(false)
+onMounted(() =>
+  loadActivity()
+    .catch((e) => toast({ title: 'Could not load your activity', body: message(e), tone: 'bad' }))
+    .finally(() => (loaded.value = true)),
+)
 
 const filter = ref<'all' | 'signin' | 'server' | 'account'>('all')
 const shown = computed(() => events.filter((e) => filter.value === 'all' || e.kind === filter.value))
@@ -23,10 +27,9 @@ const count = (k: string) => events.filter((e) => e.kind === k).length
       <div class="scroll-thin -mx-1 max-w-full overflow-x-auto px-1 py-0.5">
         <Seg v-model="filter" :options="[{ id: 'all', label: 'All', count: events.length }, { id: 'signin', label: 'Sign-ins', count: count('signin') }, { id: 'server', label: 'Servers', count: count('server') }, { id: 'account', label: 'Account', count: count('account') }]" />
       </div>
-      <button v-if="!live" class="btn ml-auto h-8 px-2.5 text-[12.5px] text-ink-2 hover:text-ink"><Ico name="download" class="text-[14px]" />Export</button>
     </div>
 
-    <Loaded id="acct-activity">
+    <Loaded :until="loaded">
       <template #skeleton>
         <section class="sheet px-5 pb-5 pt-4">
           <div v-for="(n, gi) in [5, 4, 3]" :key="gi" :class="gi ? 'mt-5' : ''">

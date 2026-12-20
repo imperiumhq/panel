@@ -15,10 +15,7 @@ const views = {
   reset: defineAsyncComponent(() => import('../views/auth/ResetView.vue')),
   verify: defineAsyncComponent(() => import('../views/auth/VerifyView.vue')),
   invite: defineAsyncComponent(() => import('../views/auth/InviteView.vue')),
-  suspended: defineAsyncComponent(() => import('../views/auth/SuspendedView.vue')),
-  expired: defineAsyncComponent(() => import('../views/auth/ExpiredView.vue')),
   '404': defineAsyncComponent(() => import('../views/auth/NotFoundView.vue')),
-  setup: defineAsyncComponent(() => import('../views/setup/SetupView.vue')),
   import: defineAsyncComponent(() => import('../views/import/ImportView.vue')),
   new: defineAsyncComponent(() => import('../views/new/NewServerView.vue')),
   home: defineAsyncComponent(() => import('../views/home/HomeView.vue')),
@@ -47,7 +44,7 @@ onMounted(() => {
 <template>
   <AppShell v-if="inShell" host>
     <Transition v-bind="pt">
-      <Loaded v-if="root === 'home' || root === 'notifications'" :id="`view-${root}`" :key="root">
+      <Loaded v-if="root === 'home' || root === 'notifications'" :key="root">
         <template #skeleton>
           <HomeSkel v-if="root === 'home'" />
           <NotesSkel v-else />

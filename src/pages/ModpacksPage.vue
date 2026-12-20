@@ -9,10 +9,10 @@ import Select from '../components/ui/Select.vue'
 import Check from '../shell/ui/Check.vue'
 import { current } from '../lib/app/data'
 import { compact, days } from '../lib/data'
-import { power, state } from '../lib/mock'
+import { power, state } from '../lib/runtime'
 import { installSteps, installed, packVersions, searchPacks, type Pack, type PackVersion } from '../lib/modpacks'
 import { toast } from '../lib/toast'
-import { live as apiLive, message, titleFor } from '../lib/api/client'
+import { message, titleFor } from '../lib/api/client'
 import { contentApi, type PackResult } from '../lib/api/content'
 import { filesApi } from '../lib/api/server'
 
@@ -34,7 +34,6 @@ const result = ref<PackResult | null>(null)
 const failure = ref('')
 
 async function loadMine() {
-  if (!apiLive) return
   const id = current().id
   try {
     const [row] = await contentApi.list(id, 'modpack')
@@ -46,7 +45,7 @@ async function loadMine() {
     const vs = await packVersions(pack).catch(() => [])
     const latest = row.latest && row.latest !== row.versionId ? vs.find((v) => v.id === row.latest)?.number : undefined
     const now = vs.find((v) => v.id === row.versionId)
-    installed[id] = { pack, version: row.versionName ?? '', game: now?.games[0] ?? current().version.replace(/^\D+/, ''), loader: current().version.split(' ')[0] ?? '', ago: 0, latest }
+    installed[id] = { pack, version: row.versionName ?? '', game: now?.games[0] ?? current().version.replace(/^\D+/, ''), loader: current().version.split(' ')[0] ?? '', latest }
   } catch {
     installed[id] = undefined
   }
@@ -90,7 +89,7 @@ async function choose(p: Pack) {
   version.value = (list.find((v) => v.channel === 'release') ?? list[0])?.id
 }
 
-async function installLive() {
+async function run() {
   const p = pick.value!
   const v = chosen.value!
   const id = current().id
@@ -123,21 +122,9 @@ async function installLive() {
   }
 }
 
-async function install() {
+function install() {
   confirming.value = false
-  if (apiLive) return installLive()
-  const p = pick.value!
-  const v = chosen.value!
-  skipped.value = []
-  for (let i = backup.value ? 0 : 1; i < installSteps.length; i++) {
-    step.value = i
-    await new Promise((r) => setTimeout(r, i === 2 ? 1400 : 700))
-    if (pick.value?.id !== p.id) return
-  }
-  skipped.value = ['Iris Shaders', 'Sodium Extra', 'Mod Menu']
-  step.value = installSteps.length
-  installed[current().id] = { pack: p, version: v.number, game: v.games[0] ?? '', loader: v.loaders[0] ?? '', ago: 0 }
-  toast({ title: `${p.name} installed`, body: 'Start the server to play' })
+  run()
 }
 
 function stop() {
@@ -145,14 +132,13 @@ function stop() {
   toast({ title: 'Stopping the server', body: 'You can install once it is off' })
 }
 
-function update() {
+async function update() {
   const m = mine.value
   if (!m) return
   query.value = ''
-  pick.value = m.pack
-  versions.value = [{ id: 'latest', name: m.latest!, number: m.latest!, games: [m.game], loaders: [m.loader.split(' ')[0]!], date: 6, channel: 'release' }]
-  version.value = 'latest'
-  step.value = -1
+  await choose(m.pack)
+  const next = versions.value?.find((v) => v.number === m.latest)
+  if (next) version.value = next.id
 }
 </script>
 
@@ -167,7 +153,7 @@ function update() {
           <AddonIcon :src="mine.pack.icon" :seed="mine.pack.id" :size="40" />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[13.5px] font-medium">{{ mine.pack.name }} <span class="font-mono text-[12.5px] font-normal text-ink-2">{{ mine.version }}</span></span>
-            <span class="block truncate text-[12.5px] text-ink-3">Minecraft {{ mine.game }} · {{ mine.loader }} · from {{ mine.pack.source }} · installed {{ days(mine.ago) }}</span>
+            <span class="block truncate text-[12.5px] text-ink-3">Minecraft {{ mine.game }} · {{ mine.loader }} · from {{ mine.pack.source }}</span>
           </span>
           <button v-if="mine.latest" class="btn btn-quiet" @click="update"><Ico name="update" class="text-[14px]" />Update to {{ mine.latest }}</button>
           <span v-else class="flex items-center gap-1.5 text-[12.5px] text-ink-2"><Ico name="check" class="text-[14px] text-good" />Up to date</span>
@@ -192,7 +178,7 @@ function update() {
           <p class="mx-auto mt-1 max-w-[380px] text-[12.5px] leading-[19px] text-ink-2">CurseForge only lets panels download packs with a key. An admin can add one under Admin, then Integrations. Packs whose authors block third-party downloads still can't be installed.</p>
         </div>
         <template v-else>
-          <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so these are saved examples.</p>
+          <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so search is not available.</p>
           <div v-if="!packs.length && !searching" class="px-4 py-10 text-center text-[13px] text-ink-2">No server modpacks match “{{ query }}”.</div>
           <div class="divide-y divide-line">
             <button
@@ -234,7 +220,7 @@ function update() {
               <Ico v-if="i < step || done" name="check" class="text-[14px] text-good" />
               <span v-else-if="i === step" class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
               <span v-else class="grid size-3.5 place-items-center"><span class="size-1.5 rounded-full bg-line" /></span>
-              <span>{{ s }}<span v-if="i === 2 && i === step && !apiLive" class="text-ink-3">, 214 files</span></span>
+              <span>{{ s }}</span>
             </li>
           </ol>
           <template v-if="done">

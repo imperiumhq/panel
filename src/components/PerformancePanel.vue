@@ -4,16 +4,14 @@ import DitherChart from './DitherChart.vue'
 import Seg from './ui/Seg.vue'
 import Bone from './skel/Bone.vue'
 import Loaded from './skel/Loaded.vue'
-import { events, history1h, history24h, live, type Range, type Sample } from '../lib/mock'
-import { live as liveApi } from '../lib/api/client'
+import { events, samples as liveSamples, type Range, type Sample } from '../lib/runtime'
 import { usageSamples } from '../lib/api/usage'
 import { currentId } from '../lib/app/data'
 
 const metric = ref<'cpu' | 'mem' | 'players'>('cpu')
 const range = ref<Range>('1h')
 const past = ref<Sample[]>([])
-if (liveApi)
-  watch(
+watch(
     [currentId, range],
     ([id, r]) => {
       if (r === 'live') return
@@ -23,7 +21,7 @@ if (liveApi)
     },
     { immediate: true },
   )
-const samples = computed(() => (range.value === 'live' ? live.value : liveApi ? past.value : range.value === '1h' ? history1h : history24h))
+const samples = computed(() => (range.value === 'live' ? liveSamples.value : past.value))
 </script>
 
 <template>
@@ -39,7 +37,7 @@ const samples = computed(() => (range.value === 'live' ? live.value : liveApi ? 
         ]"
       />
       <div class="ml-auto flex items-center gap-4">
-        <span class="hidden items-center gap-3.5 text-[12px] text-ink-3 2xl:flex">
+        <span v-if="events.length" class="hidden items-center gap-3.5 text-[12px] text-ink-3 2xl:flex">
           <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-good" />Started</span>
           <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-accent" />Backup</span>
           <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-warn" />Lag</span>
@@ -56,7 +54,7 @@ const samples = computed(() => (range.value === 'live' ? live.value : liveApi ? 
       </div>
     </header>
     <div class="inset px-3 pb-2 pt-3">
-      <Loaded id="srv-perf">
+      <Loaded>
         <template #skeleton>
           <div class="flex h-[236px] flex-col justify-between py-2">
             <div v-for="i in 5" :key="i" class="flex items-center gap-3">

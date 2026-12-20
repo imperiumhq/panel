@@ -1,23 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
-import { current } from '../../lib/app/data'
-import { databases, fivem, licenseShape } from '../../lib/fivem'
+import { current, currentId } from '../../lib/app/data'
+import { licenseShape } from '../../lib/fivem'
+import { filesApi } from '../../lib/api/server'
 import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
-import { bindState, can, clearSecret, errorText, fail, live, loadSecrets, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
+import { bindState, can, clearSecret, errorText, fail, loadSecrets, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
 
 const keyErr = ref('')
 const busy = ref(false)
-const hasKey = computed(() => (live ? !!secretOf('cfx_license')?.set : !!fivem.licenseLast4))
+const fivem = reactive({ txadmin: false, database: null as string | null })
+const hasKey = computed(() => !!secretOf('cfx_license')?.set)
 const liveDbs = ref<{ value: string; label: string }[]>([])
 onMounted(() => {
-  if (!live) return
   loadSecrets().catch((e) => (keyErr.value = errorText(e)))
   settingsApi
     .databases()
@@ -25,29 +26,23 @@ onMounted(() => {
     .catch(() => {})
 })
 bindState('cfx', 'fivem', () => fivem, ['txadmin', 'database'])
-const dbOptions = computed(() => (live ? liveDbs.value : databases))
+const dbOptions = computed(() => liveDbs.value)
 
 const key = ref('')
 const keyOk = computed(() => licenseShape.test(key.value.trim()))
 async function saveKey() {
   if (!keyOk.value || busy.value) return
-  if (live) {
-    busy.value = true
-    keyErr.value = ''
-    try {
-      await setSecret('cfx_license', key.value.trim())
-      key.value = ''
-      toast({ title: 'License key saved', body: 'It is used from the next restart' })
-    } catch (e) {
-      keyErr.value = errorText(e)
-    } finally {
-      busy.value = false
-    }
-    return
+  busy.value = true
+  keyErr.value = ''
+  try {
+    await setSecret('cfx_license', key.value.trim())
+    key.value = ''
+    toast({ title: 'License key saved', body: 'It is used from the next restart' })
+  } catch (e) {
+    keyErr.value = errorText(e)
+  } finally {
+    busy.value = false
   }
-  fivem.licenseLast4 = key.value.trim().slice(-4)
-  key.value = ''
-  toast({ title: 'License key saved', body: 'It is used from the next restart' })
 }
 
 function setTx(v: boolean) {
@@ -55,16 +50,12 @@ function setTx(v: boolean) {
   toast({ title: v ? 'txAdmin turned on' : 'txAdmin turned off', body: v ? 'The console shows a PIN on the next start' : 'The server starts with plain FXServer' })
 }
 
-function copy(t: string) {
-  navigator.clipboard?.writeText(t).catch(() => {})
-  toast({ title: 'Copied', body: t })
-}
-
-const db = ref<string | undefined>(fivem.database ?? undefined)
+const db = ref<string | undefined>(undefined)
+watch(() => fivem.database, (d) => (db.value ??= d ?? undefined))
 function link() {
   if (!db.value) return
   fivem.database = db.value
-  toast({ title: `Linked ${db.value}`, body: 'Wrote mysql_connection_string to server.cfg' })
+  toast({ title: `Linked ${db.value}`, body: 'Point mysql_connection_string in server.cfg at it if your framework does not pick it up.' })
 }
 
 function removeKey() {
@@ -77,7 +68,10 @@ const offline = computed(() => current().power === 'offline')
 const clearing = ref(false)
 function clear() {
   clearing.value = false
-  toast({ title: 'Cache cleared', body: 'Files rebuild on the next start, which takes a little longer' })
+  filesApi
+    .remove(currentId.value, '/', ['cache'])
+    .then(() => toast({ title: 'Cache cleared', body: 'Files rebuild on the next start, which takes a little longer' }))
+    .catch((e) => fail(e, 'Could not clear the cache'))
 }
 </script>
 
@@ -93,15 +87,14 @@ function clear() {
       </template>
       <div class="flex flex-wrap items-center gap-3 px-4 py-3.5">
         <span class="min-w-0 flex-1 text-[13px]">
-          <template v-if="live && hasKey">A key is set</template>
-          <template v-else-if="!live && fivem.licenseLast4">A key is set, ending in <span class="font-mono font-medium">{{ fivem.licenseLast4 }}</span></template>
+          <template v-if="hasKey">A key is set</template>
           <template v-else><span class="text-bad">No key is set.</span> The server won't start until you add one.</template>
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3.5">
         <Password v-model="key" class="min-w-[240px] flex-1" placeholder="cfxk_..." autocomplete="off" :tall="false" @keydown.enter="saveKey" />
         <button class="btn btn-primary" :disabled="!keyOk || busy || !can('settings.secrets')" @click="saveKey">{{ hasKey ? 'Replace key' : 'Save key' }}</button>
-        <button v-if="live && hasKey" class="btn btn-quiet" :disabled="!can('settings.secrets')" @click="removeKey">Remove</button>
+        <button v-if="hasKey" class="btn btn-quiet" :disabled="!can('settings.secrets')" @click="removeKey">Remove</button>
       </div>
       <p v-if="keyErr" class="px-4 pb-3 text-[12px] text-bad">{{ keyErr }}</p>
       <p v-else-if="key && !keyOk" class="px-4 pb-3 text-[12px] text-ink-3">Keys start with cfxk_ and come from portal.cfx.re.</p>
@@ -120,14 +113,6 @@ function clear() {
           </span>
           <Toggle :model-value="fivem.txadmin" @update:model-value="setTx" />
         </label>
-        <div v-if="fivem.txadmin && !live" class="flex items-center gap-4 px-4 py-3 text-[13px]">
-          <span class="w-24 text-ink-2">Address</span>
-          <button class="copyable group flex min-w-0 flex-1 items-center gap-2 text-left font-mono text-[12.5px]" @click="copy(`http://${fivem.txAddress}`)">
-            <span class="truncate">http://{{ fivem.txAddress }}</span>
-            <Ico name="copy" class="shrink-0 text-[14px] text-ink-3 group-hover:text-ink" />
-          </button>
-          <a class="btn btn-quiet h-8" :href="`http://${fivem.txAddress}`" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Open</a>
-        </div>
       </div>
     </Panel>
 
@@ -141,7 +126,7 @@ function clear() {
         <button class="btn btn-quiet" :disabled="!db" @click="link">{{ fivem.database === db ? 'Link again' : 'Link' }}</button>
       </div>
       <p class="border-t border-line px-4 py-3 text-[12.5px] leading-[19px] text-ink-3">
-        <template v-if="fivem.database">server.cfg points at <span class="font-mono text-ink-2">{{ fivem.database }}</span> through mysql_connection_string.</template>
+        <template v-if="fivem.database">Linked to <span class="font-mono text-ink-2">{{ fivem.database }}</span>.</template>
         <template v-else>Nothing is linked. Make a database under Databases, then link it here.</template>
       </p>
     </Panel>

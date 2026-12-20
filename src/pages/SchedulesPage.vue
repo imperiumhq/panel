@@ -11,37 +11,15 @@ import Seg from '../components/ui/Seg.vue'
 import Toggle from '../components/ui/Toggle.vue'
 import Select from '../components/ui/Select.vue'
 import TimePicker from '../components/ui/TimePicker.vue'
-import { send } from '../lib/mock'
 import { toast } from '../lib/toast'
-import { live, message, titleFor } from '../lib/api/client'
+import { message, titleFor } from '../lib/api/client'
 import { currentId } from '../lib/app/data'
 import { localZone, problem, schedulesApi, toBody, toTask, type Step, type StepKind, type Task, type When } from '../lib/api/automation'
 
 let sid = 100
 const step = (kind: StepKind, value = ''): Step => ({ id: sid++, kind, value })
 
-const tasks = reactive<Task[]>(live ? [] : [
-  {
-    id: 1,
-    name: 'Nightly restart',
-    when: { mode: 'daily', hours: 24, at: '04:00', days: [] },
-    steps: [step('say', 'Restarting in 5 minutes, find somewhere safe'), step('wait', '240'), step('say', 'Restarting in 1 minute'), step('wait', '60'), step('backup'), step('restart')],
-    on: true,
-    last: { ok: true, ago: 13 * 60 + 32 },
-    color: '#2563ff',
-  },
-  { id: 2, name: 'Backup', when: { mode: 'every', hours: 6, at: '00:00', days: [] }, steps: [step('backup')], on: true, last: { ok: true, ago: 17 }, color: '#16a34a' },
-  {
-    id: 3,
-    name: 'Clear dropped items',
-    when: { mode: 'every', hours: 2, at: '01:00', days: [] },
-    steps: [step('say', 'Clearing dropped items in 30 seconds'), step('wait', '30'), step('command', 'kill @e[type=item]')],
-    on: true,
-    last: { ok: false, ago: 41 },
-    color: '#d97706',
-  },
-  { id: 4, name: 'Weekend event', when: { mode: 'weekly', hours: 24, at: '19:00', days: [5, 6] }, steps: [step('say', 'The build contest starts now at spawn!'), step('command', 'warp contest')], on: false, color: '#9333ea' },
-])
+const tasks = reactive<Task[]>([])
 
 const kinds: Record<StepKind, { label: string; icon: IconRole; hint: string }> = {
   say: { label: 'Say to everyone', icon: 'message', hint: 'Shown in chat' },
@@ -53,9 +31,9 @@ const kinds: Record<StepKind, { label: string; icon: IconRole; hint: string }> =
 }
 
 const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const selId = ref(1)
+const selId = ref(0)
 const sel = computed(() => tasks.find((t) => t.id === selId.value)!)
-const loading = ref(live)
+const loading = ref(true)
 const loadError = ref('')
 const saved = new Map<number, string>()
 const saving = reactive<Record<number, 'saving' | 'error' | ''>>({})
@@ -64,7 +42,6 @@ const fail = (title: string) => (e: unknown) => toast({ title: titleFor(e, title
 const snap = (t: Task) => JSON.stringify(toBody(t))
 
 async function load() {
-  if (!live) return
   const id = currentId.value
   loading.value = true
   loadError.value = ''
@@ -97,31 +74,29 @@ async function push(t: Task) {
   }
 }
 
-if (live) {
-  load()
-  watch(currentId, load)
-  watch(
-    tasks,
-    () => {
-      for (const t of tasks) {
-        if (!saved.has(t.id) || saved.get(t.id) === snap(t) || problem(t)) continue
-        clearTimeout(timers.get(t.id))
-        timers.set(t.id, setTimeout(() => push(t), 700))
-      }
-    },
-    { deep: true },
-  )
-}
+load()
+watch(currentId, load)
+watch(
+  tasks,
+  () => {
+    for (const t of tasks) {
+      if (!saved.has(t.id) || saved.get(t.id) === snap(t) || problem(t)) continue
+      clearTimeout(timers.get(t.id))
+      timers.set(t.id, setTimeout(() => push(t), 700))
+    }
+  },
+  { deep: true },
+)
 onBeforeUnmount(() => timers.forEach((t) => clearTimeout(t)))
 watch(
   () => [selId.value, JSON.stringify(sel.value?.when)] as const,
   (now, was) => {
-    if (live && was && now[0] === was[0] && now[1] !== was[1] && sel.value?.cron) sel.value.cron = undefined
+    if (was && now[0] === was[0] && now[1] !== was[1] && sel.value?.cron) sel.value.cron = undefined
   },
 )
 
 const footNote = computed(() => {
-  if (!live || !sel.value) return 'Saved as you go'
+  if (!sel.value) return 'Saved as you go'
   const p = problem(sel.value)
   if (p) return `Not saved yet. ${p}.`
   return saving[sel.value.id] === 'saving' ? 'Saving' : saving[sel.value.id] === 'error' ? 'Not saved. Try another change.' : 'Saved as you go'
@@ -192,7 +167,8 @@ function ago(m: number) {
   return `${Math.floor(m / 1440)} days ago`
 }
 
-async function runLive(t: Task) {
+async function runNow(t: Task) {
+  if (running.value) return
   running.value = { id: t.id, at: 0 }
   try {
     const r = toTask(await schedulesApi.run(currentId.value, t.id), tasks.indexOf(t))
@@ -204,30 +180,6 @@ async function runLive(t: Task) {
   } finally {
     running.value = null
   }
-}
-
-function runNow(t: Task) {
-  if (running.value) return
-  if (live) return void runLive(t)
-  running.value = { id: t.id, at: 0 }
-  selId.value = t.id
-  const tick = () => {
-    if (!running.value) return
-    const s = t.steps[running.value.at]
-    if (s?.kind === 'say') send(`say ${s.value}`)
-    if (s?.kind === 'command') send(s.value)
-    if (running.value.at < t.steps.length - 1) {
-      running.value.at++
-      setTimeout(tick, s?.kind === 'wait' ? 1200 : 700)
-    } else {
-      setTimeout(() => {
-        running.value = null
-        t.last = { ok: true, ago: 0 }
-        toast({ title: `${t.name} finished`, body: `${t.steps.length} ${t.steps.length === 1 ? 'step' : 'steps'}, all fine` })
-      }, 700)
-    }
-  }
-  setTimeout(tick, 600)
 }
 
 function addStep(kind: StepKind) {
@@ -275,42 +227,27 @@ async function createLive(t: Task, title: string) {
 
 async function makeTask() {
   const name = draft.name.trim() || draftStarter.value.name
-  if (live) {
-    const steps = draftStarter.value.steps()
-    const t: Task = { id: 0, name, when: { ...draft.when, days: [...draft.when.days] }, steps: steps.map((x) => (x.kind === 'say' && !x.value ? { ...x, value: `${name} is starting` } : x)), on: true, color: '', tz: localZone() }
-    if (await createLive(t, `${name} created`)) making.value = false
-    return
-  }
-  const id = Math.max(0, ...tasks.map((t) => t.id)) + 1
-  tasks.push({ id, name, when: { ...draft.when, days: [...draft.when.days] }, steps: draftStarter.value.steps(), on: true, color: ['#0891b2', '#db2777', '#65a30d'][id % 3] })
-  selId.value = id
-  making.value = false
-  toast({ title: `${name} created`, body: human(draft.when) })
+  const steps = draftStarter.value.steps()
+  const t: Task = { id: 0, name, when: { ...draft.when, days: [...draft.when.days] }, steps: steps.map((x) => (x.kind === 'say' && !x.value ? { ...x, value: `${name} is starting` } : x)), on: true, color: '', tz: localZone() }
+  if (await createLive(t, `${name} created`)) making.value = false
 }
 
 async function remove(t: Task) {
-  if (live) {
-    try {
-      await schedulesApi.remove(currentId.value, t.id)
-      tasks.splice(tasks.indexOf(t), 1)
-      saved.delete(t.id)
-      if (selId.value === t.id) selId.value = tasks[0]?.id ?? 0
-      toast({ title: `Deleted ${t.name}`, tone: 'info' })
-    } catch (e) {
-      fail(`Could not delete ${t.name}`)(e)
-    }
-    return
+  try {
+    await schedulesApi.remove(currentId.value, t.id)
+    tasks.splice(tasks.indexOf(t), 1)
+    saved.delete(t.id)
+    if (selId.value === t.id) selId.value = tasks[0]?.id ?? 0
+    toast({ title: `Deleted ${t.name}`, tone: 'info' })
+  } catch (e) {
+    fail(`Could not delete ${t.name}`)(e)
   }
-  const i = tasks.indexOf(t)
-  tasks.splice(i, 1)
-  if (selId.value === t.id) selId.value = tasks[0]?.id ?? 0
-  toast({ title: `Deleted ${t.name}`, tone: 'info', action: { label: 'Undo', run: () => tasks.splice(i, 0, t) } })
 }
 
 function rowItems(t: Task): MenuItem[] {
   return [
     { label: 'Run now', icon: 'play', run: () => runNow(t) },
-    { label: 'Duplicate', icon: 'copy', run: () => (live ? void createLive({ ...JSON.parse(JSON.stringify(t)), name: `${t.name} copy` }, 'Duplicated') : tasks.push({ ...JSON.parse(JSON.stringify(t)), id: Math.max(...tasks.map((x) => x.id)) + 1, name: `${t.name} copy` }), toast({ title: 'Duplicated' })) },
+    { label: 'Duplicate', icon: 'copy', run: () => void createLive({ ...JSON.parse(JSON.stringify(t)), name: `${t.name} copy` }, 'Duplicated') },
     { sep: true, label: '' },
     { label: 'Delete', icon: 'trash', danger: true, run: () => remove(t) },
   ]
@@ -360,11 +297,11 @@ const upcoming = computed(() => {
           <span />
         </div>
 
-        <div v-if="live && !loading && !tasks.length" class="px-4 py-10 text-center text-[13px] text-ink-2">
+        <div v-if="!loading && !tasks.length" class="px-4 py-10 text-center text-[13px] text-ink-2">
           <template v-if="loadError">{{ loadError }} <button class="ml-1 font-medium text-ink hover:text-accent" @click="load">Try again</button></template>
           <template v-else>No schedules yet. Make one to restart, back up or announce on a timer.</template>
         </div>
-        <Loaded v-else id="srv-schedules">
+        <Loaded v-else>
           <template #skeleton>
             <div class="divide-y divide-line">
               <div v-for="(t, i) in tasks" :key="t.id" class="grid h-[60px] grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_128px_88px] items-center px-4">
@@ -469,7 +406,7 @@ const upcoming = computed(() => {
                 {{ d }}
               </button>
             </div>
-            <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="sel.when.at" /> <span class="text-ink-3">{{ live ? (sel.tz ?? localZone()).replace(/_/g, ' ') : 'server time' }}</span></div>
+            <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="sel.when.at" /> <span class="text-ink-3">{{ (sel.tz ?? localZone()).replace(/_/g, ' ') }}</span></div>
           </template>
           <div class="mt-3 text-[12px] text-ink-3">Next: <span class="num text-ink-2">{{ nextRun(sel) }}</span></div>
         </div>
@@ -519,7 +456,7 @@ const upcoming = computed(() => {
         </div>
       </div>
       <template #foot>
-        <span class="pl-2 text-[12px]" :class="live && sel && (problem(sel) || saving[sel.id] === 'error') ? 'text-warn' : 'text-ink-3'">{{ footNote }}</span>
+        <span class="pl-2 text-[12px]" :class="sel && (problem(sel) || saving[sel.id] === 'error') ? 'text-warn' : 'text-ink-3'">{{ footNote }}</span>
         <button class="btn btn-quiet ml-auto h-8" :disabled="!!running" @click="runNow(sel)"><Ico name="play" class="text-[14px]" />Run now</button>
       </template>
     </Panel>
@@ -572,7 +509,7 @@ const upcoming = computed(() => {
             {{ d }}
           </button>
         </div>
-        <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="draft.when.at" /> <span class="text-ink-3">{{ live ? localZone().replace(/_/g, ' ') : 'server time' }}</span></div>
+        <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="draft.when.at" /> <span class="text-ink-3">{{ localZone().replace(/_/g, ' ') }}</span></div>
       </template>
 
       <template #foot>

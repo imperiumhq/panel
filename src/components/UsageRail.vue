@@ -7,16 +7,16 @@ import TickMeter from './TickMeter.vue'
 import Bone from './skel/Bone.vue'
 import Line from './skel/Line.vue'
 import Loaded from './skel/Loaded.vue'
-import { current, limits, live, state } from '../lib/mock'
+import { current, limits, samples, state } from '../lib/runtime'
 import { tweaks } from '../lib/tweaks'
 
-const cpuValues = computed(() => live.value.map((s) => s.cpu))
+const cpuValues = computed(() => samples.value.map((s) => s.cpu))
 const recent = computed(() => cpuValues.value.slice(-36))
 const cpuAvg = computed(() => recent.value.reduce((a, b) => a + b, 0) / Math.max(1, recent.value.length))
 const cpuPeak = computed(() => Math.max(...recent.value, 0))
-const memPeak = computed(() => Math.max(...live.value.map((s) => s.mem), 0))
-const net = computed(() => live.value.slice(-40))
-const netBars = computed(() => live.value.slice(-28))
+const memPeak = computed(() => Math.max(...samples.value.map((s) => s.mem), 0))
+const net = computed(() => samples.value.slice(-40))
+const netBars = computed(() => samples.value.slice(-28))
 const memBlocks = 8
 
 const heads = ['#6b4f3a', '#e0b07a', '#3b6fd8', '#7a9a3c', '#c2543d', '#5b3f8c', '#2f8f83', '#d99a2b']
@@ -28,7 +28,7 @@ const headColor = (name: string) => heads[[...name].reduce((a, c) => a + c.charC
     <header class="flex h-11 items-center justify-between pl-3 pr-2">
       <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Usage</h2>
     </header>
-    <Loaded id="srv-usage">
+    <Loaded>
       <template #skeleton>
         <div class="inset divide-y divide-line">
           <div class="p-4">

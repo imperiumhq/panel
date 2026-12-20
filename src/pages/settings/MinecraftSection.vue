@@ -4,30 +4,42 @@ import Ico from '../../components/Ico.vue'
 import McServerIcon from '../../components/ui/McServerIcon.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
-import BedrockPanel from '../../components/minecraft/BedrockPanel.vue'
+import NotYet from '../../components/ui/NotYet.vue'
 import { current } from '../../lib/app/data'
-import { ago, properties, size } from '../../lib/data'
-import { fromProperty, logFiles, mcColors, mcFormats, mclogsProblems, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
+import { ago, size } from '../../lib/data'
+import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
 import { serverIcon } from '../../lib/server'
 import { toast } from '../../lib/toast'
-import { bindState, can, fail, live, loadDetail, rename } from '../../lib/api/settings'
-import { geyserFor } from '../../lib/mcextra'
+import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings'
 import { currentId } from '../../lib/app/data'
 import { filesApi } from '../../lib/api/server'
 
+type LogFile = { name: string; size: number; ago: number }
+const logFiles = ref<LogFile[]>([])
+const logsErr = ref('')
+
 onMounted(async () => {
-  if (!live) return
-  const srv = await loadDetail()
-  if (srv) serverIcon.value = srv.icon
+  loadDetail().then((srv) => srv && (serverIcon.value = srv.icon))
+  filesApi
+    .read(currentId.value, '/server.properties')
+    .then(({ content }) => {
+      const m = content.match(/^motd=(.*)$/m)
+      saved.value = motd.value = m ? fromProperty(m[1]!) : ''
+    })
+    .catch(() => {})
+  try {
+    const r = await filesApi.list(currentId.value, '/logs')
+    logFiles.value = r.items
+      .filter((f) => f.kind === 'file' && f.name.endsWith('.log'))
+      .sort((a, b) => b.modifiedTs - a.modifiedTs)
+      .map((f) => ({ name: f.name, size: f.size, ago: Math.max(0, Math.round((Date.now() - f.modifiedTs * (f.modifiedTs < 1e12 ? 1000 : 1)) / 60000)) }))
+    log.value = logFiles.value[0]?.name ?? ''
+  } catch (e) {
+    logsErr.value = errorText(e)
+  }
 })
 
-bindState('geyser', 'geyser', () => geyserFor(currentId.value), ['floodgate', 'port', 'prefix', 'motd', 'coords', 'netherRoof', 'achievements'])
-
 async function pushIcon(icon: string | null, ok: () => void) {
-  if (!live) {
-    serverIcon.value = icon
-    return ok()
-  }
   try {
     await rename({ icon })
     serverIcon.value = icon
@@ -37,9 +49,8 @@ async function pushIcon(icon: string | null, ok: () => void) {
   }
 }
 
-const prop = properties.find((p) => p.key === 'motd')!
-const saved = ref(fromProperty(prop.value))
-const motd = ref(saved.value)
+const saved = ref('')
+const motd = ref('')
 const area = ref<HTMLTextAreaElement>()
 const lines = computed(() => parseMotd(motd.value))
 const changed = computed(() => motd.value !== saved.value)
@@ -64,17 +75,14 @@ function keepTwoLines() {
 }
 
 async function saveMotd() {
-  if (live) {
-    try {
-      const { content } = await filesApi.read(currentId.value, '/server.properties')
-      const line = `motd=${toProperty(motd.value)}`
-      const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, line) : `${content.replace(/\n?$/, '\n')}${line}\n`
-      await filesApi.write(currentId.value, '/server.properties', next)
-    } catch (e) {
-      return fail(e, 'Could not save the message of the day')
-    }
+  try {
+    const { content } = await filesApi.read(currentId.value, '/server.properties')
+    const line = `motd=${toProperty(motd.value)}`
+    const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, line) : `${content.replace(/\n?$/, '\n')}${line}\n`
+    await filesApi.write(currentId.value, '/server.properties', next)
+  } catch (e) {
+    return fail(e, 'Could not save the message of the day')
   }
-  prop.value = toProperty(motd.value)
   saved.value = motd.value
   toast({ title: 'Message of the day saved', body: 'Players see it after the next restart' })
 }
@@ -102,19 +110,28 @@ function removeIcon() {
 }
 const canIcon = computed(() => can('settings.rename'))
 
-const log = ref(logFiles[0]!.name)
-const logOptions = computed(() => logFiles.map((l) => ({ value: l.name, label: l.name, hint: `${size(l.size)} · ${ago(l.ago)}` })))
+const log = ref('')
+const logOptions = computed(() => logFiles.value.map((l) => ({ value: l.name, label: l.name, hint: `${size(l.size)} · ${ago(l.ago)}` })))
 const sharing = ref(false)
 const shared = ref<{ file: string; url: string; problems: Problem[] } | null>(null)
-function share() {
-  if (sharing.value) return
+async function share() {
+  if (sharing.value || !log.value) return
   sharing.value = true
   const name = log.value
-  setTimeout(() => {
-    const id = Math.random().toString(36).slice(2, 9)
-    shared.value = { file: name, url: `https://mclo.gs/${id}`, problems: mclogsProblems[name] ?? [] }
+  try {
+    const { content } = await filesApi.read(currentId.value, `/logs/${name}`)
+    const up = await fetch('https://api.mclo.gs/1/log', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ content }) }).then((r) => r.json() as Promise<{ success: boolean; id?: string; url?: string; error?: string }>)
+    if (!up.success || !up.id || !up.url) throw new Error(up.error || 'mclo.gs did not take the log.')
+    const info = await fetch(`https://api.mclo.gs/1/insights/${up.id}`)
+      .then((r) => r.json() as Promise<{ analysis?: { problems?: { message: string; solutions?: { message: string }[] }[] } }>)
+      .catch(() => ({}) as { analysis?: undefined })
+    const problems: Problem[] = (info.analysis?.problems ?? []).map((p) => ({ message: p.message, solutions: (p.solutions ?? []).map((x) => x.message) }))
+    shared.value = { file: name, url: up.url, problems }
+  } catch (e) {
+    fail(e, 'Could not share the log')
+  } finally {
     sharing.value = false
-  }, 900)
+  }
 }
 const copied = ref(false)
 function copyLink() {
@@ -216,11 +233,12 @@ function copyLink() {
         <span class="text-[12.5px] text-ink-3">Upload a log to mclo.gs to get help</span>
       </template>
       <div class="flex flex-wrap items-center gap-2 px-4 py-3.5">
-        <Select v-model="log" class="min-w-[240px] flex-1" :options="logOptions" mono />
-        <button class="btn btn-primary" :disabled="sharing" @click="share">
+        <Select v-model="log" class="min-w-[240px] flex-1" :options="logOptions" placeholder="No logs yet" mono />
+        <button class="btn btn-primary" :disabled="sharing || !log" @click="share">
           <Ico :name="sharing ? 'restart' : 'link'" class="text-[14px]" :class="sharing && 'animate-spin'" />{{ sharing ? 'Uploading…' : 'Share' }}
         </button>
       </div>
+      <p v-if="logsErr" class="border-t border-line px-4 py-3 text-[12.5px] text-ink-2">{{ logsErr }}</p>
       <template v-if="shared">
         <div class="flex items-center gap-3 border-t border-line px-4 py-3 text-[13px]">
           <span class="w-16 shrink-0 text-ink-2">Link</span>
@@ -245,7 +263,7 @@ function copyLink() {
       </template>
       <p v-else class="border-t border-line px-4 py-3 text-[12.5px] text-ink-3">The link is public, so anyone you send it to can read the log. Addresses and IPs are hidden by mclo.gs.</p>
     </Panel>
-    <BedrockPanel />
+    <NotYet title="Bedrock players are not available yet" body="Installing and setting up Geyser and Floodgate from the panel needs API support. Add them as plugins yourself for now." />
   </div>
 </template>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { canCreate, policy } from '../../lib/app/policy'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Spark from '../../components/Spark.vue'
 import Empty from '../../components/ui/Empty.vue'
@@ -11,14 +11,14 @@ import AppShell from '../../shell/AppShell.vue'
 import Meter from '../../shell/ui/Meter.vue'
 import NoteIcon from '../../shell/ui/NoteIcon.vue'
 import { powerDot, powerMenu, powerText } from './power'
-import { ago, cpuNow, setPower, emptyHome, folders, me, notes, playerTrail, ramPct, servers, startHomeLive, type AppServer } from '../../lib/app/data'
+import { ago, cpuNow, folders, me, notes, playerTrail, ramPct, servers, type AppServer } from '../../lib/app/data'
+import { setPower } from '../../lib/api/sync'
 import { go, openServer } from '../../lib/app/route'
 import { folder, palette, view } from '../../lib/app/ui'
 import Modal from '../../shell/ui/Dialog.vue'
 import Field from '../../shell/ui/Field.vue'
 import Select from '../../components/ui/Select.vue'
 import type { MenuItem } from '../../components/ui/Menu.vue'
-import { live as liveApi } from '../../lib/api/client'
 import { placeServer, unsorted } from '../../lib/api/sync'
 
 const placing = ref<AppServer | null>(null)
@@ -47,7 +47,6 @@ const folderChoices = computed(() => [...folders.map((f) => ({ value: f, label: 
 
 function menuFor(s: AppServer): MenuItem[] {
   const base = powerMenu(s)
-  if (!liveApi) return base
   return [
     { label: s.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin', run: () => placeServer(s, { pinned: !s.pinned }) },
     { label: 'Folder and tags', icon: 'files', run: () => startPlace(s) },
@@ -58,16 +57,15 @@ function menuFor(s: AppServer): MenuItem[] {
 
 const q = ref('')
 watch(view, (v) => localStorage.setItem('iq:view', v))
-onMounted(startHomeLive)
 
-const list = computed(() => (emptyHome.value ? [] : servers))
+const list = computed(() => servers)
 const shown = computed(() => {
   const t = q.value.trim().toLowerCase()
   return list.value.filter((s) => (folder.value === 'all' || s.folder === folder.value) && (!t || `${s.name} ${s.address} ${s.version} ${s.tags.join(' ')} ${s.node}`.toLowerCase().includes(t)))
 })
 const groups = computed(() => {
   const names = folder.value === 'all' ? [...folders] : [folder.value]
-  return names.map((n) => ({ name: n, items: shown.value.filter((s) => s.folder === n).sort((a, b) => (liveApi ? Number(!!b.pinned) - Number(!!a.pinned) : 0)) })).filter((g) => g.items.length)
+  return names.map((n) => ({ name: n, items: shown.value.filter((s) => s.folder === n).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)) })).filter((g) => g.items.length)
 })
 const live = computed(() => list.value.filter((s) => s.power !== 'offline'))
 const running = computed(() => list.value.filter((s) => s.power === 'running').length)
@@ -177,7 +175,7 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
             <div class="flex items-start gap-3 px-2.5 pb-3 pt-2.5">
               <ServerIcon :game="s.game" :loader="s.loader" :src="s.icon" :size="34" />
               <div class="min-w-0 flex-1">
-                <h3 class="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold tracking-[-0.015em]"><span class="truncate">{{ s.name }}</span><Ico v-if="liveApi && s.pinned" name="pin" class="shrink-0 text-[12px] text-ink-2" /></h3>
+                <h3 class="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold tracking-[-0.015em]"><span class="truncate">{{ s.name }}</span><Ico v-if="s.pinned" name="pin" class="shrink-0 text-[12px] text-ink-2" /></h3>
                 <p class="truncate text-[12.5px] text-ink-3">{{ s.version }} · {{ s.node }}</p>
               </div>
               <Menu :items="menuFor(s)" @click.stop />
@@ -230,7 +228,7 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
             <div class="flex min-w-0 items-center gap-3">
               <ServerIcon :game="s.game" :loader="s.loader" :src="s.icon" :size="22" />
               <div class="min-w-0">
-                <div class="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium"><span class="truncate">{{ s.name }}</span><Ico v-if="liveApi && s.pinned" name="pin" class="shrink-0 text-[12px] text-ink-2" /></div>
+                <div class="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium"><span class="truncate">{{ s.name }}</span><Ico v-if="s.pinned" name="pin" class="shrink-0 text-[12px] text-ink-2" /></div>
                 <div class="truncate font-mono text-[11.5px] text-ink-3">{{ s.address }}<template v-if="s.owner"> · Shared by {{ s.owner }}</template></div>
               </div>
             </div>

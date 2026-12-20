@@ -22,6 +22,7 @@ export type PackResult = {
   version: string | null
   loader: string | null
 }
+export type UmodHit = { projectId: string; name: string; description: string; author: string; version: string | null; downloads: number; iconUrl: string | null; url: string }
 export type VersionInfo = { software: string; current: string; versions: string[]; builds: string[]; supported: boolean }
 
 export const contentApi = {
@@ -33,6 +34,10 @@ export const contentApi = {
   modpack: (id: string, b: PackBody) => api.post<PackResult>(`${s(id)}/content/modpack`, b),
   workshopOrder: (id: string, order: string[]) => api.put<Item[]>(`${s(id)}/content/workshop/order`, { order }),
   workshopApply: (id: string) => api.post<{ file: string; items: number }>(`${s(id)}/content/workshop/apply`),
+  collection: (id: string, collection: string) => api.get<{ id: string; title: string; items: { id: string; title: string; updatedAt: string | null; found: boolean }[] }>(`${s(id)}/workshop/collection/${collection}`),
+  serverCollection: (id: string) => api.get<{ key: string; value: { collection?: string } | null }>(`${s(id)}/game-state/workshop`),
+  setServerCollection: (id: string, collection: string | null) => api.put<{ collection: string | null }>(`${s(id)}/workshop/collection`, { collection }),
+  umodSearch: (id: string, q: string, page = 1) => api.get<{ items: UmodHit[]; page: number; pages: number; total: number }>(`${s(id)}/content/search`, { source: 'umod', q: q || undefined, page }),
   versions: (id: string, version?: string) => api.get<VersionInfo>(`${s(id)}/versions`, { version }),
   setVersion: (id: string, version: string, build?: string) =>
     api.post<{ software: string; version: string; build: string | null; variables: Record<string, string> }>(`${s(id)}/versions`, { version, build: build || undefined }),

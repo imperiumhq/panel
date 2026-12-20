@@ -84,6 +84,8 @@ export const removeFiles = (p: string[], names: string[]) => attempt(() => files
 
 export const makeFolder = (p: string[], name: string) => attempt(() => filesApi.folder(currentId.value, dirPath(p), name), `Could not make ${name}`, p)
 
+export const archive = (p: string[], names: string[]) => attempt(() => filesApi.compress(currentId.value, dirPath(p), names), 'Could not make the archive', p)
+
 export const renameFile = (p: string[], from: string, to: string) => attempt(() => filesApi.rename(currentId.value, dirPath(p), [{ from, to }]), `Could not rename ${from}`, p)
 
 export async function uploadFiles(p: string[], list: File[]) {

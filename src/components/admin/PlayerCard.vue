@@ -8,7 +8,6 @@ import Select from '../ui/Select.vue'
 import Toggle from '../ui/Toggle.vue'
 import ActionModal from './ActionModal.vue'
 import { actionsFor, actionIcon, grid, playtime, since, verbs, worldPos, type ActionDef, type AdminState, type GPlayer, type McWorld, type PNote } from '../../lib/gameadmin'
-import { live } from '../../lib/api/client'
 import { addNote, isBanned, loadDetail, meta, removeNote, run, serverFor, setWatched } from '../../lib/api/players'
 
 const props = defineProps<{ state: AdminState; player: GPlayer; point?: { u: number; v: number } | null; world?: McWorld; closable?: boolean }>()
@@ -18,10 +17,10 @@ const acts = computed(() => actionsFor(props.state.game))
 const quick = computed(() => acts.value.filter((a) => ['message', 'kick', 'ban'].includes(a.id)))
 const open = ref<ActionDef | null>(null)
 const banned = computed(() => isBanned(props.state, props.player))
-onMounted(() => live && loadDetail(serverFor(props.state), props.state, props.player))
+onMounted(() => loadDetail(serverFor(props.state), props.state, props.player))
 const lastSeen = computed(() => {
-  const t = live ? meta[serverFor(props.state)]?.lastSeen[props.player.id] : undefined
-  return t ? since(new Date(t).getTime()) : `${1 + (props.player.first % 9)} days ago`
+  const t = meta[serverFor(props.state)]?.lastSeen[props.player.id]
+  return t ? since(new Date(t).getTime()) : 'Unknown'
 })
 
 function start(a: ActionDef) {
@@ -65,7 +64,6 @@ const facts = computed(() => {
   if (p.job) out.push(['Job', p.job])
   if (p.team) out.push(['Team', p.team])
   if (p.held && p.online) out.push(['Holding', p.held])
-  if (p.online && !live) out.push(['Health', props.state.game === 'minecraft' ? `${p.health} / 20` : `${p.health}%`])
   if (p.online) out.push(['Position', props.state.game === 'rust' ? `${grid(p.u, p.v)} · ${pos.value.x}, ${pos.value.z}` : `${pos.value.x}, ${pos.value.z}`])
   return out
 })

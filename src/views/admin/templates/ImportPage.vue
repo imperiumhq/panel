@@ -12,9 +12,8 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import { games, gameLabel, type GameId } from '../../../lib/app/games'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
-import { templates, type Template } from '../../../lib/admin/data'
-import { fromEgg, sampleEgg, type Parsed } from './egg'
-import { live } from '../../../lib/api/client'
+import { templates } from '../../../lib/admin/data'
+import { fromEgg, type Parsed } from './egg'
 import { errorFor, importEgg } from '../../../lib/api/admin'
 
 const step = ref<'drop' | 'preview' | 'done'>('drop')
@@ -31,7 +30,7 @@ const input = ref<HTMLInputElement>()
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const raw = ref('')
 const made = ref('')
-const clash = computed(() => (live ? templates.some((t) => t.game === game.value && t.software === id.value && t.name === ok.value?.t.name) : templates.some((t) => t.id === id.value)))
+const clash = computed(() => templates.some((t) => t.game === game.value && t.software === id.value && t.name === ok.value?.t.name))
 const ok = computed(() => (parsed.value?.ok ? parsed.value : null))
 
 function read(name: string, body: string) {
@@ -54,36 +53,23 @@ function pick(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
   if (f) f.text().then((b) => read(f.name, b))
 }
-function sample() {
-  read('egg-pufferfish.json', sampleEgg)
-}
-
 async function doImport() {
   const r = ok.value
   if (!r || clash.value || !id.value) return
   busy.value = true
-  if (live) {
-    let egg: unknown
-    try {
-      egg = JSON.parse(raw.value)
-    } catch {
-      busy.value = false
-      return toast({ title: 'That file is not JSON', tone: 'bad' })
-    }
-    const t = await importEgg(egg, { game: game.value, software: id.value })
+  let egg: unknown
+  try {
+    egg = JSON.parse(raw.value)
+  } catch {
     busy.value = false
-    if (!t) return
-    made.value = t.id
-    step.value = 'done'
-    return toast({ title: `Imported ${t.name}`, body: 'It’s ready to use for new servers.', action: { label: 'Open', run: () => go(`admin/templates/${t.id}`) } })
+    return toast({ title: 'That file is not JSON', tone: 'bad' })
   }
-  setTimeout(() => {
-    const t: Template = { ...JSON.parse(JSON.stringify(r.t)), id: id.value, game: game.value, software: id.value }
-    templates.push(t)
-    busy.value = false
-    step.value = 'done'
-    toast({ title: `Imported ${t.name}`, body: 'It’s ready to use for new servers.', action: { label: 'Open', run: () => go(`admin/templates/${t.id}`) } })
-  }, 900)
+  const t = await importEgg(egg, { game: game.value, software: id.value })
+  busy.value = false
+  if (!t) return
+  made.value = t.id
+  step.value = 'done'
+  toast({ title: `Imported ${t.name}`, body: 'It’s ready to use for new servers.', action: { label: 'Open', run: () => go(`admin/templates/${t.id}`) } })
 }
 function reset() {
   step.value = 'drop'
@@ -127,7 +113,6 @@ function reset() {
             <p class="max-w-[380px] text-[13px] leading-[19px] text-ink-3">Or click to choose a file. Export one in Pterodactyl from Nests, then the egg, then Export.</p>
             <div class="mt-2 flex items-center gap-2" @click.stop>
               <button class="btn btn-quiet h-8" @click="paste = !paste"><Ico name="code" class="text-[14px]" />Paste JSON</button>
-              <button class="btn h-8 px-2.5 text-[12.5px] text-ink-2 hover:text-ink" @click="sample">Try a sample egg</button>
             </div>
           </div>
         </div>
@@ -181,7 +166,7 @@ function reset() {
             <template #head><h2 class="h2">Import as</h2></template>
             <div class="grid gap-4 px-4 py-4">
               <Field label="Game"><Select v-model="game" class="h-9" :options="games.map((g) => ({ value: g.id, label: gameLabel(g) }))" /></Field>
-              <Field :label="live ? 'Software ID' : 'Template ID'" :error="clash ? 'A template already uses this ID.' : errorFor('software', 'game', 'images', 'variables', 'startup', 'name')" hint="Used in links and the API."><input v-model="id" class="field h-9 font-mono text-[12.5px]" spellcheck="false" /></Field>
+              <Field label="Software ID" :error="clash ? 'A template already uses this ID.' : errorFor('software', 'game', 'images', 'variables', 'startup', 'name')" hint="Used in links and the API."><input v-model="id" class="field h-9 font-mono text-[12.5px]" spellcheck="false" /></Field>
             </div>
             <template #foot>
               <button class="btn btn-quiet h-8" @click="reset">Back</button>

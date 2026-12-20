@@ -3,7 +3,7 @@ import { canCreate, canImport } from '../../lib/app/policy'
 import { computed, nextTick, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
-import { servers } from '../../lib/app/data'
+import { currentId, servers } from '../../lib/app/data'
 import { go, openServer } from '../../lib/app/route'
 import { signOut } from '../../lib/api/session'
 import { openCustomize, palette } from '../../lib/app/ui'
@@ -16,6 +16,8 @@ const active = ref(0)
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
 
+const cur = computed(() => servers.find((x) => x.id === currentId.value))
+
 const all = computed<Item[]>(() => [
   ...(canCreate.value ? [{ id: 'a-new', group: 'Servers', label: 'New server', icon: 'plus', run: () => go('new') } as Item] : []),
   ...servers.map((s) => ({
@@ -27,9 +29,9 @@ const all = computed<Item[]>(() => [
     loader: s.loader,
     src: s.icon,
     dot: s.power === 'running' ? 'bg-good' : s.power === 'offline' ? 'bg-ink-3' : 'bg-warn',
-    run: () => openServer(),
+    run: () => openServer(undefined, s.id),
   })),
-  ...['Overview', 'Console', 'Files', 'Content', 'Players', 'Backups', 'Automation', 'Settings', 'Activity'].map((n) => ({ id: `sp-${n}`, group: 'Survival SMP', label: n, icon: ({ Overview: 'grid', Console: 'console', Files: 'files', Content: 'mods', Players: 'players', Backups: 'backups', Automation: 'schedules', Settings: 'settings', Activity: 'activity' } as Record<string, IconRole>)[n], run: () => openServer(n === 'Overview' ? undefined : n) })),
+  ...(cur.value ? ['Overview', 'Console', 'Files', 'Content', 'Players', 'Backups', 'Automation', 'Settings', 'Activity'] : []).map((n) => ({ id: `sp-${n}`, group: cur.value!.name, label: n, icon: ({ Overview: 'grid', Console: 'console', Files: 'files', Content: 'mods', Players: 'players', Backups: 'backups', Automation: 'schedules', Settings: 'settings', Activity: 'activity' } as Record<string, IconRole>)[n], run: () => openServer(n === 'Overview' ? undefined : n, cur.value!.id) })),
   { id: 'p-home', group: 'Go to', label: 'Home', icon: 'home', run: () => go('home') },
   { id: 'p-notes', group: 'Go to', label: 'Notifications', icon: 'bell', run: () => go('notifications') },
   { id: 'p-profile', group: 'Go to', label: 'Profile', hint: 'Account', icon: 'players', run: () => go('account/profile') },
@@ -37,7 +39,6 @@ const all = computed<Item[]>(() => [
   { id: 'p-api', group: 'Go to', label: 'API keys', hint: 'Account', icon: 'key', run: () => go('account/api') },
   { id: 'p-ssh', group: 'Go to', label: 'SSH keys', hint: 'Account', icon: 'terminal', run: () => go('account/ssh') },
   { id: 'p-act', group: 'Go to', label: 'Activity', hint: 'Account', icon: 'activity', run: () => go('account/activity') },
-  { id: 'p-setup', group: 'Go to', label: 'Setup wizard', icon: 'sparkle', run: () => go('setup') },
   ...(canImport.value ? [{ id: 'p-import', group: 'Admin', label: 'Import from Pterodactyl', icon: 'swap', run: () => go('import') } as Item] : []),
   { id: 'a-theme', group: 'Actions', label: tweaks.theme === 'dark' ? 'Switch to light' : 'Switch to dark', icon: tweaks.theme === 'dark' ? 'sun' : 'moon', run: () => (tweaks.theme = tweaks.theme === 'dark' ? 'light' : 'dark') },
   { id: 'a-custom', group: 'Actions', label: 'Customize the panel', icon: 'palette', run: () => openCustomize() },

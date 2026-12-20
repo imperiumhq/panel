@@ -16,15 +16,14 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { adminPermGroups, allAdminPerms, roles, users, type AdminRole, type PermGroup } from '../../../lib/admin/data'
-import { live } from '../../../lib/api/client'
 import { createRole, deleteRole, saveRole } from '../../../lib/api/admin'
 
 const view = ref<'edit' | 'compare'>('edit')
-const selId = ref(live ? (roles.find((r) => !r.locked)?.id ?? roles[0]?.id ?? '') : 'support')
+const selId = ref(roles.find((r) => !r.locked)?.id ?? roles[0]?.id ?? '')
 const sel = computed(() => roles.find((r) => r.id === selId.value))
 const draft = ref<string[]>([])
 watch(sel, (r) => (draft.value = r ? [...r.perms] : []), { immediate: true })
-const members = (r: AdminRole) => (live && r.members !== undefined ? Array.from({ length: r.members }) : users.filter((u) => u.role === r.id))
+const members = (r: AdminRole) => (r.members !== undefined ? Array.from({ length: r.members }) : users.filter((u) => u.role === r.id))
 
 const added = computed(() => draft.value.filter((p) => !sel.value?.perms.includes(p)))
 const removed = computed(() => (sel.value?.perms ?? []).filter((p) => !draft.value.includes(p)))
@@ -54,58 +53,37 @@ const busy = ref(false)
 async function save() {
   const r = sel.value
   if (!r) return
-  if (live) {
-    if (busy.value) return
-    busy.value = true
-    const ok = await saveRole(r.id, { permissions: allAdminPerms.filter((p) => draft.value.includes(p)) })
-    busy.value = false
-    if (!ok) return
-    reviewing.value = false
-    draft.value = [...(sel.value?.perms ?? [])]
-    return toast({ title: `Saved ${r.name}`, body: 'People with this role get the change on their next click.' })
-  }
-  const before = [...r.perms]
-  r.perms = allAdminPerms.filter((p) => draft.value.includes(p))
+  if (busy.value) return
+  busy.value = true
+  const ok = await saveRole(r.id, { permissions: allAdminPerms.filter((p) => draft.value.includes(p)) })
+  busy.value = false
+  if (!ok) return
   reviewing.value = false
-  toast({ title: `Saved ${r.name}`, body: `${members(r).length} people get the change on their next page load.`, action: { label: 'Undo', run: () => ((r.perms = before), (draft.value = [...before])) } })
+  draft.value = [...(sel.value?.perms ?? [])]
+  toast({ title: `Saved ${r.name}`, body: 'People with this role get the change on their next click.' })
 }
 
 const creating = ref(false)
-const nr = ref({ name: '', desc: '', from: 'readonly' })
+const nr = ref({ name: '', desc: '', from: '' })
 const nameTaken = computed(() => roles.some((r) => r.name.toLowerCase() === nr.value.name.trim().toLowerCase()))
 async function create() {
   if (!nr.value.name.trim() || nameTaken.value) return
-  if (live) {
-    if (busy.value) return
-    busy.value = true
-    const made = await createRole({ name: nr.value.name.trim(), description: nr.value.desc.trim(), permissions: [...(roles.find((x) => x.id === nr.value.from)?.perms ?? [])] })
-    busy.value = false
-    if (!made) return
-    creating.value = false
-    selId.value = made.id
-    view.value = 'edit'
-    return toast({ title: `Made ${made.name}`, body: 'Pick what it can do, then save.' })
-  }
-  const id = nr.value.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  const r: AdminRole = { id, name: nr.value.name.trim(), desc: nr.value.desc.trim() || 'A custom role.', perms: [...(roles.find((x) => x.id === nr.value.from)?.perms ?? [])] }
-  roles.push(r)
+  if (busy.value) return
+  busy.value = true
+  const made = await createRole({ name: nr.value.name.trim(), description: nr.value.desc.trim(), permissions: [...(roles.find((x) => x.id === nr.value.from)?.perms ?? [])] })
+  busy.value = false
+  if (!made) return
   creating.value = false
-  selId.value = id
+  selId.value = made.id
   view.value = 'edit'
-  toast({ title: `Made ${r.name}`, body: 'Pick what it can do, then save.', action: { label: 'Undo', run: () => roles.splice(roles.indexOf(r), 1) } })
+  toast({ title: `Made ${made.name}`, body: 'Pick what it can do, then save.' })
 }
 async function remove(r: AdminRole) {
   const n = members(r).length
   if (n) return toast({ title: `${n} ${n === 1 ? 'person has' : 'people have'} ${r.name}`, body: 'Give them another role first.', tone: 'bad' })
-  if (live) {
-    if (!(await deleteRole(r.id))) return
-    if (selId.value === r.id) selId.value = roles.find((x) => !x.locked)?.id ?? roles[0]?.id ?? ''
-    return toast({ title: `Deleted ${r.name}`, tone: 'info' })
-  }
-  const i = roles.indexOf(r)
-  roles.splice(i, 1)
-  if (selId.value === r.id) selId.value = roles[1]?.id ?? roles[0].id
-  toast({ title: `Deleted ${r.name}`, tone: 'info', action: { label: 'Undo', run: () => roles.splice(i, 0, r) } })
+  if (!(await deleteRole(r.id))) return
+  if (selId.value === r.id) selId.value = roles.find((x) => !x.locked)?.id ?? roles[0]?.id ?? ''
+  toast({ title: `Deleted ${r.name}`, tone: 'info' })
 }
 function duplicate(r: AdminRole) {
   nr.value = { name: `${r.name} copy`, desc: r.desc, from: r.id }
@@ -116,10 +94,10 @@ function duplicate(r: AdminRole) {
 <template>
   <div>
     <PageHead title="Roles" body="What staff can do in Admin. People without a role only see their own servers, and what a server’s owner shares with them.">
-      <button class="btn btn-primary" @click="((nr = { name: '', desc: '', from: live ? firstFrom() : 'readonly' }), (creating = true))"><Ico name="plus" class="text-[15px]" />New role</button>
+      <button class="btn btn-primary" @click="((nr = { name: '', desc: '', from: firstFrom() }), (creating = true))"><Ico name="plus" class="text-[15px]" />New role</button>
     </PageHead>
 
-    <Loaded id="admin-roles">
+    <Loaded>
       <template #skeleton>
         <div class="grid gap-4">
           <div class="sheet"><div v-for="i in 4" :key="i" class="flex h-[60px] items-center gap-4 border-b border-line px-4 last:border-b-0"><Bone class="h-3 w-28" /><Bone class="h-2.5 w-64" /><Bone class="ml-auto h-2.5 w-14" /></div></div>
@@ -156,7 +134,7 @@ function duplicate(r: AdminRole) {
               <Select v-if="!sel.locked" v-model="start" class="h-8 w-[170px]" align="right" :options="[{ value: '', label: 'Copy from a role' }, ...roles.filter((r) => r.id !== sel!.id).map((r) => ({ value: r.id, label: r.name, hint: `${r.perms.length} permissions` }))]" />
             </template>
             <div class="border-b border-line px-4 py-3 text-[12.5px] text-ink-2">
-              <template v-if="sel.locked"><Ico name="lock" class="mr-1.5 inline text-[12px] text-ink-3" />{{ live ? 'Admins can always do everything, including roles and the license. This role can’t be changed.' : 'The owner can always do everything. This role can’t be changed.' }}</template>
+              <template v-if="sel.locked"><Ico name="lock" class="mr-1.5 inline text-[12px] text-ink-3" />Admins can always do everything, including roles and the license. This role can’t be changed.</template>
               <template v-else>{{ sel.desc }}</template>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2" :class="sel.locked && 'pointer-events-none opacity-60'">

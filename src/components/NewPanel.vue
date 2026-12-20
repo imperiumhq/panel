@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import McServerIcon from './ui/McServerIcon.vue'
 import Logo from './ui/Logo.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usePageTransition } from '../lib/motion'
 import Console from './Console.vue'
 import Ico from './Ico.vue'
@@ -27,7 +27,7 @@ import ConsolePrompts from './ConsolePrompts.vue'
 import { consoleOpen } from '../lib/consolebar'
 import { tweaks } from '../lib/tweaks'
 import { page, type Page } from '../lib/nav'
-import { fmtUptime, limits, power, state, uptime } from '../lib/mock'
+import { fmtUptime, limits, power, state, uptime } from '../lib/runtime'
 import { current } from '../lib/app/data'
 import ServerIcon from './ui/ServerIcon.vue'
 

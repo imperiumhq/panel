@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
@@ -9,9 +9,8 @@ import Check from '../../shell/ui/Check.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
 import { current } from '../../lib/app/data'
 import { gameLabel, gameOf, softwareOf } from '../../lib/app/games'
-import { switchSteps } from '../../lib/crossgame'
 import { toast } from '../../lib/toast'
-import { can, errorText, live, settingsApi, templateFor } from '../../lib/api/settings'
+import { can, errorText, settingsApi, templateFor } from '../../lib/api/settings'
 
 const srv = computed(() => current())
 const now = computed(() => gameOf(srv.value.game)!)
@@ -23,8 +22,6 @@ const ver = ref('')
 const wipe = ref(true)
 const backup = ref(true)
 const asking = ref(false)
-const step = ref(-1)
-let timer: ReturnType<typeof setTimeout> | undefined
 
 const same = computed(() => pick.value === srv.value.game)
 watch(target, (g) => {
@@ -40,13 +37,12 @@ watch(sw, () => (ver.value = swPick.value?.versions[0] ?? ''))
 const swOptions = computed(() => (target.value?.software ?? []).map((s) => ({ value: s.id, label: s.name, hint: s.desc })))
 const verOptions = computed(() => (swPick.value?.versions ?? []).map((v) => ({ value: v, label: v })))
 const unchanged = computed(() => same.value && sw.value === srv.value.loader)
-const busy = computed(() => step.value >= 0)
-const steps = computed(() => switchSteps.filter((_, i) => (i !== 0 || backup.value) && (i !== 1 || wipe.value)))
 
 const note = (id: string) => (id === srv.value.game ? 'Same game, other software' : gameOf(id)!.short)
 
 const liveErr = ref('')
 const sending = ref(false)
+const busy = computed(() => sending.value)
 async function startLive() {
   if (!target.value || sending.value) return
   sending.value = true
@@ -66,23 +62,8 @@ async function startLive() {
 }
 
 function start() {
-  if (live) return void startLive()
-  asking.value = false
-  step.value = 0
-  const next = () => {
-    if (step.value < steps.value.length - 1) {
-      step.value++
-      timer = setTimeout(next, 1100)
-      return
-    }
-    const name = `${swPick.value?.name} ${ver.value}`
-    step.value = -1
-    pick.value = null
-    toast({ title: `${srv.value.name} now runs ${target.value ? gameLabel(target.value) : name}`, body: backup.value ? 'Your old files are in Backups if you need them.' : 'The install finished.' }, 5000)
-  }
-  timer = setTimeout(next, 1100)
+  startLive()
 }
-onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
@@ -126,18 +107,6 @@ onBeforeUnmount(() => clearTimeout(timer))
       <div class="flex flex-col items-start gap-3 border-t border-line px-4 py-3.5">
         <Check v-model="backup" :disabled="busy" label="Back up first" hint="A locked backup of everything, so you can come back to it." />
         <Check v-model="wipe" :disabled="busy" label="Delete my files" :hint="same ? 'Off keeps worlds and configs. Good for moving between Paper and Purpur.' : 'Recommended. Files from another game only get in the way.'" />
-      </div>
-      <div v-if="busy" class="border-t border-line px-4 py-3.5">
-        <ol class="space-y-2 text-[13px]">
-          <li v-for="(s, i) in steps" :key="s" class="flex items-center gap-2.5" :class="i > step ? 'text-ink-2' : 'text-ink'">
-            <span class="grid size-4 place-items-center">
-              <Ico v-if="i < step" name="check" class="text-[14px] text-good" />
-              <span v-else-if="i === step" class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-              <span v-else class="size-1.5 rounded-full bg-edge" />
-            </span>
-            {{ s }}
-          </li>
-        </ol>
       </div>
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <span class="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-ink-2">

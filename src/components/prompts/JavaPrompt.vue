@@ -2,11 +2,11 @@
 import { computed, ref } from 'vue'
 import PromptDialog from './PromptDialog.vue'
 import Select from '../ui/Select.vue'
-import { power } from '../../lib/mock'
+import { power } from '../../lib/runtime'
 import { close, done, neededJava, prompt } from '../../lib/prompts'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
-import { ApiError, live, message, titleFor } from '../../lib/api/client'
+import { ApiError, message, titleFor } from '../../lib/api/client'
 import { javaImage, promptsApi } from '../../lib/api/prompts'
 
 const images = [
@@ -25,29 +25,20 @@ const busy = ref(false)
 async function save() {
   if (busy.value || low.value) return
   busy.value = true
-  if (live) {
-    try {
-      const id = currentId.value
-      const { images: list } = await promptsApi.images(id)
-      const pickd = javaImage(list, java.value)
-      if (!pickd) throw new ApiError(422, 'no_image', `This server's template has no Java ${java.value} image. An admin can add one to the template.`)
-      await promptsApi.setImage(id, pickd.image)
-      done()
-      toast({ title: `Switched to Java ${java.value}`, body: 'Starting with the new image' })
-      power('start')
-    } catch (e) {
-      toast({ title: titleFor(e, `Could not switch to Java ${java.value}`), body: message(e), tone: 'bad' }, 5200)
-    } finally {
-      busy.value = false
-    }
-    return
-  }
-  setTimeout(() => {
-    busy.value = false
+  try {
+    const id = currentId.value
+    const { images: list } = await promptsApi.images(id)
+    const pickd = javaImage(list, java.value)
+    if (!pickd) throw new ApiError(422, 'no_image', `This server's template has no Java ${java.value} image. An admin can add one to the template.`)
+    await promptsApi.setImage(id, pickd.image)
     done()
     toast({ title: `Switched to Java ${java.value}`, body: 'Starting with the new image' })
     power('start')
-  }, 800)
+  } catch (e) {
+    toast({ title: titleFor(e, `Could not switch to Java ${java.value}`), body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 

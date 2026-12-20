@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Ico from './Ico.vue'
-import { commandHints, fmtClock, logs, send, state, type LogLine } from '../lib/mock'
+import { commandHints, fmtClock, logs, send, state, type LogLine } from '../lib/runtime'
 import { tweaks } from '../lib/tweaks'
-import SteamUpdateBanner from './prompts/SteamUpdateBanner.vue'
 
 const filter = ref<'all' | 'chat' | 'issues'>('all')
 const query = ref('')
@@ -157,7 +156,6 @@ const segs = computed(() => [
         </button>
       </div>
     </header>
-    <SteamUpdateBanner />
 
     <div class="inset console-well relative flex min-h-0 flex-1 flex-col">
       <div ref="box" class="scroll-thin min-h-0 flex-1 overflow-y-auto py-2 font-mono leading-[1.66]" :style="{ fontSize: 'var(--console-size)' }" @scroll="onScroll">

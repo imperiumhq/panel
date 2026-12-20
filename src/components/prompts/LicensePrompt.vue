@@ -3,12 +3,12 @@ import { computed, ref } from 'vue'
 import Ico from '../Ico.vue'
 import PromptDialog from './PromptDialog.vue'
 import SecretField from './SecretField.vue'
-import { fivem, licenseShape } from '../../lib/fivem'
-import { power } from '../../lib/mock'
+import { licenseShape } from '../../lib/fivem'
+import { power } from '../../lib/runtime'
 import { close, done } from '../../lib/prompts'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
-import { live, message, titleFor } from '../../lib/api/client'
+import { message, titleFor } from '../../lib/api/client'
 import { promptsApi } from '../../lib/api/prompts'
 
 const key = ref('')
@@ -18,27 +18,16 @@ const busy = ref(false)
 async function save() {
   if (!ok.value || busy.value) return
   busy.value = true
-  if (live) {
-    try {
-      const r = await promptsApi.setSecret(currentId.value, 'cfx_license', key.value)
-      fivem.licenseLast4 = key.value.slice(-4)
-      done()
-      toast({ title: 'License key saved', body: `Saved${r.variable ? ` to ${r.variable} in startup` : ''}. Restarting now.` })
-      power('restart')
-    } catch (e) {
-      toast({ title: titleFor(e, 'Could not save the license key'), body: message(e), tone: 'bad' }, 5200)
-    } finally {
-      busy.value = false
-    }
-    return
-  }
-  setTimeout(() => {
-    fivem.licenseLast4 = key.value.slice(-4)
-    busy.value = false
+  try {
+    const r = await promptsApi.setSecret(currentId.value, 'cfx_license', key.value)
     done()
-    toast({ title: 'License key saved', body: 'Saved to FIVEM_LICENSE in startup. Restarting now.' })
+    toast({ title: 'License key saved', body: `Saved${r.variable ? ` to ${r.variable} in startup` : ''}. Restarting now.` })
     power('restart')
-  }, 700)
+  } catch (e) {
+    toast({ title: titleFor(e, 'Could not save the license key'), body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 

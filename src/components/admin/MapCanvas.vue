@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = withDefaults(defineProps<{ res: number; paint: (img: ImageData) => void; paintKey: string; pixelated?: boolean; sea: string; cells?: number; showGrid?: boolean; label?: (col: number, row: number) => string }>(), { cells: 0 })
+const props = withDefaults(defineProps<{ cells?: number; showGrid?: boolean; label?: (col: number, row: number) => string }>(), { cells: 0 })
 const emit = defineEmits<{ ground: [u: number, v: number] }>()
 
 const box = ref<HTMLDivElement>()
-const canvas = ref<HTMLCanvasElement>()
 const W = ref(0)
 const H = ref(0)
 const k = ref(1)
@@ -98,19 +97,8 @@ const labels = computed(() => {
   return out
 })
 
-function draw() {
-  const c = canvas.value
-  if (!c) return
-  const ctx = c.getContext('2d')!
-  const img = ctx.createImageData(props.res, props.res)
-  props.paint(img)
-  ctx.putImageData(img, 0, 0)
-}
-watch(() => props.paintKey, draw)
-
 let ro: ResizeObserver | undefined
 onMounted(() => {
-  draw()
   ro = new ResizeObserver(() => {
     W.value = box.value!.clientWidth
     H.value = box.value!.clientHeight
@@ -135,13 +123,13 @@ onBeforeUnmount(() => {
     @pointerup="up"
     @pointercancel="start = null"
   >
-    <div class="terrain absolute inset-0" :style="{ background: sea }" />
+    <div class="absolute inset-0 bg-well" />
     <div
       class="absolute left-0 top-0 origin-top-left"
       :class="easing && 'ease'"
       :style="{ width: `${base}px`, height: `${base}px`, transform: `translate(${tx}px, ${ty}px) scale(${k})` }"
     >
-      <canvas ref="canvas" :width="res" :height="res" class="terrain block size-full" :style="{ imageRendering: pixelated ? 'pixelated' : 'auto' }" />
+      <div class="size-full bg-surface shadow-[0_0_0_1px_var(--color-line)]" />
       <svg v-if="showGrid && cells" viewBox="0 0 1000 1000" class="pointer-events-none absolute inset-0 size-full">
         <g class="grid-lines">
           <line v-for="x in lines" :key="`x${x}`" :x1="x" :x2="x" y1="0" y2="1000" vector-effect="non-scaling-stroke" />
@@ -195,9 +183,6 @@ onBeforeUnmount(() => {
 }
 .zbtn:disabled {
   color: var(--color-ink-3);
-}
-:root[data-theme='dark'] .terrain {
-  filter: brightness(0.78) saturate(0.9);
 }
 @media (prefers-reduced-motion: reduce) {
   .ease,

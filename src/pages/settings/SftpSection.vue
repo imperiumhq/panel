@@ -4,19 +4,18 @@ import Panel from '../../components/ui/Panel.vue'
 import Bone from '../../components/skel/Bone.vue'
 import Loaded from '../../components/skel/Loaded.vue'
 import { onMounted, reactive, ref } from 'vue'
-import { copy, sftp as mock } from '../../lib/server'
+import { copy } from '../../lib/server'
 import { current } from '../../lib/app/data'
 import { ApiError } from '../../lib/api/client'
 import { user } from '../../lib/api/session'
-import { can, errorText, live, settingsApi } from '../../lib/api/settings'
+import { can, errorText, settingsApi } from '../../lib/api/settings'
 
-const sftp = reactive({ ...mock })
-const ready = ref(!live)
+const sftp = reactive({ host: '', port: 0, user: '' })
+const ready = ref(false)
 const guess = ref(false)
 const err = ref('')
 
 onMounted(async () => {
-  if (!live) return
   if (!can('files.sftp')) {
     err.value = 'You need the SFTP permission on this server to connect.'
     ready.value = true
@@ -46,7 +45,7 @@ onMounted(async () => {
       <template #actions>
         <a class="btn btn-quiet" :href="`sftp://${sftp.user}@${sftp.host}:${sftp.port}`"><Ico name="popout" class="text-[14px]" />Open in FileZilla</a>
       </template>
-      <Loaded id="set-sftp" :until="ready">
+      <Loaded :until="ready">
         <template #skeleton>
           <div class="divide-y divide-line text-[13px]">
             <div v-for="k in ['Host', 'Port', 'Username']" :key="k" class="flex h-12 items-center gap-4 px-4">

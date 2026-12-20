@@ -3,11 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Ico from './Ico.vue'
 import AddonIcon from './ui/AddonIcon.vue'
 import { compact, days, type Addon } from '../lib/data'
-import { bullets, detailsOf, GAME, plainText, versionsOf, type Details, type Version } from '../lib/live'
+import { bullets, detailsOf, plainText, versionsOf, type Details, type Version } from '../lib/live'
+import { current } from '../lib/app/data'
+import { gameVersion } from '../lib/mcextra'
 
 const props = defineProps<{ addon: Addon; kind: 'plugins' | 'mods'; busy?: string; locked?: boolean }>()
 const emit = defineEmits<{ close: []; install: [version: string]; remove: [] }>()
 
+const game = computed(() => gameVersion(current().version, current().loader) ?? '')
 const versions = ref<Version[] | null>(null)
 const details = ref<Details | null>(null)
 const pick = ref('')
@@ -24,7 +27,7 @@ async function load() {
   if (a !== props.addon) return
   versions.value = v
   details.value = d
-  const fits = v.find((x) => x.channel === 'release' && x.games.includes(GAME)) ?? v.find((x) => x.channel === 'release') ?? v[0]
+  const fits = v.find((x) => x.channel === 'release' && x.games.includes(game.value)) ?? v.find((x) => x.channel === 'release') ?? v[0]
   pick.value = fits?.number ?? a.latest
 }
 watch(() => props.addon.id, load, { immediate: true })
@@ -41,7 +44,7 @@ const changes = computed(() => {
 })
 const about = computed(() => plainText(details.value?.body ?? '', more.value ? 2400 : 520))
 const gallery = computed(() => (details.value?.gallery.length ? details.value.gallery : props.addon.banner ? [{ url: props.addon.banner }] : []))
-const fitsGame = (v: Version) => v.games.includes(GAME)
+const fitsGame = (v: Version) => !!game.value && v.games.includes(game.value)
 const newestGame = (v: Version) => [...v.games].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0]
 
 function onKey(e: KeyboardEvent) {
@@ -141,7 +144,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               </span>
               <span class="num flex shrink-0 items-center gap-1.5 text-[12px]" :class="fitsGame(v) ? 'text-ink-2' : 'text-ink-3'">
                 <Ico v-if="fitsGame(v)" name="check" class="text-[13px] text-good" />
-                {{ fitsGame(v) ? `Works with ${GAME}` : v.games.length ? `Made for ${newestGame(v)}` : 'Any version' }}
+                {{ fitsGame(v) ? `Works with ${game}` : v.games.length ? `Made for ${newestGame(v)}` : 'Any version' }}
               </span>
             </label>
           </div>

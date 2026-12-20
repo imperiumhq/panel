@@ -8,14 +8,12 @@ import Menu, { type MenuItem } from '../../../components/ui/Menu.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Seg from '../../../components/ui/Seg.vue'
 import Select from '../../../components/ui/Select.vue'
-import Toggle from '../../../components/ui/Toggle.vue'
 import Dialog from '../../../shell/ui/Dialog.vue'
 import Field from '../../../shell/ui/Field.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import Avatar from '../../../shell/admin/ui/Avatar.vue'
 import { go } from '../../../lib/app/route'
-import { live } from '../../../lib/api/client'
 import { createUser, errorFor, sendReset, setUserRole, updateUser } from '../../../lib/api/admin'
 import { toast } from '../../../lib/toast'
 import { roleOf, roles, serversOf, users, type AdminUser } from '../../../lib/admin/data'
@@ -44,7 +42,7 @@ const cols = 'minmax(0,1.7fr) minmax(0,0.8fr) 70px minmax(0,0.9fr) 92px 32px'
 
 const inviting = ref(take('invite') ?? false)
 const mode = ref<'invite' | 'create'>('invite')
-const f = ref({ email: '', name: '', role: '', servers: 3, memory: 12, disk: 60, password: true })
+const f = ref({ email: '', name: '', role: '' })
 const emailOk = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value.email.trim()))
 const taken = computed(() => users.some((u) => u.email.toLowerCase() === f.value.email.trim().toLowerCase()))
 const nameTaken = computed(() => !!f.value.name && users.some((u) => u.name.toLowerCase() === f.value.name.trim().toLowerCase()))
@@ -52,7 +50,7 @@ const valid = computed(() => emailOk.value && !taken.value && (mode.value === 'i
 const emailInput = ref<HTMLInputElement>()
 
 function openInvite() {
-  f.value = { email: '', name: '', role: '', servers: 3, memory: 12, disk: 60, password: true }
+  f.value = { email: '', name: '', role: '' }
   inviting.value = true
   nextTick(() => emailInput.value?.focus())
 }
@@ -61,62 +59,32 @@ if (inviting.value) nextTick(() => emailInput.value?.focus())
 async function send() {
   if (!valid.value) return
   const e = f.value.email.trim()
-  if (live) {
-    const username = mode.value === 'create' ? f.value.name.trim() : e.split('@')[0].replace(/[^a-z0-9_.-]/gi, '').slice(0, 32) || 'user'
-    const r = await createUser({ username, email: e, name: mode.value === 'create' ? f.value.name.trim() : undefined, admin: f.value.role === 'admin' })
-    if (!r) return
-    if (f.value.role && f.value.role !== 'admin') await setUserRole(r.user, f.value.role)
-    inviting.value = false
-    const url = r.invite?.url
-    toast(
-      {
-        title: mode.value === 'invite' ? (r.invite?.sent ? 'Invite sent' : 'Invite made') : `Made ${r.user.name}`,
-        body: r.invite?.sent ? `${e} has 7 days to choose a password.` : url ? 'Mail is not set up, so copy the link and send it yourself.' : undefined,
-        action: url ? { label: 'Copy link', run: () => navigator.clipboard.writeText(url).catch(() => {}) } : undefined,
-      },
-      url ? 12000 : 3600,
-    )
-    return
-  }
-  const u: AdminUser = {
-    id: Math.max(...users.map((x) => x.id)) + 1,
-    name: mode.value === 'create' ? f.value.name.trim() : e.split('@')[0].replace(/[^a-z0-9_]/gi, ''),
-    display: mode.value === 'create' ? f.value.name.trim() : '',
-    email: e,
-    role: f.value.role || null,
-    status: mode.value === 'invite' ? 'invited' : 'active',
-    twofa: false,
-    passkeys: 0,
-    joined: 0,
-    seen: -1,
-    limit: { servers: f.value.servers, memory: f.value.memory, disk: f.value.disk },
-    sessions: [],
-  }
-  users.unshift(u)
+  const username = mode.value === 'create' ? f.value.name.trim() : e.split('@')[0].replace(/[^a-z0-9_.-]/gi, '').slice(0, 32) || 'user'
+  const r = await createUser({ username, email: e, name: mode.value === 'create' ? f.value.name.trim() : undefined, admin: f.value.role === 'admin' })
+  if (!r) return
+  if (f.value.role && f.value.role !== 'admin') await setUserRole(r.user, f.value.role)
   inviting.value = false
-  toast({
-    title: mode.value === 'invite' ? 'Invite sent' : `Made ${u.name}`,
-    body: mode.value === 'invite' ? `${e} has 7 days to accept.` : f.value.password ? `They get an email to set a password.` : undefined,
-    action: { label: 'Undo', run: () => users.splice(users.indexOf(u), 1) },
-  })
+  const url = r.invite?.url
+  toast(
+    {
+      title: mode.value === 'invite' ? (r.invite?.sent ? 'Invite sent' : 'Invite made') : `Made ${r.user.name}`,
+      body: r.invite?.sent ? `${e} has 7 days to choose a password.` : url ? 'Mail is not set up, so copy the link and send it yourself.' : undefined,
+      action: url ? { label: 'Copy link', run: () => navigator.clipboard.writeText(url).catch(() => {}) } : undefined,
+    },
+    url ? 12000 : 3600,
+  )
 }
 
 async function suspend(u: AdminUser) {
-  if (live) {
-    const on = u.status !== 'suspended'
-    if (await updateUser(u, { suspended: on })) toast({ title: on ? `Suspended ${u.name}` : `Unsuspended ${u.name}`, body: on ? 'They were signed out everywhere.' : 'They can sign in again.' })
-    return
-  }
-  const before = u.status
-  u.status = u.status === 'suspended' ? 'active' : 'suspended'
-  toast({ title: u.status === 'suspended' ? `Suspended ${u.name}` : `Unsuspended ${u.name}`, body: u.status === 'suspended' ? 'They were signed out and their servers stopped.' : 'They can sign in again.', action: { label: 'Undo', run: () => (u.status = before) } })
+  const on = u.status !== 'suspended'
+  if (await updateUser(u, { suspended: on })) toast({ title: on ? `Suspended ${u.name}` : `Unsuspended ${u.name}`, body: on ? 'They were signed out everywhere.' : 'They can sign in again.' })
 }
 function items(u: AdminUser): MenuItem[] {
   return [
     { label: 'Open', icon: 'arrowright', run: () => go(`admin/users/${u.id}`) },
     ...(u.status === 'invited'
-      ? [{ label: 'Send invite again', icon: 'mail' as const, run: () => (live ? sendReset(u, 'Invite sent again') : toast({ title: 'Invite sent again', body: u.email })) }]
-      : [{ label: 'Send password reset', icon: 'key' as const, run: () => (live ? sendReset(u, 'Reset link sent') : toast({ title: 'Reset link sent', body: u.email })) }]),
+      ? [{ label: 'Send invite again', icon: 'mail' as const, run: () => sendReset(u, 'Invite sent again') }]
+      : [{ label: 'Send password reset', icon: 'key' as const, run: () => sendReset(u, 'Reset link sent') }]),
     { sep: true, label: '' },
     ...(u.role === 'owner' ? [] : [{ label: u.status === 'suspended' ? 'Unsuspend' : 'Suspend', icon: 'ban' as const, danger: u.status !== 'suspended', run: () => suspend(u) }]),
   ]
@@ -129,7 +97,7 @@ function items(u: AdminUser): MenuItem[] {
       <button class="btn btn-primary" @click="openInvite"><Ico name="invite" class="text-[15px]" />Add someone</button>
     </PageHead>
 
-    <Loaded id="admin-users">
+    <Loaded>
       <template #skeleton><SkelTable :cols="cols" :n="6" :rows="10" :h="58" lead /></template>
       <Panel flush>
         <template #head>
@@ -187,12 +155,6 @@ function items(u: AdminUser): MenuItem[] {
         <Field label="Role" hint="Most people need no role. Roles are for staff.">
           <Select v-model="f.role" class="h-9" :options="[{ value: '', label: 'No role', hint: 'Uses only their own servers' }, ...roles.filter((r) => r.id !== 'owner').map((r) => ({ value: r.id, label: r.name, hint: r.desc }))]" :menu-width="340" />
         </Field>
-        <div v-if="!f.role && !live" class="grid grid-cols-3 gap-2">
-          <Field label="Servers"><input v-model.number="f.servers" type="number" min="0" class="field num h-9" /></Field>
-          <Field label="Memory"><label class="field field-wrap h-9"><input v-model.number="f.memory" type="number" min="0" class="num" /><span class="text-[12px] text-ink-3">GB</span></label></Field>
-          <Field label="Disk"><label class="field field-wrap h-9"><input v-model.number="f.disk" type="number" min="0" class="num" /><span class="text-[12px] text-ink-3">GB</span></label></Field>
-        </div>
-        <label v-if="mode === 'create' && !live" class="flex cursor-pointer items-center gap-3 text-[13px]"><Toggle v-model="f.password" /><span>Email them a link to set a password</span></label>
       </div>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="inviting = false">Cancel</button>

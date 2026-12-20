@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { api, live } from './api/client'
+import { api } from './api/client'
 import type { Branding } from './api/contract'
 
 export const brand = reactive<Branding>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false })
@@ -17,7 +17,6 @@ export function applyBrand(b: Branding) {
 }
 
 export async function loadBrand() {
-  if (!live) return
   try {
     applyBrand(await api.get<Branding>('/branding', undefined, { quiet401: true }))
   } catch {}

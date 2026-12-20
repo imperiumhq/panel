@@ -1,7 +1,5 @@
-export const live = Boolean(import.meta.env.VITE_API)
-
 const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? ''
-const open = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', 'suspended', 'expired', '404']
+const open = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', '404']
 
 export class ApiError extends Error {
   constructor(

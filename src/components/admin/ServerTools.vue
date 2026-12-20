@@ -17,9 +17,8 @@ const sending = ref(false)
 async function say() {
   const m = message.value.trim()
   if (!m || sending.value) return
-  const g = props.state.game
   sending.value = true
-  const ok = await sayAll(current().id, m, g === 'fivem' ? `txaBroadcast "${m}"` : g === 'gmod' ? `ulx tsay ${m}` : `say ${m}`)
+  const ok = await sayAll(current().id, m)
   sending.value = false
   if (!ok) return
   message.value = ''

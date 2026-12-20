@@ -1,4 +1,4 @@
-import { live as samples, logs, state, uptime, type Level, type PowerState } from '../mock'
+import { logs, samples, state, totals, uptime, type Level, type PowerState } from '../runtime'
 import { message, nodeDown } from './client'
 import { serverApi } from './server'
 
@@ -41,6 +41,8 @@ function onStats(raw: unknown) {
   })
   lastNet.rx = rx
   lastNet.tx = tx
+  totals.rx = rx / 1024 ** 2
+  totals.tx = tx / 1024 ** 2
   if (samples.value.length > 120) samples.value.shift()
   if (st.disk_bytes !== undefined) state.diskGiB = +(Number(st.disk_bytes) / 1024 ** 3).toFixed(2)
   uptime.value = Math.floor((Number(st.uptime_ms) || 0) / 1000)
@@ -121,6 +123,8 @@ export function connect(id: string) {
   logs.value = []
   samples.value = []
   lastNet.rx = lastNet.tx = 0
+  totals.rx = totals.tx = 0
+  uptime.value = 0
   open(id)
 }
 

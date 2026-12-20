@@ -15,22 +15,20 @@ import { go } from '../../lib/app/route'
 import { gameLabel, gameOf, nodes, softwareLabel, softwareOf } from '../../lib/app/games'
 import { draft, resetDraft } from '../../lib/app/newserver'
 import Spin from '../../shell/ui/Spin.vue'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { catalog, hasTemplate, loadCatalog } from '../../lib/api/create'
 
 onMounted(() => {
-  if (!live) return
   loadCatalog()
     .then(() => {
       if (nodes.length && !nodes.some((n) => n.id === draft.node)) draft.node = nodes[0]!.id
-      draft.useSub = false
     })
     .catch((e) => {
       catalog.error = message(e)
       catalog.ready = true
     })
 })
-const waiting = computed(() => live && (!catalog.ready || !!catalog.error || !nodes.some((n) => n.id === draft.node)))
+const waiting = computed(() => (!catalog.ready || !!catalog.error || !nodes.some((n) => n.id === draft.node)))
 
 const query = location.hash.split('?')[1] ?? ''
 if (new URLSearchParams(query).has('fresh') || new URLSearchParams(location.search).has('fresh')) {
@@ -41,7 +39,6 @@ if (new URLSearchParams(query).has('fresh') || new URLSearchParams(location.sear
 const intro = ref(true)
 const hold = ref(intro.value)
 const reveal = ref(false)
-const sub = ref<'idle' | 'checking' | 'ok' | 'taken'>('idle')
 
 function onReveal() {
   hold.value = false
@@ -51,10 +48,9 @@ function onReveal() {
 
 const g = computed(() => gameOf(draft.game))
 const sw = computed(() => softwareOf(g.value, draft.software))
-const node = computed(() => nodes.find((n) => n.id === draft.node) ?? nodes[0]!)
+const node = computed(() => nodes.find((n) => n.id === draft.node) ?? nodes[0] ?? { id: '', name: 'the node', where: '', memory: 0, memUsed: 0, cpu: 0, cpuUsed: 0, disk: 0, diskUsed: 0, ports: [] as number[] })
 const mc = computed(() => !!g.value?.eula)
 const fits = computed(() => draft.memory <= node.value.memory - node.value.memUsed && draft.cpu <= node.value.cpu - node.value.cpuUsed && draft.disk <= node.value.disk - node.value.diskUsed)
-const portOk = computed(() => !g.value?.port || (/^\d+$/.test(draft.port) && +draft.port >= 1024 && +draft.port <= 65535 && !node.value.ports.includes(+draft.port)))
 const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`
 
 const steps = computed(() => [
@@ -62,7 +58,7 @@ const steps = computed(() => [
   { name: 'Software', sub: sw.value ? softwareLabel(sw.value, draft.version) : undefined, title: g.value?.id === 'discord' ? 'Pick a runtime' : 'Pick the software', body: g.value?.id === 'minecraft' ? 'Each one runs Minecraft a little differently. Paper suits most servers.' : g.value?.id === 'discord' ? 'Pick the language your bot is written in.' : 'This decides what you can install on top of the game.' },
   { name: 'Name and look', sub: draft.name, title: 'Name your server', body: 'This is what you and your players see in the panel.' },
   { name: 'Resources', sub: `${draft.memory} GB · ${cores(draft.cpu)}`, title: 'How much power it gets', body: `We picked a starting point for ${sw.value?.name ?? 'this game'}. You can change it any time without reinstalling.` },
-  { name: 'Network', sub: g.value?.port ? (live ? 'Next free port' : `Port ${draft.port}`) : 'No port needed', title: 'How players connect', body: g.value?.port ? 'We picked a free port. Add a free address so nobody has to type an IP.' : 'Bots connect out to Discord, so there is nothing to open.' },
+  { name: 'Network', sub: g.value?.port ? 'Next free port' : 'No port needed', title: 'How players connect', body: g.value?.port ? 'The panel picks a free port for it.' : 'Bots connect out to Discord, so there is nothing to open.' },
   { name: 'Extras', sub: draft.start ? 'Starts when ready' : 'Stays off', title: 'A few extras', body: 'Small things that save you a trip to the settings later.' },
   { name: 'Review', title: draft.phase === 'edit' ? 'Check and create' : draft.phase === 'installing' ? `Setting up ${draft.name}` : `${draft.name} is ready`, body: draft.phase === 'edit' ? 'Everything here can be changed after it is created.' : draft.phase === 'installing' ? 'This usually takes under a minute.' : 'Taking you to its overview.' },
 ])
@@ -70,16 +66,13 @@ const steps = computed(() => [
 const ok = computed(() => {
   switch (draft.step) {
     case 0:
-      return !!g.value && (!live || hasTemplate(g.value.id))
+      return !!g.value && hasTemplate(g.value.id)
     case 1:
       return !!sw.value && !!draft.version
     case 2:
       return draft.name.trim().length >= 2
     case 3:
       return fits.value
-    case 4:
-      if (live) return true
-      return portOk.value && (!g.value?.port || !draft.useSub || sub.value === 'ok')
     case 5:
       return !(mc.value && draft.start && !draft.eula)
     default:
@@ -89,8 +82,8 @@ const ok = computed(() => {
 
 const blocked = computed(() => {
   if (ok.value) return ''
-  if (live && draft.step === 0 && g.value) return 'No template for this game yet'
-  return ['Pick a game', 'Pick the software', 'Give it a name', `Too much for ${node.value.name}`, sub.value === 'checking' ? 'Checking the address' : !portOk.value ? 'Pick a free port' : 'Pick a free address', 'Accept the EULA to start it', ''][draft.step]
+  if (draft.step === 0 && g.value) return 'No template for this game yet'
+  return ['Pick a game', 'Pick the software', 'Give it a name', `Too much for ${node.value.name}`, '', 'Accept the EULA to start it', ''][draft.step]
 })
 
 const step = computed(() => steps.value[draft.step])
@@ -113,7 +106,6 @@ function create() {
 }
 function restart() {
   resetDraft()
-  sub.value = 'idle'
 }
 </script>
 
@@ -146,7 +138,7 @@ function restart() {
     <SoftwareStep v-else-if="draft.step === 1" />
     <LookStep v-else-if="draft.step === 2" />
     <ResourcesStep v-else-if="draft.step === 3" />
-    <NetworkStep v-else-if="draft.step === 4" v-model:sub="sub" />
+    <NetworkStep v-else-if="draft.step === 4" />
     <ExtrasStep v-else-if="draft.step === 5" />
     <ReviewStep v-else @jump="jump" />
 

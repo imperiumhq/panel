@@ -12,35 +12,75 @@ import Menu, { type MenuItem } from '../components/ui/Menu.vue'
 import Modal from '../components/ui/Modal.vue'
 import Empty from '../components/ui/Empty.vue'
 import { toast } from '../lib/toast'
-import { days, players, type Player } from '../lib/data'
-import { properties } from '../lib/data'
-import { send, state } from '../lib/mock'
+import { days } from '../lib/data'
 import GamePlayers from '../components/admin/GamePlayers.vue'
 import { current } from '../lib/app/data'
-import { live } from '../lib/api/client'
-import { command, loadAll, meta, run as liveRun, say as liveSay, stateFor } from '../lib/api/players'
+import { command, loadAll, meta, playersApi, run as liveRun, say as liveSay, stateFor } from '../lib/api/players'
+import { filesApi } from '../lib/api/server'
+import { usageRaw } from '../lib/api/usage'
 
 const admin = computed(() => ['rust', 'fivem', 'gmod'].includes(current().game))
 
-type Row = Player & { id?: string; online?: boolean }
+type Row = { id?: string; name: string; first: number; last: number; hours: number; op: boolean; listed: boolean; banned?: string; online: boolean }
 const st = computed(() => stateFor(current().id, current().game))
-const info = computed(() => (live ? meta[current().id] : undefined))
+const info = computed(() => meta[current().id])
 const ops = reactive(new Set<string>())
 const listed = reactive(new Set<string>())
-const refresh = () => live && !admin.value && loadAll(current().id, current().game)
+const whitelistOn = ref(false)
+const week = ref<{ day: string; peak: number }[]>([])
+
+async function loadLists(id: string) {
+  const r = await playersApi.lists(id).catch(() => null)
+  if (!r || id !== current().id) return
+  ops.clear()
+  listed.clear()
+  for (const x of r.ops) ops.add(x.name)
+  for (const x of r.whitelist) listed.add(x.name)
+}
+
+async function loadWhitelistFlag(id: string) {
+  const r = await filesApi.read(id, 'server.properties').catch(() => null)
+  if (!r || id !== current().id) return
+  whitelistOn.value = /^white-list\s*=\s*true\s*$/m.test(r.content)
+}
+
+async function loadWeek(id: string) {
+  const r = await usageRaw(id, '7d').catch(() => null)
+  if (!r || id !== current().id) return
+  const out: { day: string; peak: number }[] = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - i)
+    const end = d.getTime() + 86_400_000
+    const peak = Math.max(0, ...r.points.filter((p) => p.players !== null && new Date(p.t).getTime() >= d.getTime() && new Date(p.t).getTime() < end).map((p) => p.players ?? 0))
+    out.push({ day: d.toLocaleDateString('en-GB', { weekday: 'short' }), peak })
+  }
+  week.value = out
+}
+
+const refresh = () => {
+  if (admin.value) return
+  const id = current().id
+  loadAll(id, current().game)
+  loadLists(id)
+  loadWhitelistFlag(id)
+  loadWeek(id)
+}
 onMounted(refresh)
 watch(() => current().id, refresh)
 const lastSeen = (id: string) => {
   const t = info.value?.lastSeen[id]
   return t ? Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 86_400_000)) : 0
 }
-const liveRows = computed<Row[]>(() =>
-  st.value.players.map((p) => {
+const roster = computed<Row[]>(() => {
+  const rows: Row[] = st.value.players.map((p) => {
     const ban = st.value.bans.find((b) => b.playerId === p.id || b.ident === p.name)
     return { id: p.id, name: p.name, first: p.first, last: lastSeen(p.id), hours: p.hours, op: ops.has(p.name), listed: listed.has(p.name), banned: info.value?.banned[p.id] ? (ban?.reason ?? 'Banned') : undefined, online: p.online }
-  }),
-)
-const roster = computed<Row[]>(() => (live ? liveRows.value : players))
+  })
+  for (const n of new Set([...ops, ...listed])) if (!rows.some((r) => r.name.toLowerCase() === n.toLowerCase())) rows.push({ name: n, first: 0, last: 0, hours: 0, op: ops.has(n), listed: listed.has(n), online: false })
+  return rows
+})
 const gp = (p: Row) => st.value.players.find((x) => x.id === p.id)
 
 const tab = ref<'all' | 'online' | 'ops' | 'listed' | 'banned'>('all')
@@ -49,8 +89,8 @@ const adding = ref('')
 const message = ref('')
 const sent = ref(false)
 
-const isOnline = (p: Row) => (live ? !!p.online : state.online.includes(p.name))
-const onlineCount = computed(() => (live ? roster.value.filter(isOnline).length : state.online.length))
+const isOnline = (p: Row) => p.online
+const onlineCount = computed(() => roster.value.filter(isOnline).length)
 
 const counts = computed(() => ({
   all: roster.value.length,
@@ -75,29 +115,22 @@ const shown = computed(() =>
 
 const maxHours = computed(() => Math.max(1, ...roster.value.map((p) => p.hours)))
 const whitelist = computed({
-  get: () => properties.find((p) => p.key === 'white-list')?.value === 'true',
+  get: () => whitelistOn.value,
   set: (v: boolean) => {
-    const p = properties.find((x) => x.key === 'white-list')
-    if (p) p.value = String(v)
-    if (live) command(current().id, `whitelist ${v ? 'on' : 'off'}`)
+    const was = whitelistOn.value
+    whitelistOn.value = v
+    command(current().id, `whitelist ${v ? 'on' : 'off'}`).then((ok) => ok || (whitelistOn.value = was))
   },
 })
 
-const week = [6, 9, 7, 11, 8, 14, 12]
-const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const weekMax = computed(() => Math.max(1, ...week.value.map((d) => d.peak)))
 
 async function op(p: Row) {
-  if (live) {
-    const on = !ops.has(p.name)
-    if (!(await command(current().id, `${on ? 'op' : 'deop'} ${p.name}`))) return
-    if (on) ops.add(p.name)
-    else ops.delete(p.name)
-    toast({ title: on ? `${p.name} is an operator` : `${p.name} is no longer an operator` })
-    return
-  }
-  p.op = !p.op
-  send(`${p.op ? 'op' : 'deop'} ${p.name}`)
-  toast({ title: p.op ? `${p.name} is an operator` : `${p.name} is no longer an operator` })
+  const on = !ops.has(p.name)
+  if (!(await command(current().id, `${on ? 'op' : 'deop'} ${p.name}`))) return
+  if (on) ops.add(p.name)
+  else ops.delete(p.name)
+  toast({ title: on ? `${p.name} is an operator` : `${p.name} is no longer an operator` })
 }
 
 const banning = ref<Row | null>(null)
@@ -108,13 +141,7 @@ const minutes = { '1d': 1440, '7d': 10080, '30d': 43200, forever: 0 }
 
 function ban(p: Row) {
   const g = gp(p)
-  if (live && p.banned && g) return void liveRun(st.value, 'unban', g)
-  if (p.banned) {
-    p.banned = undefined
-    send(`pardon ${p.name}`)
-    toast({ title: `Unbanned ${p.name}`, body: 'They can join again.' })
-    return
-  }
+  if (p.banned && g) return void liveRun(st.value, 'unban', g)
   banning.value = p
   reason.value = ''
   length.value = 'forever'
@@ -123,48 +150,31 @@ function ban(p: Row) {
 const banBusy = ref(false)
 async function confirmBan() {
   const p = banning.value
-  if (!p) return
+  if (!p || banBusy.value) return
   const why = reason.value.trim() || 'Banned by an operator'
   const g = gp(p)
-  if (live && g) {
-    if (banBusy.value) return
-    banBusy.value = true
-    const ok = await liveRun(st.value, 'ban', g, { reason: why, duration: minutes[length.value] })
-    banBusy.value = false
-    if (ok) banning.value = null
-    return
-  }
-  p.banned = length.value === 'forever' ? why : `${why} · ${lengths[length.value].toLowerCase()}`
-  state.online = state.online.filter((n) => n !== p.name)
-  send(`ban ${p.name} ${why}`)
-  banning.value = null
-  toast({ title: `Banned ${p.name}`, body: lengths[length.value], tone: 'info', action: { label: 'Undo', run: () => ((p.banned = undefined), send(`pardon ${p.name}`)) } })
+  banBusy.value = true
+  const ok = g ? await liveRun(st.value, 'ban', g, { reason: why, duration: minutes[length.value] }) : await command(current().id, `ban ${p.name} ${why}`)
+  banBusy.value = false
+  if (ok) banning.value = null
 }
 
 function kick(p: Row) {
   const g = gp(p)
-  if (live && g) return void liveRun(st.value, 'kick', g, {})
-  state.online = state.online.filter((n) => n !== p.name)
-  send(`kick ${p.name}`)
-  toast({ title: `Kicked ${p.name}`, tone: 'info' })
+  if (g) void liveRun(st.value, 'kick', g, {})
 }
 
 async function list(p: Row) {
   const on = !p.listed
-  if (live) {
-    if (!(await command(current().id, `whitelist ${on ? 'add' : 'remove'} ${p.name}`))) return
-    if (on) listed.add(p.name)
-    else listed.delete(p.name)
-    return
-  }
-  p.listed = on
-  send(`whitelist ${on ? 'add' : 'remove'} ${p.name}`)
+  if (!(await command(current().id, `whitelist ${on ? 'add' : 'remove'} ${p.name}`))) return
+  if (on) listed.add(p.name)
+  else listed.delete(p.name)
 }
 
 function copyUuid(p: Row) {
-  const id = gp(p)?.ids.find((i) => i.label === 'UUID')?.value
-  if (live && id) navigator.clipboard?.writeText(id).catch(() => {})
-  toast({ title: live && !id ? 'No UUID known yet' : 'UUID copied' })
+  const id = (p.id && gp(p)?.ids.find((i) => i.label === 'UUID')?.value) || ''
+  if (id) navigator.clipboard?.writeText(id).catch(() => {})
+  toast({ title: id ? 'UUID copied' : 'No UUID known yet' })
 }
 
 function items(p: Row): MenuItem[] {
@@ -181,30 +191,15 @@ function items(p: Row): MenuItem[] {
 async function add() {
   const n = adding.value.trim()
   if (!n) return
-  if (live) {
-    if (!(await command(current().id, `whitelist add ${n}`))) return
-    listed.add(n)
-    adding.value = ''
-    toast({ title: `Added ${n} to the whitelist` })
-    return
-  }
-  const found = players.find((p) => p.name.toLowerCase() === n.toLowerCase())
-  if (found) found.listed = true
-  else players.push({ name: n, first: 0, last: 0, hours: 0, listed: true })
-  send(`whitelist add ${n}`)
+  if (!(await command(current().id, `whitelist add ${n}`))) return
+  listed.add(n)
   adding.value = ''
+  toast({ title: `Added ${n} to the whitelist` })
 }
 
 async function say() {
   if (!message.value.trim()) return
-  if (live) {
-    if (!(await liveSay(current().id, message.value.trim(), ''))) return
-    message.value = ''
-    sent.value = true
-    setTimeout(() => (sent.value = false), 1400)
-    return
-  }
-  send(`say ${message.value}`)
+  if (!(await liveSay(current().id, message.value.trim()))) return
   message.value = ''
   sent.value = true
   setTimeout(() => (sent.value = false), 1400)
@@ -243,7 +238,7 @@ async function say() {
         <span>First joined</span>
         <span />
       </div>
-      <Loaded id="srv-players">
+      <Loaded>
         <template #skeleton>
           <div class="divide-y divide-line">
             <div v-for="(p, i) in shown" :key="p.name" class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_150px_110px_120px] items-center px-4 py-2.5 text-[13px]">
@@ -274,7 +269,7 @@ async function say() {
                 <Ico v-if="p.op" name="crown" class="text-[13px] text-warn" title="Operator" />
               </span>
               <span v-if="p.banned" class="block truncate text-[12px] text-bad">{{ p.banned }}</span>
-              <span v-else-if="!p.listed && whitelist && !live" class="block text-[12px] text-ink-3">Not on the whitelist</span>
+              <span v-else-if="!p.listed && whitelist" class="block text-[12px] text-ink-2">Not on the whitelist</span>
             </span>
           </span>
           <span class="flex items-center gap-2 text-ink-2">
@@ -325,27 +320,25 @@ async function say() {
       </Panel>
 
       <Panel title="Peak players this week" flush>
-        <Loaded id="srv-players-week">
+        <Loaded>
           <template #skeleton>
             <div class="px-4 pb-3 pt-4">
               <div class="flex h-[96px] items-end gap-2">
-                <Bone v-for="(v, i) in week" :key="i" class="w-full flex-1" :style="{ height: `${30 + ((i * 41) % 55)}%` }" />
-              </div>
-              <div class="mt-2 flex gap-2 text-[11.5px] text-ink-3">
-                <span v-for="d in weekDays" :key="d" class="flex-1 text-center">{{ d }}</span>
+                <Bone v-for="i in 7" :key="i" class="w-full flex-1" :style="{ height: `${30 + ((i * 41) % 55)}%` }" />
               </div>
             </div>
           </template>
         <div class="px-4 pb-3 pt-4">
           <div class="flex h-[96px] items-end gap-2">
-            <div v-for="(v, i) in week" :key="i" class="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-              <span class="num text-[11px] text-ink-3">{{ v }}</span>
-              <span class="w-full rounded-t-[calc(var(--r-sm)-1px)]" :class="i === week.length - 1 ? 'bg-accent' : 'bg-accent/35'" :style="{ height: `${(v / 14) * 70}%` }" />
+            <div v-for="(d, i) in week" :key="i" class="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+              <span class="num text-[11px] text-ink-2">{{ d.peak }}</span>
+              <span class="w-full rounded-t-[calc(var(--r-sm)-1px)]" :class="i === week.length - 1 ? 'bg-accent' : 'bg-accent/35'" :style="{ height: `${Math.max(2, (d.peak / weekMax) * 70)}%` }" />
             </div>
           </div>
-          <div class="mt-2 flex gap-2 text-[11.5px] text-ink-3">
-            <span v-for="d in weekDays" :key="d" class="flex-1 text-center">{{ d }}</span>
+          <div class="mt-2 flex gap-2 text-[11.5px] text-ink-2">
+            <span v-for="d in week" :key="d.day" class="flex-1 text-center">{{ d.day }}</span>
           </div>
+          <p v-if="!week.length" class="text-[12.5px] text-ink-2">No usage recorded yet.</p>
         </div>
         </Loaded>
       </Panel>

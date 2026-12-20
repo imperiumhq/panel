@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { demos, promptSettings } from '../lib/prompts'
+import { promptSettings } from '../lib/prompts'
 import Check from '../shell/ui/Check.vue'
 import { Icon } from '@iconify/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { iconMap } from '../lib/icon-data'
 import { applyPreset, defaults, options, presets, randomize, tweaks, type Tweaks } from '../lib/tweaks'
-import { resetLoads } from '../lib/load'
 import { toast } from '../lib/toast'
 import { toastPlaces, toastPrefs, toastStyles } from '../lib/toastprefs'
 import SideThumb from './side/SideThumb.vue'
@@ -112,9 +111,9 @@ const extra: Record<string, string> = {
   Look: 'glass blur font mono typeface dyslexia dyslexic opendyslexic readable accessibility',
   Shape: 'border borders outline buttons inputs radius rounded',
   Sidebar: 'style labels counts tip card width position active menu',
-  Motion: 'animation transition speed switchers tabs glide hover slow network skeleton',
+  Motion: 'animation transition speed switchers tabs glide hover',
   Icons: 'stroke library font awesome',
-  Notifications: 'toast toasts position preview style console prompts pop-ups popups demo eula java license gslt steam',
+  Notifications: 'toast toasts position preview style console prompts pop-ups popups eula java license gslt steam',
   Charts: 'graph cpu memory network timeline',
   Console: 'terminal text size timestamps bar bottom',
 }
@@ -206,25 +205,8 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
-function slow(on: boolean) {
-  tweaks.slowNetwork = on
-  resetLoads()
-}
-
-const promptDemos = [
-  { label: 'FiveM key', run: demos.license },
-  { label: 'EULA', run: demos.eula },
-  { label: 'Java', run: demos.java },
-  { label: 'Steam token', run: demos.gslt },
-  { label: 'Disk full', run: demos.steamDisk },
-  { label: 'Process limit', run: demos.pidLimit },
-  { label: 'Limit, as user', run: demos.pidLimitUser },
-  { label: 'Hytale sign-in', run: demos.hytale },
-  { label: 'Steam update', run: demos.steamUpdate },
-]
-
 function previewToasts() {
-  toast({ title: 'Backup finished', body: 'Survival SMP · 2.4 GiB in 41s' })
+  toast({ title: 'Backup finished', body: '2.4 GiB in 41s' })
   setTimeout(() => toast({ title: 'Paper 1.21.5 is out', body: 'Update from Content when you are ready.', tone: 'info' }), 260)
   setTimeout(() => toast({ title: 'Server crashed', body: 'Out of memory. It restarted on its own.', tone: 'bad', action: { label: 'Restart', run: () => {} } }), 520)
 }
@@ -364,9 +346,6 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
                     Console pop-ups
                     <Check v-model="promptSettings.enabled" class="tp-check">On</Check>
                   </div>
-                  <div class="grid grid-cols-3 gap-1.5">
-                    <button v-for="d in promptDemos" :key="d.label" class="tp-opt justify-center !text-[11.5px]" @click="d.run">{{ d.label }}</button>
-                  </div>
                 </template>
                 <div v-for="row in sec.rows" :key="row.key" class="mb-3.5">
                   <div class="mb-1.5 text-[12px] text-[#5c5c5c]">{{ row.label }}</div>
@@ -406,10 +385,6 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
                   <Check v-model="tweaks.sidebarLabels" class="tp-check">Section labels</Check>
                   <Check v-model="tweaks.sidebarCounts" class="tp-check">Counts</Check>
                   <Check v-model="tweaks.sidebarPromo" class="tp-check">Tip card</Check>
-                </template>
-                <template v-if="sec.title === 'Motion'">
-                  <Check :model-value="tweaks.slowNetwork" class="tp-check" @update:model-value="slow">Simulate slow network</Check>
-                  <p class="-mt-1 pl-[22px] text-[11.5px] leading-[16px] text-[#8a8a8a]">Pages take about 2.5 seconds to load so you can check the skeletons.</p>
                 </template>
                 <template v-if="sec.title === 'Icons'">
                   <label class="tp-range"><span>Stroke</span><input v-model.number="tweaks.iconStroke" type="range" min="1" max="2.5" step="0.25" /><span class="num">{{ tweaks.iconStroke }}</span></label>

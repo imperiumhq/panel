@@ -15,28 +15,26 @@ import { apiKeys, type ApiKey } from '../../lib/app/account'
 import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { permissions } from '../../lib/api/contract'
 import { accountApi, createKey, loadKeys } from '../../lib/api/account'
 
-onMounted(() => live && loadKeys().catch((e) => toast({ title: 'Could not load your keys', body: message(e), tone: 'bad' })))
+const loaded = ref(false)
+onMounted(() =>
+  loadKeys()
+    .catch((e) => toast({ title: 'Could not load your keys', body: message(e), tone: 'bad' }))
+    .finally(() => (loaded.value = true)),
+)
 
-const liveScopes = [
+const scopeList = [
   { id: 'servers:read', label: 'See servers', hint: 'Console, status, usage and activity', perms: [...permissions.console.filter((p) => p !== 'console.send'), ...permissions.usage, ...permissions.activity] },
   { id: 'servers:power', label: 'Start and stop servers', hint: 'Power actions and console commands', perms: [...permissions.power, 'console.send'] },
   { id: 'files', label: 'Files', hint: 'Read, write and upload', perms: [...permissions.files] },
   { id: 'backups', label: 'Backups', hint: 'Make, download and restore', perms: [...permissions.backups] },
   { id: '*', label: 'Everything', hint: 'Anything you can do yourself', perms: ['*'] },
 ]
-const scopeLabel = (perms: string[]) => (perms.includes('*') ? 'everything' : liveScopes.filter((s) => s.perms.every((p) => perms.includes(p))).map((s) => s.id).join(', ') || `${perms.length} permissions`)
+const scopeLabel = (perms: string[]) => (perms.includes('*') ? 'everything' : scopeList.filter((s) => s.perms.every((p) => perms.includes(p))).map((s) => s.id).join(', ') || `${perms.length} permissions`)
 
-const scopeList = [
-  { id: 'servers:read', label: 'See servers', hint: 'Status, players and usage' },
-  { id: 'servers:power', label: 'Start and stop servers', hint: 'Power actions and console commands' },
-  { id: 'files', label: 'Files', hint: 'Read, write and upload' },
-  { id: 'backups', label: 'Backups', hint: 'Make, download and restore' },
-  { id: 'account:read', label: 'Your account', hint: 'Name, email and settings, read only' },
-]
 const expiry = [
   { value: '7', label: '7 days' },
   { value: '30', label: '30 days' },
@@ -60,8 +58,10 @@ function start() {
   open.value = true
 }
 
-async function createLive() {
-  const picked = liveScopes.filter((s) => scopes.value[s.id]).flatMap((s) => s.perms)
+async function create() {
+  if (!name.value.trim()) return
+  busy.value = true
+  const picked = scopeList.filter((s) => scopes.value[s.id]).flatMap((s) => s.perms)
   try {
     made.value = await createKey(name.value.trim(), picked.includes('*') ? ['*'] : [...new Set(picked)], exp.value)
   } catch (e) {
@@ -71,43 +71,25 @@ async function createLive() {
   }
 }
 
-function create() {
-  if (!name.value.trim()) return
-  busy.value = true
-  if (live) return createLive()
-  setTimeout(() => {
-    const tail = Array.from({ length: 32 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')
-    made.value = `imp_live_${tail}`
-    apiKeys.unshift({ id: Date.now(), name: name.value.trim(), prefix: made.value.slice(0, 13), scopes: Object.keys(scopes.value).filter((k) => scopes.value[k]), used: 'Never', expires: exp.value === 'never' ? 'Never' : `In ${exp.value} days` })
-    busy.value = false
-  }, 700)
-}
-
 function copyPrefix(p: string) {
-  if (live) navigator.clipboard?.writeText(p).catch(() => {})
+  navigator.clipboard?.writeText(p).catch(() => {})
   toast({ title: 'Prefix copied', body: p })
 }
 
 async function revoke(k: ApiKey) {
-  if (live) {
-    try {
-      await accountApi.removeKey(String(k.id))
-      apiKeys.splice(apiKeys.indexOf(k), 1)
-      toast({ title: `Revoked ${k.name}`, body: 'Anything using it stops working now.' })
-    } catch (e) {
-      toast({ title: `Could not revoke ${k.name}`, body: message(e), tone: 'bad' })
-    }
-    return
+  try {
+    await accountApi.removeKey(String(k.id))
+    apiKeys.splice(apiKeys.indexOf(k), 1)
+    toast({ title: `Revoked ${k.name}`, body: 'Anything using it stops working now.' })
+  } catch (e) {
+    toast({ title: `Could not revoke ${k.name}`, body: message(e), tone: 'bad' })
   }
-  const i = apiKeys.indexOf(k)
-  apiKeys.splice(i, 1)
-  toast({ title: `Revoked ${k.name}`, body: 'Anything using it stops working now.', action: { label: 'Undo', run: () => apiKeys.splice(i, 0, k) } })
 }
 </script>
 
 <template>
   <div class="grid gap-4">
-    <Loaded id="acct-api">
+    <Loaded :until="loaded">
       <template #skeleton>
         <div class="grid gap-4">
           <Card title="Your keys" body="A key can do what you can do, within the scopes you pick." flush>
@@ -124,7 +106,7 @@ async function revoke(k: ApiKey) {
               </li>
             </ul>
             <template #foot>
-              <span class="text-[12.5px] text-ink-3">Send it as <span class="font-mono text-[12px] text-ink-2">Authorization: Bearer imp_live_…</span></span>
+              <span class="text-[12.5px] text-ink-3">Send it as <span class="font-mono text-[12px] text-ink-2">Authorization: Bearer imp_…</span></span>
               <span class="ml-auto flex items-center gap-1.5 text-[12.5px] font-medium text-ink">API docs<Ico name="popout" class="text-[13px]" /></span>
             </template>
           </Card>
@@ -138,7 +120,7 @@ async function revoke(k: ApiKey) {
             <li v-for="k in apiKeys" :key="k.id" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_150px_120px_32px]">
               <div class="min-w-0">
                 <div class="truncate text-[13.5px] font-medium">{{ k.name }}</div>
-                <div class="truncate text-[12.5px] text-ink-3"><span class="font-mono text-[12px] text-ink-2">{{ k.prefix }}…</span> · {{ live ? scopeLabel(k.scopes) : k.scopes.join(', ') }}</div>
+                <div class="truncate text-[12.5px] text-ink-3"><span class="font-mono text-[12px] text-ink-2">{{ k.prefix }}…</span> · {{ scopeLabel(k.scopes) }}</div>
               </div>
               <div class="text-[12.5px] max-sm:hidden"><div class="text-ink-3">Last used</div><div class="text-ink-2">{{ k.used }}</div></div>
               <div class="text-[12.5px] max-sm:hidden"><div class="text-ink-3">Expires</div><div :class="k.expires === 'Never' ? 'text-warn' : 'text-ink-2'">{{ k.expires }}</div></div>
@@ -146,8 +128,8 @@ async function revoke(k: ApiKey) {
             </li>
           </TransitionGroup>
           <template #foot>
-            <span class="text-[12.5px] text-ink-3">Send it as <span class="font-mono text-[12px] text-ink-2">Authorization: Bearer {{ live ? 'imp_…' : 'imp_live_…' }}</span></span>
-            <a href="#/404" class="ml-auto flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">API docs<Ico name="popout" class="text-[13px]" /></a>
+            <span class="text-[12.5px] text-ink-3">Send it as <span class="font-mono text-[12px] text-ink-2">Authorization: Bearer imp_…</span></span>
+            <a href="https://imperiumpanel.com/docs" target="_blank" rel="noopener" class="ml-auto flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">API docs<Ico name="popout" class="text-[13px]" /></a>
           </template>
         </Card>
       </div>
@@ -159,7 +141,7 @@ async function revoke(k: ApiKey) {
         <div>
           <div class="mb-2.5 text-[12.5px] font-medium text-ink-2">Scopes</div>
           <div class="grid gap-3 rounded-[var(--r-inner)] px-3.5 py-3.5 shadow-[inset_0_0_0_1px_var(--color-line)]">
-            <Check v-for="s in live ? liveScopes : scopeList" :key="s.id" v-model="scopes[s.id]" :hint="s.hint">{{ s.label }} <span class="ml-1 font-mono text-[11.5px] text-ink-3">{{ s.id }}</span></Check>
+            <Check v-for="s in scopeList" :key="s.id" v-model="scopes[s.id]" :hint="s.hint">{{ s.label }} <span class="ml-1 font-mono text-[11.5px] text-ink-3">{{ s.id }}</span></Check>
           </div>
         </div>
         <Field label="Expires"><Select v-model="exp" class="h-9 w-full" :options="expiry" /></Field>
@@ -174,7 +156,7 @@ async function revoke(k: ApiKey) {
       <Cmd :text="made" prompt="key" />
       <Note class="mt-3" tone="warn" title="Copy it now" body="You won't see it again. If you lose it, revoke it and make a new one." />
       <template #foot>
-        <span class="text-[12.5px] text-ink-3">{{ live ? scopeLabel(apiKeys[0]?.scopes ?? []) : apiKeys[0]?.scopes.join(', ') }}</span>
+        <span class="text-[12.5px] text-ink-3">{{ scopeLabel(apiKeys[0]?.scopes ?? []) }}</span>
         <button class="btn btn-primary ml-auto" @click="open = false">Done</button>
       </template>
     </Modal>

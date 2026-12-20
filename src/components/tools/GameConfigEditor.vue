@@ -6,10 +6,10 @@ import Select from '../ui/Select.vue'
 import Toggle from '../ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
 import { go } from '../../lib/nav'
-import { power } from '../../lib/mock'
+import { power } from '../../lib/runtime'
 import { gmodConfig, type ConfigField } from '../../lib/steam'
 import { toast } from '../../lib/toast'
-import { can, errorText, live, loadSecrets, secretOf, setSecret } from '../../lib/api/settings'
+import { can, errorText, loadSecrets, secretOf, setSecret } from '../../lib/api/settings'
 import { filesApi } from '../../lib/api/server'
 import { currentId } from '../../lib/app/data'
 import { ApiError } from '../../lib/api/client'
@@ -45,8 +45,8 @@ const invalid = computed(() =>
 const bad = computed(() => new Set(invalid.value.map((f) => f.key)))
 
 const err = ref('')
+const loaded = ref(false)
 onMounted(async () => {
-  if (!live) return
   try {
     const [text] = await Promise.all([readCfg(), loadSecrets()])
     for (const f of fields) {
@@ -60,6 +60,7 @@ onMounted(async () => {
       f.value = f.type === 'password' ? (raw ? 'set' : '') : f.type === 'bool' ? raw === '1' : f.type === 'int' || f.type === 'float' ? Number(raw) : raw
     }
     discard()
+    loaded.value = true
   } catch (e) {
     err.value = errorText(e)
   }
@@ -97,15 +98,7 @@ function discard() {
 
 function save() {
   if (saving.value || !changed.value.length || invalid.value.length) return
-  if (live) return void saveLive()
-  saving.value = true
-  setTimeout(() => {
-    saving.value = false
-    const n = changed.value.length
-    for (const f of changed.value) f.value = f.type === 'password' ? 'set' : draft[f.key]!
-    discard()
-    toast({ title: `Saved ${n} setting${n === 1 ? '' : 's'}`, body: 'They take effect after a restart', action: { label: 'Restart', run: () => power('restart') } }, 6000)
-  }, 800)
+  saveLive()
 }
 
 const sel = (f: ConfigField) => f.options ?? []
@@ -121,7 +114,8 @@ const sel = (f: ConfigField) => f.options ?? []
       <button class="btn btn-quiet" @click="go('Files')"><Ico name="filecode" class="text-[14px]" />Open file</button>
     </template>
 
-    <section v-for="(g, gi) in gmodConfig.groups" :key="g.name" :class="gi ? 'border-t border-line' : ''">
+    <p v-if="!loaded && !err" class="px-4 py-3.5 text-[13px] text-ink-2">Reading the config file…</p>
+    <section v-for="(g, gi) in loaded ? gmodConfig.groups : []" :key="g.name" :class="gi ? 'border-t border-line' : ''">
       <h3 class="px-4 pb-1 pt-4 text-[13px] font-semibold tracking-[-0.01em]">{{ g.name }}</h3>
       <div class="divide-y divide-line">
         <div v-for="f in g.fields" :key="f.key" class="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_260px] sm:items-center sm:gap-6" :class="f.type === 'bool' && 'grid-cols-[minmax(0,1fr)_auto] items-center gap-4'">

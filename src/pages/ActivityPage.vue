@@ -10,8 +10,7 @@ import Logo from '../components/ui/Logo.vue'
 import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
 import Select from '../components/ui/Select.vue'
-import { activity as mockActivity, initials, type Act, type ActKind } from '../lib/server'
-import { live } from '../lib/api/client'
+import { initials, type Act, type ActKind } from '../lib/server'
 import { activityState, loadActivity } from '../lib/api/activity'
 import { toast } from '../lib/toast'
 
@@ -19,12 +18,10 @@ type Filter = 'all' | 'power' | 'files' | 'console' | 'players' | 'access'
 const kind = ref<Filter>('all')
 const who = ref('everyone')
 const query = ref('')
-const open = ref<number[]>(live ? [] : [1])
-const activity = reactive<Act[]>(live ? activityState.items : mockActivity)
-if (live) {
-  watch(() => activityState.items, (v) => activity.splice(0, activity.length, ...v))
-  loadActivity()
-}
+const open = ref<number[]>([])
+const activity = reactive<Act[]>([...activityState.items])
+watch(() => activityState.items, (v) => activity.splice(0, activity.length, ...v))
+loadActivity()
 
 function boxH(a: Act) {
   const d = a.detail
@@ -114,7 +111,7 @@ const counts = computed(() => ({
       </label>
     </template>
 
-    <Loaded id="srv-activity">
+    <Loaded>
       <template #skeleton>
         <div v-for="(g, gi) in groups" :key="g.name">
           <div class="flex items-baseline gap-2 border-b border-line px-4 pb-1.5 text-[12px]" :class="gi ? 'border-t pt-4' : 'pt-2.5'">
@@ -143,7 +140,7 @@ const counts = computed(() => ({
           </div>
         </div>
       </template>
-    <Empty v-if="live && activityState.error && !groups.length" title="Can't load activity" :body="activityState.error">
+    <Empty v-if="activityState.error && !groups.length" title="Can't load activity" :body="activityState.error">
       <button class="btn btn-quiet" :disabled="activityState.loading" @click="loadActivity()"><Ico name="restart" class="text-[15px]" />Try again</button>
     </Empty>
     <Empty v-else-if="!groups.length" :title="query ? `Nothing matches “${query}”` : 'Nothing here yet'" body="Try another filter, or look further back by exporting the full log." />

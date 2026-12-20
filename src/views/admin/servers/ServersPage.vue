@@ -12,10 +12,8 @@ import Check from '../../../shell/ui/Check.vue'
 import Dialog from '../../../shell/ui/Dialog.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
-import Usage from '../../../shell/admin/ui/Usage.vue'
 import { games, gameLabel } from '../../../lib/app/games'
 import { go, openServer } from '../../../lib/app/route'
-import { live } from '../../../lib/api/client'
 import { reinstallServer, suspendServer, transferServer } from '../../../lib/api/admin'
 import { toast } from '../../../lib/toast'
 import { nodeOf, nodes, servers, userOf, users, type AdminServer, type ServerStatus } from '../../../lib/admin/data'
@@ -67,41 +65,22 @@ const statusOpts = [
 ]
 
 async function suspend(list: AdminServer[], on: boolean) {
-  if (live) {
-    clear()
-    let n = 0
-    for (const s of list) if (s.status !== (on ? 'suspended' : 'offline') && (await suspendServer(s, on))) n++
-    if (n) toast({ title: `${on ? 'Suspended' : 'Unsuspended'} ${n === 1 ? list[0].name : `${n} servers`}`, body: on ? 'They stopped and their owners can’t start them.' : 'Owners can start them again.' })
-    return
-  }
-  const before = list.map((s) => [s, s.status] as const)
-  for (const s of list) s.status = on ? 'suspended' : 'offline'
   clear()
-  toast({ title: `${on ? 'Suspended' : 'Unsuspended'} ${list.length === 1 ? list[0].name : `${list.length} servers`}`, body: on ? 'They stopped and their owners can’t start them.' : 'Owners can start them again.', action: { label: 'Undo', run: () => before.forEach(([s, v]) => (s.status = v)) } })
+  let n = 0
+  for (const s of list) if (s.status !== (on ? 'suspended' : 'offline') && (await suspendServer(s, on))) n++
+  if (n) toast({ title: `${on ? 'Suspended' : 'Unsuspended'} ${n === 1 ? list[0].name : `${n} servers`}`, body: on ? 'They stopped and their owners can’t start them.' : 'Owners can start them again.' })
 }
 
 const moving = ref<AdminServer[] | null>(null)
-const target = ref('fsn2')
+const target = ref('')
 async function move() {
   const list = moving.value ?? []
   const to = target.value
   moving.value = null
   clear()
-  if (live) {
-    let n = 0
-    for (const s of list) if (await transferServer(s, to)) n++
-    if (n) toast({ title: `Moving ${n === 1 ? list[0].name : `${n} servers`}`, body: `To ${nodeOf(to)?.name}. Each one stops for about a minute.`, tone: 'info' })
-    return
-  }
-  list.forEach((s, i) => {
-    const was = s.status
-    s.status = 'moving'
-    setTimeout(() => {
-      s.node = to
-      s.status = was === 'moving' ? 'running' : was
-    }, 2200 + i * 900)
-  })
-  toast({ title: `Moving ${list.length === 1 ? list[0].name : `${list.length} servers`}`, body: `To ${nodeOf(to)?.name}. Each one stops for about a minute.`, tone: 'info' })
+  let n = 0
+  for (const s of list) if (await transferServer(s, to)) n++
+  if (n) toast({ title: `Moving ${n === 1 ? list[0].name : `${n} servers`}`, body: `To ${nodeOf(to)?.name}. Each one stops for about a minute.`, tone: 'info' })
 }
 
 const reinstalling = ref<AdminServer[] | null>(null)
@@ -109,23 +88,15 @@ async function reinstall() {
   const list = reinstalling.value ?? []
   reinstalling.value = null
   clear()
-  if (live) {
-    let n = 0
-    for (const s of list) if (await reinstallServer(s)) n++
-    if (n) toast({ title: `Reinstalling ${n === 1 ? list[0].name : `${n} servers`}`, body: 'The install script runs again. Files are kept.', tone: 'info' })
-    return
-  }
-  list.forEach((s, i) => {
-    s.status = 'installing'
-    setTimeout(() => (s.status = 'offline'), 3000 + i * 700)
-  })
-  toast({ title: `Reinstalling ${list.length === 1 ? list[0].name : `${list.length} servers`}`, body: 'The install script runs again. Files are kept.', tone: 'info' })
+  let n = 0
+  for (const s of list) if (await reinstallServer(s)) n++
+  if (n) toast({ title: `Reinstalling ${n === 1 ? list[0].name : `${n} servers`}`, body: 'The install script runs again. Files are kept.', tone: 'info' })
 }
 
 function items(s: AdminServer): MenuItem[] {
   return [
     { label: 'Open', icon: 'arrowright', run: () => go(`admin/servers/${s.id}`) },
-    { label: 'Open as owner', icon: 'popout', run: () => (live ? openServer(undefined, s.id) : go('')) },
+    { label: 'Open as owner', icon: 'popout', run: () => openServer(undefined, s.id) },
     { sep: true, label: '' },
     s.status === 'suspended' ? { label: 'Unsuspend', icon: 'play', run: () => suspend([s], false) } : { label: 'Suspend', icon: 'ban', run: () => suspend([s], true) },
     { label: 'Move to another node', icon: 'swap', run: () => ((moving.value = [s]), (target.value = nodes.find((n) => n.id !== s.node && n.status === 'online')?.id ?? '')) },
@@ -142,7 +113,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,0.9fr) 104px minmax(
       <button class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
-    <Loaded id="admin-servers">
+    <Loaded>
       <template #skeleton><SkelTable :cols="cols.replace('28px ', '')" :n="7" :rows="9" :h="56" /></template>
 
       <Panel flush>
@@ -201,7 +172,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,0.9fr) 104px minmax(
             <Ico v-if="nodeOf(s.node)?.status === 'offline'" name="warning" class="shrink-0 text-[12px] text-bad" title="Node offline" />
           </span>
           <span class="flex items-center gap-2 text-[12.5px]"><StateIcon :tone="serverDot[s.status]" /><span :class="s.status === 'crashed' && 'text-bad'">{{ serverText[s.status] }}</span></span>
-          <Usage class="max-md:hidden" :value="(s.memUsed / s.memory) * 100" :text="`${s.memUsed} / ${s.memory} GB`" :off="s.status !== 'running' && s.status !== 'starting'" />
+          <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.memory }} GB</span>
           <span class="num text-right font-mono text-[12px] text-ink-2 max-md:hidden">{{ s.port }}</span>
           <span class="flex justify-end max-md:hidden" @click.stop><Menu :items="items(s)" /></span>
         </div>

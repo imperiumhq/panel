@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import Ico from '../Ico.vue'
 import PromptDialog from './PromptDialog.vue'
 import { current } from '../../lib/app/data'
-import { power } from '../../lib/mock'
+import { power } from '../../lib/runtime'
 import { close, done, isAdmin } from '../../lib/prompts'
 
 const admin = computed(() => isAdmin())

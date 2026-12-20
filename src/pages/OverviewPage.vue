@@ -12,12 +12,11 @@ import Logo from '../components/ui/Logo.vue'
 import Panel from '../components/ui/Panel.vue'
 import { consoleOpen } from '../lib/consolebar'
 import { ago, backups } from '../lib/data'
-import { send, state } from '../lib/mock'
+import { send, state } from '../lib/runtime'
 import { go, type Page } from '../lib/nav'
-import { activity, initials } from '../lib/server'
+import { initials } from '../lib/server'
 import { current } from '../lib/app/data'
 import { toast } from '../lib/toast'
-import { live } from '../lib/api/client'
 import { activityState, loadActivity } from '../lib/api/activity'
 import { createBackup, loadBackups } from '../lib/api/backups'
 import { loadCrashes, type LiveCrash } from '../lib/api/crashes'
@@ -31,8 +30,7 @@ const week = ref<UsagePoint[] | null>(null)
 const day = ref<UsagePoint[] | null>(null)
 const plans = ref<Schedule[]>([])
 
-if (live)
-  watch(
+watch(
     currentId,
     (id) => {
       liveCrashes.value = []
@@ -53,7 +51,7 @@ const inMins = (t: string) => {
   return m < 60 ? `in ${m} min` : m < 1440 ? `in ${Math.floor(m / 60)}h ${m % 60}m` : `in ${Math.floor(m / 1440)} days`
 }
 
-const liveStats = computed(() => {
+const stats = computed(() => {
   const w = week.value ?? []
   const up = w.filter((p) => p.cpu !== null).length
   const weekAgo = Date.now() - 7 * 86400000
@@ -68,7 +66,7 @@ const liveStats = computed(() => {
   ]
 })
 
-const recent = computed(() => (live ? activityState.items : activity).slice(0, 6))
+const recent = computed(() => activityState.items.slice(0, 6))
 const message = ref('')
 const backingUp = ref(false)
 
@@ -79,21 +77,12 @@ function say() {
   message.value = ''
 }
 
-async function backupLive() {
+async function backup() {
+  if (backingUp.value) return
+  backingUp.value = true
   const row = await createBackup('Manual backup', false)
   backingUp.value = false
   if (row) toast({ title: 'Backup started', body: 'It shows in Backups once the node finishes it.', action: { label: 'View', run: () => go('Backups') } })
-}
-
-function backup() {
-  if (backingUp.value) return
-  backingUp.value = true
-  if (live) return void backupLive()
-  setTimeout(() => {
-    backups.unshift({ id: Math.max(0, ...backups.map((b) => b.id)) + 1, name: 'Manual backup', ago: 0, size: 2.53 * 1024 ** 3, kind: 'Manual', where: 'B2' })
-    backingUp.value = false
-    toast({ title: 'Backup finished', body: '2.53 GiB, stored on Backblaze B2', action: { label: 'View', run: () => go('Backups') } })
-  }, 2400)
 }
 
 const actions: { label: string; hint: string; icon: IconRole; run: () => void }[] = [
@@ -103,24 +92,15 @@ const actions: { label: string; hint: string; icon: IconRole; run: () => void }[
   { label: 'Edit server.properties', hint: 'Opens in Files', icon: 'filecode', run: () => go('Files') },
 ]
 
-const mockStats = computed(() => [
-  { label: 'Online this week', value: '99.8%', sub: 'one crash, back in 22s' },
-  { label: 'Peak players today', value: '9', sub: `${state.online.length} on now` },
-  { label: 'Last backup', value: ago(backups[0]?.ago ?? 0), sub: `${backups.length} kept` },
-  { label: 'Next task', value: 'in 19 min', sub: 'Clear dropped items' },
-])
-
-const stats = computed(() => (live ? liveStats.value : mockStats.value))
 const open = (p: Page) => go(p)
 const crashes = ref(false)
-const mc = computed(() => current().game === 'minecraft')
 </script>
 
 <template>
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_348px]">
     <div class="flex min-w-0 flex-col gap-4">
       <section class="sheet p-1.5">
-        <Loaded id="srv-overview-stats">
+        <Loaded>
           <template #skeleton>
             <div class="inset grid grid-cols-2 md:grid-cols-4 md:divide-x md:divide-line">
               <div v-for="(s, i) in stats" :key="s.label" class="px-4 py-3.5">
@@ -134,12 +114,12 @@ const mc = computed(() => current().game === 'minecraft')
             <div v-for="s in stats" :key="s.label" class="px-4 py-3.5">
               <div class="text-[12px] text-ink-3">{{ s.label }}</div>
               <div class="num mt-0.5 text-[17px] font-semibold tracking-[-0.02em]">{{ s.value }}</div>
-              <button v-if="s.label === 'Online this week' && (live ? liveCrashes.length > 0 : mc)" class="truncate text-[12px] text-ink-3 underline decoration-[color-mix(in_srgb,currentColor_40%,transparent)] underline-offset-2 hover:text-ink" @click="crashes = true">{{ s.sub }}</button>
+              <button v-if="s.label === 'Online this week' && liveCrashes.length > 0" class="truncate text-[12px] text-ink-3 underline decoration-[color-mix(in_srgb,currentColor_40%,transparent)] underline-offset-2 hover:text-ink" @click="crashes = true">{{ s.sub }}</button>
               <div v-else class="truncate text-[12px] text-ink-3">{{ s.sub }}</div>
             </div>
           </div>
         </Loaded>
-        <CrashHelp v-if="crashes" :reports="live ? liveCrashes : undefined" @close="crashes = false" />
+        <CrashHelp v-if="crashes" :reports="liveCrashes" @close="crashes = false" />
       </section>
 
       <PerformancePanel />
@@ -149,7 +129,7 @@ const mc = computed(() => current().game === 'minecraft')
           <template #actions>
             <button class="btn h-7 px-2 text-[12px] text-ink-3 hover:text-ink" @click="open('Activity')">See all<Ico name="right" class="text-[13px]" /></button>
           </template>
-          <Loaded id="srv-overview-activity">
+          <Loaded>
             <template #skeleton>
               <div class="divide-y divide-line">
                 <div v-for="(a, i) in recent" :key="a.id" class="flex h-11 items-center gap-3 px-4 text-[13px]">
@@ -159,7 +139,8 @@ const mc = computed(() => current().game === 'minecraft')
                 </div>
               </div>
             </template>
-          <div class="divide-y divide-line">
+          <p v-if="!recent.length" class="px-4 py-3.5 text-[13px] text-ink-2">Nothing has happened on this server yet.</p>
+          <div v-else class="divide-y divide-line">
             <button v-for="a in recent" :key="a.id" class="flex h-11 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="open('Activity')">
               <Head v-if="a.player" :name="a.who" :size="20" />
               <span v-else-if="a.who === 'System'" class="grid size-5 shrink-0 place-items-center"><Logo :size="18" /></span>
@@ -184,7 +165,6 @@ const mc = computed(() => current().game === 'minecraft')
               <span v-if="backingUp" class="size-[15px] animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
               <Ico v-else name="backups" class="text-[15px] text-ink-3" />
               <span class="flex-1 font-medium">{{ backingUp ? 'Backing up' : 'Back up now' }}</span>
-              <span class="text-[12px] text-ink-3">About 40 seconds</span>
             </button>
             <button v-for="q in actions" :key="q.label" class="group flex h-11 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="q.run">
               <Ico :name="q.icon" class="text-[15px] text-ink-3" />

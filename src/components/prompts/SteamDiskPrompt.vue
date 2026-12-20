@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import Ico from '../Ico.vue'
 import PromptDialog from './PromptDialog.vue'
 import { go } from '../../lib/nav'
-import { limits, state } from '../../lib/mock'
+import { limits, state } from '../../lib/runtime'
 import { close, done } from '../../lib/prompts'
 
 const free = computed(() => Math.max(0, limits.diskGiB - state.diskGiB))

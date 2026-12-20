@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import ThemeSwitch from '../../components/ui/ThemeSwitch.vue'
 import Bell from '../ui/Bell.vue'
 import AdminSidebar from './AdminSidebar.vue'
 import { go, path } from '../../lib/app/route'
-import { startAdminLive } from '../../lib/admin/data'
-import { live } from '../../lib/api/client'
+import { loadAdmin } from '../../lib/api/admin'
 import { booted, user } from '../../lib/api/session'
 import { toast } from '../../lib/toast'
 import './admin.css'
@@ -15,15 +14,15 @@ defineProps<{ crumbs: { n: string; to?: string }[] }>()
 
 const drawer = ref(false)
 watch(path, () => (drawer.value = false))
-const allowed = ref(!live)
+const allowed = ref(false)
 watch(
   [booted, user],
   ([b, u]) => {
-    if (!live || !b) return
+    if (!b) return
     if (u?.admin || u?.adminRole?.permissions.length) {
       if (!allowed.value) {
         allowed.value = true
-        startAdminLive()
+        loadAdmin()
       }
       return
     }
@@ -32,7 +31,6 @@ watch(
   },
   { immediate: true },
 )
-onMounted(() => !live && startAdminLive())
 </script>
 
 <template>

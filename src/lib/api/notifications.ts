@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import { notes, type Note } from '../app/data'
-import { api, live } from './client'
+import { api, message } from './client'
+import { toast } from '../toast'
 import type { Page } from './contract'
 import { user } from './session'
 
@@ -25,8 +26,20 @@ export function markRead(list: Note[], all = false) {
   const fresh = list.filter((n) => !n.read)
   if (!fresh.length) return
   fresh.forEach((n) => (n.read = true))
-  if (!live) return
   api.post('/me/notifications/read', all ? {} : { ids: fresh.map((n) => String(n.id)) }).catch(() => fresh.forEach((n) => (n.read = false)))
+}
+
+export async function removeNote(n: Note) {
+  const i = notes.indexOf(n)
+  if (i < 0) return
+  notes.splice(i, 1)
+  try {
+    await api.del(`/me/notifications/${n.id}`)
+    toast({ title: 'Notification deleted' })
+  } catch (e) {
+    notes.splice(Math.min(i, notes.length), 0, n)
+    toast({ title: 'Could not delete the notification', body: message(e), tone: 'bad' })
+  }
 }
 
 export const markAllRead = () => markRead([...notes], true)
@@ -34,7 +47,6 @@ export const markAllRead = () => markRead([...notes], true)
 let poll: ReturnType<typeof setInterval> | undefined
 
 export function startNotes() {
-  if (!live) return
   watch(
     () => user.value?.id,
     (id) => {

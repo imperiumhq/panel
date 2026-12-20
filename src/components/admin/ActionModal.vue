@@ -5,7 +5,6 @@ import Modal from '../ui/Modal.vue'
 import Select from '../ui/Select.vue'
 import Check from '../../shell/ui/Check.vue'
 import { durations, type ActionDef, type AdminState, type GPlayer, type McWorld } from '../../lib/gameadmin'
-import { live } from '../../lib/api/client'
 import { run, targetsFor } from '../../lib/api/players'
 
 const props = defineProps<{ state: AdminState; player: GPlayer; action: ActionDef; point?: { u: number; v: number } | null; world?: McWorld }>()
@@ -79,29 +78,11 @@ const values = () => ({
 async function go() {
   if (!ready.value || busy.value) return
   busy.value = true
-  if (live) {
-    const ok = await run(props.state, props.action.id, props.player, values())
-    busy.value = false
-    if (!ok) return
-    emit('done')
-    emit('close')
-    return
-  }
-  setTimeout(() => {
-    run(props.state, props.action.id, props.player, {
-      reason: reason.value,
-      text: text.value.trim(),
-      duration: duration.value,
-      target: target.value,
-      chat: chat.value,
-      voice: voice.value,
-      u: props.point?.u,
-      v: props.point?.v,
-    })
-    busy.value = false
-    emit('done')
-    emit('close')
-  }, 450)
+  const ok = await run(props.state, props.action.id, props.player, values())
+  busy.value = false
+  if (!ok) return
+  emit('done')
+  emit('close')
 }
 </script>
 

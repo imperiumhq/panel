@@ -8,15 +8,17 @@ import Bone from '../../components/skel/Bone.vue'
 import Loaded from '../../components/skel/Loaded.vue'
 import Seg from '../../components/ui/Seg.vue'
 import Select from '../../components/ui/Select.vue'
-import { size } from '../../lib/data'
-import { copy, databases, dbHost, password, type Database } from '../../lib/server'
+import { copy } from '../../lib/server'
 import { toast } from '../../lib/toast'
 import { current } from '../../lib/app/data'
-import { can, errorText, fail, fieldOf, live, settingsApi, type Db } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, settingsApi, type Db } from '../../lib/api/settings'
 
-const limit = ref(5)
-const prefix = ref('s12_')
-const ready = ref(!live)
+type Database = { id: number; name: string; host: string; port: number; user: string; password: string; remote: string }
+
+const databases = reactive<Database[]>([])
+const limit = ref(0)
+const prefix = ref('')
+const ready = ref(false)
 const loadError = ref('')
 const canSee = ref(true)
 const hosts = reactive<Record<number, string>>({})
@@ -25,11 +27,10 @@ const createErr = ref('')
 
 function toRow(d: Db): Database {
   hosts[Number(d.id)] = d.hostName
-  return { id: Number(d.id), name: d.name, host: d.host, port: d.port, user: d.username, password: d.password ?? '', remote: d.remote, connections: 0, max: 0, size: 0 }
+  return { id: Number(d.id), name: d.name, host: d.host, port: d.port, user: d.username, password: d.password ?? '', remote: d.remote }
 }
 
 onMounted(async () => {
-  if (!live) return
   try {
     const r = await settingsApi.databases()
     limit.value = r.limit
@@ -46,20 +47,12 @@ onMounted(async () => {
 })
 
 const serverIp = computed(() => current().address.replace(/:\d+$/, ''))
-const remoteOptions = computed(() =>
-  live
-    ? [
-        { value: '%', label: 'From anywhere', hint: 'Easiest. The password keeps it safe.' },
-        ...(serverIp.value ? [{ value: serverIp.value, label: 'Only this server', hint: serverIp.value }] : []),
-      ]
-    : [
-        { value: '%', label: 'From anywhere', hint: 'Easiest. The password keeps it safe.' },
-        { value: '198.51.100.19', label: 'Only this server', hint: '198.51.100.19' },
-        { value: '172.18.0.0/16', label: 'Only this node', hint: 'Other servers on Falkenstein 3' },
-      ],
-)
+const remoteOptions = computed(() => [
+  { value: '%', label: 'From anywhere', hint: 'Easiest. The password keeps it safe.' },
+  ...(serverIp.value ? [{ value: serverIp.value, label: 'Only this server', hint: serverIp.value }] : []),
+])
 const shown = ref<number[]>([])
-const selId = ref(databases[0]?.id ?? 0)
+const selId = ref(0)
 const sel = computed(() => databases.find((d) => d.id === selId.value) ?? databases[0])
 const format = ref<'jdbc' | 'yaml' | 'cli'>('jdbc')
 const revealSnippet = ref(false)
@@ -117,54 +110,32 @@ async function createLive() {
 
 function create() {
   if (!nameOk.value || busy.value) return
-  if (live) return void createLive()
-  const id = Math.max(0, ...databases.map((d) => d.id)) + 1
-  const pw = password()
-  databases.push({ id, name: prefix.value + newName.value, host: dbHost.host, port: dbHost.port, user: `u12_${password(6).replace(/[^a-zA-Z0-9]/g, 'x')}`, password: pw, remote: newRemote.value, connections: 0, max: 10, size: 0 })
-  selId.value = id
-  shown.value = [...shown.value, id]
-  creating.value = false
-  toast({ title: `Created ${prefix.value}${newName.value}`, body: 'Its password is showing in the list.', tone: 'good', action: { label: 'Undo', run: () => databases.splice(databases.findIndex((d) => d.id === id), 1) } })
+  createLive()
 }
 
 async function rotate(d: Database) {
-  if (live) {
-    try {
-      Object.assign(d, toRow(await settingsApi.rotateDb(String(d.id))))
-      if (canSee.value) shown.value = [...new Set([...shown.value, d.id])]
-      toast({ title: `New password for ${d.name}`, body: 'The old one stopped working. Update your plugin configs, then restart.' }, 6000)
-    } catch (e) {
-      fail(e, `Could not rotate the password for ${d.name}`)
-    }
-    return
+  try {
+    Object.assign(d, toRow(await settingsApi.rotateDb(String(d.id))))
+    if (canSee.value) shown.value = [...new Set([...shown.value, d.id])]
+    toast({ title: `New password for ${d.name}`, body: 'The old one stopped working. Update your plugin configs, then restart.' }, 6000)
+  } catch (e) {
+    fail(e, `Could not rotate the password for ${d.name}`)
   }
-  const old = { password: d.password, connections: d.connections }
-  d.password = password()
-  d.connections = 0
-  shown.value = [...new Set([...shown.value, d.id])]
-  toast({ title: `New password for ${d.name}`, body: d.plugin ? `Paste it into ${d.plugin}'s config, then restart.` : 'The old one stopped working.', action: { label: 'Undo', run: () => Object.assign(d, old) } }, 6000)
 }
 
 async function remove(d: Database) {
-  if (live) {
-    try {
-      await settingsApi.removeDb(String(d.id))
-      databases.splice(databases.indexOf(d), 1)
-      if (selId.value === d.id) selId.value = databases[0]?.id ?? 0
-      toast({ title: `Deleted ${d.name}`, tone: 'info' })
-    } catch (e) {
-      fail(e, `Could not delete ${d.name}`)
-    }
-    return
+  try {
+    await settingsApi.removeDb(String(d.id))
+    databases.splice(databases.indexOf(d), 1)
+    if (selId.value === d.id) selId.value = databases[0]?.id ?? 0
+    toast({ title: `Deleted ${d.name}`, tone: 'info' })
+  } catch (e) {
+    fail(e, `Could not delete ${d.name}`)
   }
-  const i = databases.indexOf(d)
-  databases.splice(i, 1)
-  if (selId.value === d.id) selId.value = databases[0]?.id ?? 0
-  toast({ title: `Deleted ${d.name}`, tone: 'info', action: { label: 'Undo', run: () => databases.splice(i, 0, d) } })
 }
 
 function items(d: Database): MenuItem[] {
-  if (live && !can('databases.write')) return canSee.value ? [{ label: 'Copy JDBC URL', icon: 'link', run: () => copy(`jdbc:mysql://${d.host}:${d.port}/${d.name}?user=${d.user}&password=${d.password}`, 'JDBC URL copied', 'It includes the password.') }] : []
+  if (!can('databases.write')) return canSee.value ? [{ label: 'Copy JDBC URL', icon: 'link', run: () => copy(`jdbc:mysql://${d.host}:${d.port}/${d.name}?user=${d.user}&password=${d.password}`, 'JDBC URL copied', 'It includes the password.') }] : []
   return [
     ...(canSee.value ? [{ label: 'Copy JDBC URL', icon: 'link' as const, run: () => copy(`jdbc:mysql://${d.host}:${d.port}/${d.name}?user=${d.user}&password=${d.password}`, 'JDBC URL copied', 'It includes the password.') }] : []),
     { label: 'Rotate password', icon: 'key', run: () => rotate(d) },
@@ -184,7 +155,7 @@ function openCreate() {
 </script>
 
 <template>
-  <Loaded id="set-databases" :until="ready">
+  <Loaded :until="ready">
     <template #skeleton>
       <div class="flex flex-col gap-4">
         <Panel flush>
@@ -255,7 +226,7 @@ function openCreate() {
                 <div class="relative">
                   <pre class="invisible overflow-x-hidden whitespace-pre-wrap break-all px-3.5 py-3 font-mono text-[12px] leading-[20px]"><template v-for="(l, i) in lines" :key="i">{{ l.pad }}{{ l.k }}{{ l.v }}{{ i < lines.length - 1 ? '\n' : '' }}</template></pre>
                   <div class="absolute inset-x-3.5 top-3 space-y-3 pt-1.5">
-                    <Bone v-for="(l, i) in lines" :key="i" class="h-2" :class="i % 2 ? 'w-2/5' : 'w-3/5'" />
+                    <Bone v-for="i in lines.length" :key="i" class="h-2" :class="i % 2 ? 'w-2/5' : 'w-3/5'" />
                   </div>
                 </div>
               </div>
@@ -292,7 +263,7 @@ function openCreate() {
         <span>Address</span>
         <span>Username</span>
         <span>Password</span>
-        <span>{{ live ? 'Connections from' : 'Connections' }}</span>
+        <span>Connections from</span>
         <span />
       </div>
       <TransitionGroup name="row" tag="div" class="divide-y divide-line">
@@ -307,8 +278,7 @@ function openCreate() {
             <Ico name="databases" class="text-[17px] text-ink-3" />
             <span class="min-w-0">
               <span class="block truncate font-mono text-[12.5px] font-medium">{{ d.name }}</span>
-              <span v-if="live" class="block truncate text-[12px] text-ink-3">On {{ hosts[d.id] }}</span>
-              <span v-else class="num block truncate text-[12px] text-ink-3">{{ d.plugin ? `Used by ${d.plugin}` : 'Not used yet' }} · {{ d.size ? size(d.size) : 'empty' }}</span>
+              <span class="block truncate text-[12px] text-ink-3">On {{ hosts[d.id] }}</span>
             </span>
           </span>
           <button class="group/c flex min-w-0 items-center gap-1.5 text-left font-mono text-[12px] text-ink-2 hover:text-ink" @click.stop="copy(`${d.host}:${d.port}`, 'Address copied')">
@@ -325,13 +295,7 @@ function openCreate() {
             <button class="icon-btn size-7" :title="shown.includes(d.id) ? 'Hide' : 'Show'" @click="toggle(d.id)"><Ico :name="shown.includes(d.id) ? 'eyeoff' : 'eye'" class="text-[15px]" /></button>
             <button class="icon-btn size-7" title="Copy password" @click="copy(d.password, 'Password copied')"><Ico name="copy" class="text-[14px]" /></button>
           </span>
-          <span v-if="live" class="truncate text-[12.5px] text-ink-2">{{ d.remote === '%' ? 'Anywhere' : d.remote }}</span>
-          <span v-else class="flex items-center gap-2.5">
-            <span class="flex h-1.5 flex-1 gap-[2px]">
-              <i v-for="i in d.max" :key="i" class="flex-1 rounded-[1px]" :class="i <= d.connections ? 'bg-accent' : 'well-fill'" />
-            </span>
-            <span class="num w-9 text-right text-[12.5px] text-ink-2">{{ d.connections }}/{{ d.max }}</span>
-          </span>
+          <span class="truncate text-[12.5px] text-ink-2">{{ d.remote === '%' ? 'Anywhere' : d.remote }}</span>
           <span class="flex justify-end" @click.stop><Menu :items="items(d)" /></span>
         </div>
       </TransitionGroup>
@@ -355,8 +319,8 @@ function openCreate() {
         </form>
       </Transition>
       <div v-if="loadError" class="flex items-center gap-2 px-4 py-3.5 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ loadError }}</div>
-      <Empty v-else-if="!databases.length && !creating" :title="live && !limit ? 'No databases on this plan' : 'No databases yet'" :body="live && !limit ? 'Ask your host for a plan with databases.' : 'Plugins like LuckPerms and CoreProtect work faster with a real database.'">
-        <button v-if="!live || (limit && can('databases.write'))" class="btn btn-primary" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
+      <Empty v-else-if="!databases.length && !creating" :title="!limit ? 'No databases on this plan' : 'No databases yet'" :body="!limit ? 'Ask your host for a plan with databases.' : 'Plugins like LuckPerms and CoreProtect work faster with a real database.'">
+        <button v-if="limit && can('databases.write')" class="btn btn-primary" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
       </Empty>
     </Panel>
 
@@ -397,7 +361,7 @@ function openCreate() {
       </Panel>
 
       <Panel title="Database host" flush class="h-max">
-        <div v-if="live" class="divide-y divide-line text-[13px]">
+        <div class="divide-y divide-line text-[13px]">
           <div class="flex items-center justify-between gap-4 px-4 py-3">
             <span class="text-ink-2">Host</span>
             <span class="truncate">{{ hosts[sel.id] }}</span>
@@ -409,24 +373,6 @@ function openCreate() {
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-ink-2">Connections from</span>
             <span>{{ sel.remote === '%' ? 'Anywhere' : sel.remote }}</span>
-          </div>
-        </div>
-        <div v-else class="divide-y divide-line text-[13px]">
-          <div class="flex items-center justify-between px-4 py-3">
-            <span class="text-ink-2">Engine</span>
-            <span>MariaDB 11.4</span>
-          </div>
-          <div class="flex items-center justify-between px-4 py-3">
-            <span class="text-ink-2">Location</span>
-            <span>Falkenstein, same rack</span>
-          </div>
-          <div class="flex items-center justify-between px-4 py-3">
-            <span class="text-ink-2">Connections from</span>
-            <span>{{ sel.remote === '%' ? 'Anywhere' : sel.remote }}</span>
-          </div>
-          <div class="flex items-center justify-between px-4 py-3">
-            <span class="text-ink-2">Backed up</span>
-            <span class="flex items-center gap-1.5"><Ico name="check" class="text-[14px] text-good" />With every server backup</span>
           </div>
         </div>
       </Panel>

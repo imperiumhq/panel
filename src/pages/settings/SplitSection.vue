@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Menu from '../../components/ui/Menu.vue'
 import Modal from '../../components/ui/Modal.vue'
@@ -9,10 +9,11 @@ import ServerIcon from '../../components/ui/ServerIcon.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
 import { current, servers } from '../../lib/app/data'
 import { gameLabel, gameOf } from '../../lib/app/games'
-import { childrenOf, planOf, splitMin, type Child } from '../../lib/crossgame'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, live, loadDetail, settingsApi, templateFor, type SplitLimits } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, loadDetail, settingsApi, templateFor, type SplitLimits } from '../../lib/api/settings'
 import { loadServers } from '../../lib/api/sync'
+
+type Child = { id: string; name: string; game: string; loader: string; memory: number; cpu: number; disk: number; databases: number; backups: number }
 
 const srv = computed(() => current())
 const liveKids = ref<Child[]>([])
@@ -20,7 +21,7 @@ const limits = ref<SplitLimits | null>(null)
 const parentOf = ref<string | null>(null)
 const liveErr = ref('')
 const fieldErr = ref('')
-const kids = computed(() => (live ? liveKids.value : childrenOf(srv.value)))
+const kids = computed(() => liveKids.value)
 const gib = (mib: number) => Math.round((mib / 1024) * 10) / 10
 const toChild = (id: string, name: string, game: string, loader: string, l: { memoryMiB: number; cpuPct: number; diskMiB: number; databases?: number; backups?: number }): Child => ({
   id,
@@ -47,16 +48,11 @@ async function loadLive() {
     liveErr.value = errorText(e)
   }
 }
-onMounted(() => live && loadLive())
+onMounted(loadLive)
 
 const plan = computed(() => {
-  if (live) {
-    const l = limits.value
-    return l ? { memory: gib(l.memoryMiB), cpu: l.cpuPct, disk: gib(l.diskMiB), databases: l.databases, backups: l.backups } : { memory: 0, cpu: 0, disk: 0, databases: 0, backups: 0 }
-  }
-  const p = planOf(srv.value)
-  const used = kids.value.reduce((a, k) => ({ memory: a.memory + k.memory, cpu: a.cpu + k.cpu, disk: a.disk + k.disk, databases: a.databases + k.databases, backups: a.backups + k.backups }), { memory: 0, cpu: 0, disk: 0, databases: 0, backups: 0 })
-  return { memory: p.memory - used.memory, cpu: p.cpu - used.cpu, disk: p.disk - used.disk, databases: p.databases - used.databases, backups: p.backups - used.backups }
+  const l = limits.value
+  return l ? { memory: gib(l.memoryMiB), cpu: l.cpuPct, disk: gib(l.diskMiB), databases: l.databases, backups: l.backups } : { memory: 0, cpu: 0, disk: 0, databases: 0, backups: 0 }
 })
 
 const game = ref<string | null>(srv.value.game)
@@ -68,15 +64,15 @@ const name = ref('')
 const r = reactive({ memory: 2, cpu: 100, disk: 10, databases: 1, backups: 2 })
 
 type Key = keyof typeof r
-const mins = computed(() => (live ? { memory: 0.5, cpu: 50, disk: 1 } : splitMin))
+const mins = computed(() => ({ memory: 0.5, cpu: 50, disk: 1 }))
 const rows = computed(() => [
   { k: 'memory' as Key, label: 'Memory', unit: 'GiB', step: 0.5, min: mins.value.memory, max: plan.value.memory - mins.value.memory },
-  ...(live && !plan.value.cpu ? [] : [{ k: 'cpu' as Key, label: 'CPU', unit: '%', step: 25, min: mins.value.cpu, max: plan.value.cpu - mins.value.cpu }]),
+  ...(!plan.value.cpu ? [] : [{ k: 'cpu' as Key, label: 'CPU', unit: '%', step: 25, min: mins.value.cpu, max: plan.value.cpu - mins.value.cpu }]),
   { k: 'disk' as Key, label: 'Disk', unit: 'GiB', step: 1, min: mins.value.disk, max: plan.value.disk - mins.value.disk },
   { k: 'databases' as Key, label: 'Databases', unit: '', step: 1, min: 0, max: plan.value.databases },
   { k: 'backups' as Key, label: 'Backups', unit: '', step: 1, min: 0, max: plan.value.backups },
 ])
-const canSplit = computed(() => (!live || (!!limits.value && !parentOf.value)) && rows.value.filter((x) => x.k === 'memory' || x.k === 'cpu' || x.k === 'disk').every((x) => x.max >= x.min))
+const canSplit = computed(() => !!limits.value && !parentOf.value && rows.value.filter((x) => x.k === 'memory' || x.k === 'cpu' || x.k === 'disk').every((x) => x.max >= x.min))
 
 function clampAll() {
   for (const x of rows.value) r[x.k] = Math.max(x.min, Math.min(Math.max(x.min, x.max), Number(r[x.k]) || 0))
@@ -90,8 +86,6 @@ const asking = ref(false)
 const creating = ref(false)
 const merging = ref<Child | null>(null)
 const mergeBusy = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => clearTimeout(timer))
 
 async function createLive() {
   creating.value = true
@@ -126,44 +120,25 @@ async function createLive() {
 
 function create() {
   if (creating.value) return
-  if (live) return void createLive()
-  asking.value = false
-  creating.value = true
-  timer = setTimeout(() => {
-    kids.value.push({ id: `split-${Date.now()}`, name: name.value.trim(), game: game.value!, loader: loader.value, ...r })
-    toast({ title: `${name.value.trim()} is ready`, body: `Split from ${srv.value.name}. It shows up in your server list.` })
-    name.value = ''
-    creating.value = false
-    clampAll()
-  }, 1600)
+  createLive()
 }
 
 async function merge() {
   const k = merging.value
   if (!k || mergeBusy.value) return
   mergeBusy.value = true
-  if (live) {
-    try {
-      const res = await settingsApi.merge(k.id)
-      limits.value = res.parent
-      liveKids.value = liveKids.value.filter((x) => x !== k)
-      merging.value = null
-      toast({ title: `${k.name} deleted`, body: `${fmt('memory', k.memory)} memory and ${fmt('disk', k.disk)} disk went back to ${srv.value.name}.` })
-      loadServers().catch(() => {})
-    } catch (e) {
-      fail(e, `Could not delete ${k.name}`)
-    } finally {
-      mergeBusy.value = false
-    }
-    return
-  }
-  timer = setTimeout(() => {
-    const i = kids.value.indexOf(k)
-    if (i >= 0) kids.value.splice(i, 1)
-    mergeBusy.value = false
+  try {
+    const res = await settingsApi.merge(k.id)
+    limits.value = res.parent
+    liveKids.value = liveKids.value.filter((x) => x !== k)
     merging.value = null
     toast({ title: `${k.name} deleted`, body: `${fmt('memory', k.memory)} memory and ${fmt('disk', k.disk)} disk went back to ${srv.value.name}.` })
-  }, 1100)
+    loadServers().catch(() => {})
+  } catch (e) {
+    fail(e, `Could not delete ${k.name}`)
+  } finally {
+    mergeBusy.value = false
+  }
 }
 </script>
 
@@ -201,7 +176,7 @@ async function merge() {
           </div>
         </div>
         <p v-else-if="liveErr" class="mt-4 flex items-center gap-2 text-[13px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ liveErr }}</p>
-        <p v-else-if="live && !limits" class="mt-4 text-[13px] text-ink-2">Loading this server's plan…</p>
+        <p v-else-if="!limits" class="mt-4 text-[13px] text-ink-2">Loading this server's plan…</p>
         <p v-else-if="parentOf" class="mt-4 flex items-center gap-2 text-[13px] text-ink-2">
           <Ico name="warning" class="text-[14px] text-warn" />This server was split from another one, so it can't be split again. Split the main server instead.
         </p>

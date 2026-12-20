@@ -14,10 +14,9 @@ import NodeServers from './NodeServers.vue'
 import NodeConfig from './NodeConfig.vue'
 import NodeMaint from './NodeMaint.vue'
 import { go } from '../../../lib/app/route'
-import { latestDaemon, locationOf, nodeOf, portCount, serversOn } from '../../../lib/admin/data'
+import { locationOf, nodeOf, portCount, serversOn } from '../../../lib/admin/data'
 import { goWith, sub, tab } from '../../../lib/admin/nav'
 import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
-import { live } from '../../../lib/api/client'
 
 type T = 'overview' | 'ports' | 'servers' | 'configuration' | 'maintenance'
 const id = sub.value
@@ -34,7 +33,7 @@ const tabs = computed(() => {
     { id: 'ports' as T, label: 'Ports', count: portCount(n) },
     { id: 'servers' as T, label: 'Servers', count: serversOn(n.id).length },
     { id: 'configuration' as T, label: 'Configuration' },
-    { id: 'maintenance' as T, label: 'Maintenance', dot: !live && n.daemon !== latestDaemon ? 'bg-accent' : n.status === 'unlinked' ? 'bg-warn' : undefined },
+    { id: 'maintenance' as T, label: 'Maintenance', dot: n.status === 'unlinked' ? 'bg-warn' : undefined },
   ]
 })
 const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, configuration: NodeConfig, maintenance: NodeMaint }
@@ -45,7 +44,7 @@ const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, 
     <div v-if="!node" class="sheet mt-9">
       <Empty title="That node is gone" body="It may have been removed, or the link is wrong."><button class="btn btn-quiet" @click="go('admin/nodes')">Back to nodes</button></Empty>
     </div>
-    <Loaded v-else :id="`admin-node-${id}`">
+    <Loaded v-else>
       <template #skeleton>
         <SkelHead back :actions="1" />
         <div class="flex h-10 items-end gap-5 border-b border-line pb-3"><Bone v-for="i in 5" :key="i" class="h-2.5 w-16" /></div>
@@ -69,7 +68,7 @@ const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, 
         <button class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create server here</button>
       </PageHead>
 
-      <div v-if="live && node.status === 'unlinked'" class="sheet mb-4 flex items-start gap-3 px-4 py-3.5">
+      <div v-if="node.status === 'unlinked'" class="sheet mb-4 flex items-start gap-3 px-4 py-3.5">
         <Ico name="warning" class="mt-0.5 text-[15px] text-warn" />
         <div class="min-w-0 flex-1 text-[13px]">
           <div class="font-medium">This node has not connected yet</div>

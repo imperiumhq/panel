@@ -7,19 +7,18 @@ import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
 import { toast } from '../../../lib/toast'
-import { applyBrand, brand } from '../../../lib/brand'
-import { ApiError, live, message } from '../../../lib/api/client'
+import { applyBrand } from '../../../lib/brand'
+import { ApiError, message } from '../../../lib/api/client'
 import { adminApi } from '../../../lib/api/admin'
 
-const ready = ref(!live)
-const licensed = ref(!live)
+const ready = ref(false)
+const licensed = ref(false)
 const base = reactive({ accent: '', hide: false })
 const d = reactive({ accent: '', hide: false })
 const error = ref('')
 const busy = ref(false)
 
 onMounted(async () => {
-  if (!live) return
   try {
     const b = await adminApi.branding()
     Object.assign(base, { accent: b.accent, hide: b.hideAttribution })
@@ -38,15 +37,10 @@ async function save() {
   if (busy.value) return
   busy.value = true
   try {
-    if (live) {
-      const b = await adminApi.saveBranding({ accent: d.accent.trim(), ...(d.hide !== base.hide ? { hideAttribution: d.hide } : {}) })
-      Object.assign(base, { accent: b.accent, hide: b.hideAttribution })
-      Object.assign(d, base)
-      applyBrand({ name: b.name || 'Imperium', logoUrl: b.logoUrl || null, accent: b.accent || null, hideAttribution: b.hideAttribution && b.hideAttributionLicensed })
-    } else {
-      Object.assign(base, { accent: d.accent.trim().toLowerCase(), hide: d.hide })
-      applyBrand({ ...brand, accent: base.accent || null, hideAttribution: base.hide })
-    }
+    const b = await adminApi.saveBranding({ accent: d.accent.trim(), ...(d.hide !== base.hide ? { hideAttribution: d.hide } : {}) })
+    Object.assign(base, { accent: b.accent, hide: b.hideAttribution })
+    Object.assign(d, base)
+    applyBrand({ name: b.name || 'Imperium', logoUrl: b.logoUrl || null, accent: b.accent || null, hideAttribution: b.hideAttribution && b.hideAttributionLicensed })
     toast({ title: 'Branding saved' })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 402 ? 'Hiding the label needs an Enterprise license.' : message(e)

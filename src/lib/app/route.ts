@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { pickServer } from './data'
 
-export const appRoots = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', 'suspended', 'expired', 'setup', 'import', 'new', 'home', 'account', 'notifications', 'admin', '404'] as const
+export const appRoots = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', 'import', 'new', 'home', 'account', 'notifications', 'admin', '404'] as const
 export type AppRoot = (typeof appRoots)[number]
 
 const read = () => decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('?')[0].replace(/\/+$/, '')

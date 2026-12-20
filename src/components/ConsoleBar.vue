@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Console from './Console.vue'
 import Ico from './Ico.vue'
 import { consoleOpen } from '../lib/consolebar'
-import { logs, send, state } from '../lib/mock'
+import { logs, send, state } from '../lib/runtime'
 import { toast } from '../lib/toast'
 import { tweaks } from '../lib/tweaks'
 

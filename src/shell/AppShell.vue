@@ -17,7 +17,6 @@ import { go, parts, path } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
 import { policy } from '../lib/app/policy'
 import { folder, openCustomize, palette } from '../lib/app/ui'
-import { toast } from '../lib/toast'
 
 const props = defineProps<{ crumbs?: string[]; host?: boolean }>()
 

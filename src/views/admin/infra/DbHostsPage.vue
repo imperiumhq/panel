@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import StateIcon from '../../../shell/admin/ui/StateIcon.vue'
 import { computed, ref } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
@@ -11,51 +10,30 @@ import Dialog from '../../../shell/ui/Dialog.vue'
 import Field from '../../../shell/ui/Field.vue'
 import Meter from '../../../shell/ui/Meter.vue'
 import Password from '../../../shell/ui/Password.vue'
-import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import { toast } from '../../../lib/toast'
 import { dbHosts, nodeOf, nodes, type DbHost } from '../../../lib/admin/data'
-import { live } from '../../../lib/api/client'
 
-const cols = 'minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,0.9fr) minmax(0,1fr) 100px 32px'
-const testing = ref<number | null>(null)
-
-function test(h: DbHost) {
-  if (live) return toast({ title: 'Testing is not available yet', body: `The panel checks ${h.name} when someone makes a database on it.`, tone: 'info' })
-  testing.value = h.id
-  setTimeout(() => {
-    testing.value = null
-    if (h.id === 4) toast({ title: `Can’t reach ${h.name}`, body: `Connection refused on ${h.host}:${h.port}. Check the firewall allows the panel.`, tone: 'bad' })
-    else toast({ title: `${h.name} answered`, body: `${h.engine}, 12 ms from the panel.` })
-  }, 1100)
-}
-
+const cols = 'minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,0.9fr) minmax(0,1fr) 32px'
 const open = ref(false)
 const edit = ref<DbHost | null>(null)
 const d = ref({ name: '', host: '', port: 3306, user: '', password: '', node: '' as string, max: 50 })
-const busy = ref<'idle' | 'test' | 'ok'>('idle')
 const valid = computed(() => d.value.name.trim() && d.value.host.trim() && d.value.user.trim() && d.value.port > 0)
 
 function start(h?: DbHost) {
   edit.value = h ?? null
   d.value = h ? { name: h.name, host: h.host, port: h.port, user: h.user, password: '', node: h.node ?? '', max: h.max } : { name: '', host: '', port: 3306, user: 'imperium', password: '', node: '', max: 50 }
-  busy.value = 'idle'
   open.value = true
-}
-
-function tryIt() {
-  busy.value = 'test'
-  setTimeout(() => (busy.value = 'ok'), 900)
 }
 
 function save() {
   if (!valid.value) return
-  if (live && !edit.value && !d.value.password) return toast({ title: 'Add the password', body: 'New database hosts need one.', tone: 'bad' })
-  const v = { name: d.value.name.trim(), host: d.value.host.trim(), port: d.value.port, user: d.value.user.trim(), node: d.value.node || null, max: d.value.max, ...(live && d.value.password ? { password: d.value.password } : {}) }
+  if (!edit.value && !d.value.password) return toast({ title: 'Add the password', body: 'New database hosts need one.', tone: 'bad' })
+  const v = { name: d.value.name.trim(), host: d.value.host.trim(), port: d.value.port, user: d.value.user.trim(), node: d.value.node || null, max: d.value.max, ...(d.value.password ? { password: d.value.password } : {}) }
   if (edit.value) Object.assign(edit.value, v)
   else {
-    const h = { id: Date.now(), databases: 0, engine: live ? 'MySQL' : 'MariaDB 11.4', ok: true, ...v }
+    const h = { id: Date.now(), databases: 0, engine: 'MySQL', ...v }
     dbHosts.push(h)
     toast({ title: `Added ${h.name}`, body: 'Servers can now make databases on it.', action: { label: 'Undo', run: () => dbHosts.splice(dbHosts.indexOf(h), 1) } })
   }
@@ -75,14 +53,14 @@ function remove(h: DbHost) {
     <PageHead title="Database hosts" body="MySQL, MariaDB or Postgres servers where people can make databases for plugins like LuckPerms and CoreProtect.">
       <button class="btn btn-primary" @click="start()"><Ico name="plus" class="text-[15px]" />Add host</button>
     </PageHead>
-    <Loaded id="admin-dbhosts">
+    <Loaded>
       <template #skeleton><SkelTable :cols="cols" :n="6" :rows="4" :toolbar="false" /></template>
       <Panel flush>
         <template #head><h2 class="h2">Hosts</h2><span class="num text-[12.5px] text-ink-3">{{ dbHosts.reduce((a, h) => a + h.databases, 0) }} databases in total</span></template>
         <Empty v-if="!dbHosts.length" title="No database hosts" body="Add one so people can make databases from their server settings." />
         <template v-else>
           <div class="ahead items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3" :style="{ '--cols': cols }">
-            <span>Host</span><span>Address</span><span>Linked node</span><span>Databases</span><span>Status</span><span />
+            <span>Host</span><span>Address</span><span>Linked node</span><span>Databases</span><span />
           </div>
           <TransitionGroup name="arow" tag="div">
             <div v-for="h in dbHosts" :key="h.id" class="arow items-center gap-5 border-b border-line px-4 py-3 last:border-b-0" :style="{ '--cols': cols }">
@@ -99,13 +77,8 @@ function remove(h: DbHost) {
                 <div class="num mb-1.5 text-[11.5px] text-ink-2">{{ h.databases }} of {{ h.max }}</div>
                 <Meter :value="(h.databases / h.max) * 100" />
               </div>
-              <span class="flex items-center gap-2 text-[12.5px] max-md:hidden" :class="h.ok ? 'text-ink-2' : 'text-bad'">
-                <Spin v-if="testing === h.id" :size="12" class="text-accent" />
-                <StateIcon v-else :tone="h.ok ? 'bg-good' : 'bg-bad'" />
-                {{ testing === h.id ? 'Testing' : h.ok ? 'Reachable' : 'Unreachable' }}
-              </span>
               <div class="flex justify-end">
-                <Menu :items="[{ label: 'Test connection', icon: 'activity', run: () => test(h) }, { label: 'Edit', icon: 'edit', run: () => start(h) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => remove(h) }]" />
+                <Menu :items="[{ label: 'Edit', icon: 'edit', run: () => start(h) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => remove(h) }]" />
               </div>
             </div>
           </TransitionGroup>
@@ -134,9 +107,7 @@ function remove(h: DbHost) {
       </div>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="open = false">Cancel</button>
-        <span v-if="busy === 'ok'" class="ml-auto flex items-center gap-1.5 text-[12.5px] text-good"><Ico name="check" class="text-[14px]" />Connected</span>
-        <button v-if="!live" class="btn btn-quiet h-8" :class="busy !== 'ok' && 'ml-auto'" :disabled="!valid || busy === 'test'" @click="tryIt"><Spin v-if="busy === 'test'" />Test</button>
-        <button class="btn btn-primary h-8" :class="live && 'ml-auto'" :disabled="!valid" @click="save">{{ edit ? 'Save' : 'Add host' }}</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!valid" @click="save">{{ edit ? 'Save' : 'Add host' }}</button>
       </template>
     </Dialog>
   </div>

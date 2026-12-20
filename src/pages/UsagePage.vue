@@ -6,16 +6,14 @@ import Bone from '../components/skel/Bone.vue'
 import Loaded from '../components/skel/Loaded.vue'
 import UsageChart from '../components/cross/UsageChart.vue'
 import { current } from '../lib/app/data'
-import { planOf, rangeLabel, rangeStep, usageFor, type UsagePoint, type UsageRange } from '../lib/crossgame'
-import { live, message } from '../lib/api/client'
-import { livePlan, usagePoints } from '../lib/api/usage'
+import { message } from '../lib/api/client'
+import { livePlan, rangeLabel, usagePoints, type UsagePoint, type UsageRange } from '../lib/api/usage'
 
 const srv = computed(() => current())
 const range = ref<UsageRange>('24h')
 const fetched = ref<{ key: string; points: UsagePoint[]; step: number } | null>(null)
 const failed = ref('')
-if (live)
-  watch(
+watch(
     [() => srv.value.id, range],
     ([id, r]) => {
       failed.value = ''
@@ -25,12 +23,10 @@ if (live)
     },
     { immediate: true },
   )
-const pts = computed(() => (live ? (fetched.value?.points ?? []) : usageFor(srv.value, range.value)))
-const plan = computed(() => {
-  if (!live || !fetched.value) return planOf(srv.value)
-  return { ...planOf(srv.value), ...livePlan() }
-})
-const stepSecs = computed(() => (live ? (fetched.value?.step ?? rangeStep[range.value]) : rangeStep[range.value]))
+const rangeStep: Record<UsageRange, number> = { '24h': 15 * 60, '7d': 3600, '30d': 6 * 3600 }
+const pts = computed(() => fetched.value?.points ?? [])
+const plan = computed(() => livePlan())
+const stepSecs = computed(() => fetched.value?.step ?? rangeStep[range.value])
 const times = computed(() => pts.value.map((p) => p.t))
 const span = computed(() => (times.value.at(-1) ?? 0) - (times.value[0] ?? 0))
 
@@ -75,7 +71,7 @@ const ink2 = 'var(--color-ink-2)'
       <span class="text-[12.5px]" :class="failed ? 'text-bad' : 'text-ink-2'">{{ failed || 'Sampled every minute, kept for 30 days.' }}</span>
     </div>
 
-    <Loaded id="srv-usage-history">
+    <Loaded>
       <template #skeleton>
         <div class="flex flex-col gap-4">
           <section class="sheet p-1.5"><div class="inset grid grid-cols-2 @container lg:grid-cols-4"><div v-for="i in 4" :key="i" class="space-y-2 p-4"><Bone class="h-2.5 w-16" /><Bone class="h-5 w-24" /><Bone class="h-2 w-32" /></div></div></section>

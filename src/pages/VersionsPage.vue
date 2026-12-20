@@ -13,12 +13,13 @@ import { software } from '../lib/data'
 import { buildsFor, versionsFor, type Build } from '../lib/software'
 import { toast } from '../lib/toast'
 import { current as server } from '../lib/app/data'
-import { live as apiLive, message, titleFor } from '../lib/api/client'
+import { message, titleFor } from '../lib/api/client'
 import { contentApi } from '../lib/api/content'
 import { backupsApi } from '../lib/api/server'
 
-const current = ref({ id: 'paper', version: '1.21.4', build: '232' })
-const pick = ref('paper')
+const startId = software.some((s) => s.id === server().loader) ? server().loader : 'paper'
+const current = ref({ id: startId, version: '', build: '' })
+const pick = ref(startId)
 const version = ref('')
 const build = ref('')
 const backup = ref(true)
@@ -47,7 +48,7 @@ async function loadLiveVersions() {
 }
 
 onMounted(() => {
-  if (apiLive) loadLiveVersions()
+  loadLiveVersions()
   for (const s of software)
     versionsFor(s.id)
       .then((v) => (live[s.id] = v))
@@ -99,13 +100,13 @@ const crossing = computed(() => sel.value.kind !== cur.value.kind)
 const same = computed(() => pick.value === current.value.id && version.value === current.value.version && build.value === current.value.build)
 const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 const downgrade = computed(() => sel.value.kind === cur.value.kind && cmp(version.value, current.value.version) < 0)
-const outdated = computed(() => cmp(latestOf(current.value.id) ?? '', current.value.version) > 0)
+const outdated = computed(() => !!current.value.version && cmp(latestOf(current.value.id) ?? '', current.value.version) > 0)
 
 const steps = computed(() => [backup.value ? 'Backing up the server' : null, `Downloading ${sel.value.name} ${version.value}`, 'Swapping the server jar', 'Starting up'].filter(Boolean) as string[])
 
-const switching = computed(() => apiLive && pick.value !== current.value.id)
+const switching = computed(() => pick.value !== current.value.id)
 
-async function runLive() {
+async function run() {
   const id = server().id
   const target = { id: pick.value, version: version.value, build: build.value }
   step.value = 0
@@ -124,22 +125,6 @@ async function runLive() {
   }
 }
 
-function run() {
-  if (apiLive) return runLive()
-  step.value = 0
-  const tick = () => {
-    if (step.value < steps.value.length) {
-      step.value++
-      setTimeout(tick, 900 + Math.random() * 600)
-    } else {
-      current.value = { id: pick.value, version: version.value, build: build.value }
-      toast({ title: `Now running ${sel.value.name} ${version.value}`, body: backup.value ? 'A locked backup of the old setup is in Backups.' : undefined })
-      setTimeout(() => (step.value = -1), 1400)
-    }
-  }
-  setTimeout(tick, 900)
-}
-
 const groups = ['Plugins', 'Mods', 'Vanilla', 'Proxy'] as const
 const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add-ons', Proxy: 'Links servers' }
 </script>
@@ -153,7 +138,7 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
           <button v-if="outdated" class="font-medium text-accent hover:underline" @click="((pick = current.id), (version = latestOf(current.id)))">{{ latestOf(current.id) }} is out</button>
         </span>
       </template>
-      <Loaded id="srv-versions">
+      <Loaded>
         <template #skeleton>
           <div v-for="g in groups" :key="g" class="border-b border-line last:border-b-0">
             <div class="flex items-baseline gap-2 px-4 pb-1 pt-3.5">

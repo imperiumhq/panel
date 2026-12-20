@@ -12,20 +12,28 @@ import { sshKeys, type SshKey } from '../../lib/app/account'
 import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
-import { live, message } from '../../lib/api/client'
-import { current, me, servers } from '../../lib/app/data'
+import { api, message } from '../../lib/api/client'
+import { current, servers } from '../../lib/app/data'
 import { accountApi, addSsh, loadSsh } from '../../lib/api/account'
 
-onMounted(() => live && loadSsh().catch((e) => toast({ title: 'Could not load your SSH keys', body: message(e), tone: 'bad' })))
+const loaded = ref(false)
+const sftp = ref<{ host: string; port: number; username: string; server: string } | null>(null)
 
-const sftp = computed(() => {
+onMounted(() => {
+  loadSsh()
+    .catch((e) => toast({ title: 'Could not load your SSH keys', body: message(e), tone: 'bad' }))
+    .finally(() => (loaded.value = true))
   const s = servers.length ? current() : undefined
-  const host = s?.address.split(':')[0] || location.hostname
-  const name = `${me.name}.${s?.id ?? 'server'}`
-  return { host, name, cmd: `sftp -P 2022 ${name}@${host}` }
+  if (s)
+    api
+      .get<{ host: string; port: number; username: string }>(`/servers/${encodeURIComponent(s.id)}/sftp`)
+      .then((r) => (sftp.value = { ...r, server: s.name }))
+      .catch(() => {})
 })
 
-async function addLive() {
+async function add() {
+  if (!name.value.trim() || bad.value || !key.value.trim()) return
+  busy.value = true
   try {
     await addSsh(name.value.trim(), key.value.trim())
     open.value = false
@@ -44,40 +52,20 @@ const key = ref('')
 const busy = ref(false)
 const bad = computed(() => key.value.trim().length > 0 && !/^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp\d+) [A-Za-z0-9+/=]{16,}/.test(key.value.trim()))
 
-function add() {
-  if (!name.value.trim() || bad.value || !key.value.trim()) return
-  busy.value = true
-  if (live) return addLive()
-  setTimeout(() => {
-    const fp = 'SHA256:' + Array.from({ length: 32 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 58)]).join('')
-    sshKeys.unshift({ id: Date.now(), name: name.value.trim(), fp, added: 'Today', used: 'Never' })
-    busy.value = false
-    open.value = false
-    name.value = key.value = ''
-    toast({ title: 'SSH key added', body: 'It works on every server you can open.' })
-  }, 600)
-}
-
 async function remove(k: SshKey) {
-  if (live) {
-    try {
-      await accountApi.removeSsh(String(k.id))
-      sshKeys.splice(sshKeys.indexOf(k), 1)
-      toast({ title: `Removed ${k.name}` })
-    } catch (e) {
-      toast({ title: `Could not remove ${k.name}`, body: message(e), tone: 'bad' })
-    }
-    return
+  try {
+    await accountApi.removeSsh(String(k.id))
+    sshKeys.splice(sshKeys.indexOf(k), 1)
+    toast({ title: `Removed ${k.name}` })
+  } catch (e) {
+    toast({ title: `Could not remove ${k.name}`, body: message(e), tone: 'bad' })
   }
-  const i = sshKeys.indexOf(k)
-  sshKeys.splice(i, 1)
-  toast({ title: `Removed ${k.name}`, action: { label: 'Undo', run: () => sshKeys.splice(i, 0, k) } })
 }
 </script>
 
 <template>
   <div class="grid gap-4">
-    <Loaded id="acct-ssh">
+    <Loaded :until="loaded">
       <template #skeleton>
         <div class="grid gap-4">
           <Card title="Keys" body="Add the public half of a key. We never see the private one." flush>
@@ -104,7 +92,7 @@ async function remove(k: SshKey) {
               <button class="btn btn-quiet h-8 shrink-0 px-2.5 text-[12.5px]" tabindex="-1"><Ico name="copy" class="text-[14px]" /><span class="hidden sm:inline">Copy</span></button>
             </div>
             <div class="mt-3 grid">
-              <p class="invisible col-start-1 row-start-1 text-[12.5px] leading-[19px]">In FileZilla or WinSCP, use host <span class="font-mono text-[12px]">sftp://falkenstein1.example.net:2022</span> and username <span class="font-mono text-[12px]">luckyz.smp</span>.</p>
+              <p class="invisible col-start-1 row-start-1 text-[12.5px] leading-[19px]">In FileZilla or WinSCP, use the host and username shown here.</p>
               <div class="col-start-1 row-start-1 grid content-start">
                 <div class="flex h-[19px] items-center"><Bone class="h-2.5 w-full max-w-[520px]" /></div>
               </div>
@@ -130,14 +118,11 @@ async function remove(k: SshKey) {
         </Card>
 
         <Card title="Connect with SFTP" body="Use your username and any key above. Each server has its own folder.">
-          <template v-if="live">
-            <Cmd :text="sftp.cmd" />
-            <p class="mt-3 text-[12.5px] leading-[19px] text-ink-3">In FileZilla or WinSCP, use host <span class="font-mono text-[12px] text-ink-2">sftp://{{ sftp.host }}:2022</span> and username <span class="font-mono text-[12px] text-ink-2">{{ sftp.name }}</span>. Each server's SFTP tab has its exact details.</p>
+          <template v-if="sftp">
+            <Cmd :text="`sftp -P ${sftp.port} ${sftp.username}@${sftp.host}`" />
+            <p class="mt-3 text-[12.5px] leading-[19px] text-ink-3">For {{ sftp.server }}. In FileZilla or WinSCP, use host <span class="font-mono text-[12px] text-ink-2">sftp://{{ sftp.host }}:{{ sftp.port }}</span> and username <span class="font-mono text-[12px] text-ink-2">{{ sftp.username }}</span>. Each server's SFTP tab has its own details.</p>
           </template>
-          <template v-else>
-          <Cmd text="sftp -P 2022 luckyz.smp@falkenstein1.example.net" />
-          <p class="mt-3 text-[12.5px] leading-[19px] text-ink-3">In FileZilla or WinSCP, use host <span class="font-mono text-[12px] text-ink-2">sftp://falkenstein1.example.net:2022</span> and username <span class="font-mono text-[12px] text-ink-2">luckyz.smp</span>.</p>
-          </template>
+          <p v-else class="text-[12.5px] leading-[19px] text-ink-2">Each server's SFTP tab shows its host and username.</p>
         </Card>
       </div>
     </Loaded>

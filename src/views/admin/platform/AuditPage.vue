@@ -6,30 +6,28 @@ import Loaded from '../../../components/skel/Loaded.vue'
 import Empty from '../../../components/ui/Empty.vue'
 import Menu from '../../../components/ui/Menu.vue'
 import Panel from '../../../components/ui/Panel.vue'
-import Seg from '../../../components/ui/Seg.vue'
 import Select from '../../../components/ui/Select.vue'
 import Toggle from '../../../components/ui/Toggle.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import Avatar from '../../../shell/admin/ui/Avatar.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
-import { audit, nodes, servers, settings, templates, userByName, type Audit, type AuditKind } from '../../../lib/admin/data'
-import { auditIcon, auditLabel, download } from '../../../lib/admin/ui'
+import { audit, nodes, servers, templates, userByName, type Audit, type AuditKind } from '../../../lib/admin/data'
+import { auditIcon, auditLabel } from '../../../lib/admin/ui'
 import Modal from '../../../components/ui/Modal.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
-import { ApiError, live, message } from '../../../lib/api/client'
+import { ApiError, message } from '../../../lib/api/client'
 import { adminApi, auditExportUrl, canAdmin } from '../../../lib/api/admin'
 import { ENTERPRISE_URL } from '../../../lib/admin/enterprise'
 
-const licensed = ref<boolean | null>(live ? null : true)
-const keepDays = ref<number | null>(live ? null : settings.limits.auditDays)
-const keepDraft = ref(live ? '' : String(settings.limits.auditDays))
+const licensed = ref<boolean | null>(null)
+const keepDays = ref<number | null>(null)
+const keepDraft = ref('')
 const keepBusy = ref(false)
 const keepError = ref('')
 const upsell = ref(false)
 onMounted(async () => {
-  if (!live) return
   try {
     keepDays.value = (await adminApi.retention()).days
     keepDraft.value = keepDays.value ? String(keepDays.value) : ''
@@ -47,7 +45,7 @@ async function saveKeep() {
   if (keepBusy.value) return
   keepBusy.value = true
   try {
-    keepDays.value = live ? (await adminApi.setRetention(days)).days : days
+    keepDays.value = (await adminApi.setRetention(days)).days
     toast({ title: 'Saved', body: keepDays.value ? `Entries older than ${keepDays.value} days are deleted each minute.` : 'Entries are kept forever.' })
   } catch (e) {
     keepError.value = message(e)
@@ -56,7 +54,7 @@ async function saveKeep() {
   }
 }
 const sinceOf = () => (range.value === 'all' ? undefined : new Date(Date.now() - maxAge.value * 60_000).toISOString())
-function liveExport(type: 'csv' | 'jsonl') {
+function exportAs(type: 'csv' | 'jsonl') {
   if (!licensed.value) return (upsell.value = true)
   const a = document.createElement('a')
   a.href = auditExportUrl(type, sinceOf())
@@ -121,16 +119,6 @@ function targetLink(a: Audit) {
   return null
 }
 
-function exportAs(type: 'csv' | 'json') {
-  const rows = shown.value.map((a) => ({ time: when(a).toISOString(), who: a.who, kind: a.kind, action: a.text, target: a.target ?? '', ip: a.ip ?? '', details: Object.fromEntries(a.meta ?? []) }))
-  if (type === 'json') download(`audit-${now.toISOString().slice(0, 10)}.json`, JSON.stringify(rows, null, 2))
-  else {
-    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
-    const csv = ['time,who,kind,action,target,ip,details', ...rows.map((r) => [r.time, r.who, r.kind, r.action, r.target, r.ip, JSON.stringify(r.details)].map((v) => esc(String(v))).join(','))].join('\n')
-    download(`audit-${now.toISOString().slice(0, 10)}.csv`, csv, 'text/csv')
-  }
-  toast({ title: `Exported ${rows.length} entries`, body: type.toUpperCase() })
-}
 const filtered = computed(() => kind.value !== 'all' || who.value !== 'everyone' || range.value !== 'all' || risky.value || !!q.value)
 function reset() {
   kind.value = 'all'
@@ -143,13 +131,13 @@ function reset() {
 
 <template>
   <div>
-    <PageHead title="Audit log" :body="`Everything staff and the panel itself have done, ${live ? keepText : `kept for ${settings.limits.auditDays} days`}. Nobody can edit entries.`">
-      <Menu :items="live ? [{ label: 'Export as CSV', icon: 'download', run: () => liveExport('csv') }, { label: 'Export as JSON lines', icon: 'code', run: () => liveExport('jsonl') }] : [{ label: 'Export as CSV', icon: 'download', run: () => exportAs('csv') }, { label: 'Export as JSON', icon: 'code', run: () => exportAs('json') }]" align="right">
+    <PageHead title="Audit log" :body="`Everything staff and the panel itself have done, ${keepText}. Nobody can edit entries.`">
+      <Menu :items="[{ label: 'Export as CSV', icon: 'download', run: () => exportAs('csv') }, { label: 'Export as JSON lines', icon: 'code', run: () => exportAs('jsonl') }]" align="right">
         <template #default="{ toggle }"><button class="btn btn-quiet" @click.stop="toggle()"><Ico name="download" class="text-[14px]" />Export</button></template>
       </Menu>
     </PageHead>
 
-    <Loaded id="admin-audit">
+    <Loaded>
       <template #skeleton>
         <div class="sheet">
           <div class="flex gap-2 border-b border-line px-3 py-2.5"><Bone class="h-8 w-56" /><Bone class="h-8 w-80" /></div>

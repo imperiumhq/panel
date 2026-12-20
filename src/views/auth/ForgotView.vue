@@ -6,7 +6,7 @@ import Field from '../../shell/ui/Field.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { go } from '../../lib/app/route'
 import { toast } from '../../lib/toast'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { auth } from '../../lib/api/server'
 
 const email = ref('')
@@ -36,22 +36,14 @@ async function send() {
   if (!/^\S+@\S+\.\S+$/.test(email.value)) return
   busy.value = true
   error.value = ''
-  if (live) {
-    const ok = await ask()
-    busy.value = false
-    if (ok) ((sent.value = true), cooldown())
-    return
-  }
-  setTimeout(() => {
-    busy.value = false
-    sent.value = true
-    cooldown()
-  }, 800)
+  const ok = await ask()
+  busy.value = false
+  if (ok) ((sent.value = true), cooldown())
 }
 
 async function resend() {
   cooldown()
-  if (live && !(await ask())) return toast({ title: 'Could not send another link', body: error.value, tone: 'bad' })
+  if (!(await ask())) return toast({ title: 'Could not send another link', body: error.value, tone: 'bad' })
   toast({ title: 'Sent another link', body: email.value })
 }
 onBeforeUnmount(() => clearInterval(t))
@@ -73,9 +65,8 @@ onBeforeUnmount(() => clearInterval(t))
   <AuthShell v-else title="Check your inbox">
     <template #top><button class="btn h-8 px-2.5 text-ink-2 hover:text-ink" @click="go('login')"><Ico name="arrowleft" class="text-[15px]" />Sign in</button></template>
     <template #art><Ico name="mail" class="mb-5 text-[26px] text-accent" /></template>
-    <p class="-mt-5 text-[14px] leading-[21px] text-ink-2">If <span class="font-medium text-ink">{{ email }}</span> has an account, a reset link is on its way. It works for {{ live ? 'one hour' : '30 minutes' }}.</p>
+    <p class="-mt-5 text-[14px] leading-[21px] text-ink-2">If <span class="font-medium text-ink">{{ email }}</span> has an account, a reset link is on its way. It works for one hour.</p>
     <div class="mt-7 grid gap-2">
-      <button v-if="!live" class="btn btn-primary h-10 w-full justify-center" @click="go('reset')">I have the link</button>
       <button class="btn btn-quiet h-10 w-full justify-center" :disabled="wait > 0" @click="resend">
         <span class="num">{{ wait > 0 ? `Send again in ${wait}s` : 'Send again' }}</span>
       </button>

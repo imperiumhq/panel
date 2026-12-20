@@ -1,5 +1,5 @@
 import type { IconRole } from '../../components/Ico.vue'
-import { gameLabel, gameOf, softwareOf } from '../app/games'
+import { gameOf, softwareOf } from '../app/games'
 import type { AdminNode, AuditKind, NodeStatus, ServerStatus } from './data'
 
 export const nodeDot: Record<NodeStatus, string> = { online: 'bg-good', offline: 'bg-bad', draining: 'bg-warn', updating: 'bg-accent', unlinked: 'bg-edge', maintenance: 'bg-warn' }
@@ -47,16 +47,9 @@ export function initials(n: string) {
 
 export const usageTone = (p: number) => (p > 85 ? 'bg-bad' : p > 70 ? 'bg-warn' : 'bg-ink-2')
 
-export function gameName(game: string, software?: string) {
-  const g = gameOf(game)
-  if (!g) return game
-  const sw = softwareOf(g, software)
-  return sw ? `${gameLabel(g)} · ${sw.name}` : gameLabel(g)
-}
-
 export const softwareName = (game: string, software: string) => softwareOf(gameOf(game), software)?.name ?? (software === 'spigot' ? 'Spigot' : software)
 
-export const health = (n: AdminNode) => (n.status === 'offline' || n.status === 'unlinked' ? 'bad' : n.status !== 'online' ? 'warn' : Math.max(n.cpu.at(-1) ?? 0, (n.memory ? (n.mem / n.memory) * 100 : 0), (n.disk ? (n.diskUsed / n.disk) * 100 : 0)) > 85 ? 'warn' : 'good')
+export const health = (n: AdminNode) => (n.status === 'offline' || n.status === 'unlinked' ? 'bad' : n.status !== 'online' ? 'warn' : Math.max((n.memory ? (n.mem / n.memory) * 100 : 0), (n.disk ? (n.diskUsed / n.disk) * 100 : 0)) > 85 ? 'warn' : 'good')
 
 export const hue = (s: string) => {
   let h = 0

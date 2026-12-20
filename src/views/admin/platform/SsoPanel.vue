@@ -13,26 +13,20 @@ import Row from '../../../shell/admin/ui/Row.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
 import { toast } from '../../../lib/toast'
 import { roles } from '../../../lib/admin/data'
-import { ApiError, live, message } from '../../../lib/api/client'
+import { ApiError, message } from '../../../lib/api/client'
 import { adminApi } from '../../../lib/api/admin'
 import type { ScimStatus, SsoSettings } from '../../../lib/api/contract'
 
 type Kind = 'oidc' | 'saml'
 const kind = ref<Kind>('oidc')
-const licensed = ref<boolean | null>(live ? null : true)
-const scimLicensed = ref<boolean | null>(live ? null : true)
+const licensed = ref<boolean | null>(null)
+const scimLicensed = ref<boolean | null>(null)
 const loadError = ref('')
 const errors = reactive<Record<string, string>>({})
 const busy = ref('')
 
-const sample: SsoSettings = {
-  oidc: { enabled: true, name: 'Sign in with Authentik', issuer: 'https://auth.example.net/application/o/panel', clientId: 'imperium-panel', secret: { set: true }, scopes: 'openid email profile', allowedDomains: ['example.net'], requireFor: ['example.net'], defaultRole: null },
-  saml: { enabled: false, name: '', entryPoint: '', idpIssuer: '', idpCert: '', spEntityId: '', allowedDomains: [], requireFor: [], defaultRole: null },
-  callbacks: { oidc: 'https://panel.example.net/api/auth/sso/oidc/callback', saml: 'https://panel.example.net/api/auth/sso/saml/callback', metadata: 'https://panel.example.net/api/auth/sso/saml/metadata' },
-}
-
-const saved = ref<SsoSettings | null>(live ? null : JSON.parse(JSON.stringify(sample)))
-const scim = ref<ScimStatus | null>(live ? null : { enabled: true, baseUrl: 'https://panel.example.net/api/scim/v2', createdAt: new Date(Date.now() - 864e5 * 12).toISOString(), lastUsedAt: new Date(Date.now() - 3600_000).toISOString() })
+const saved = ref<SsoSettings | null>(null)
+const scim = ref<ScimStatus | null>(null)
 const freshToken = ref('')
 
 const blank = () => ({ enabled: false, name: '', issuer: '', clientId: '', secret: '', scopes: 'openid email profile', entryPoint: '', idpIssuer: '', idpCert: '', spEntityId: '', allowed: '', require: '', defaultRole: '' })
@@ -43,10 +37,8 @@ function fill(s: SsoSettings) {
   Object.assign(d.oidc, { enabled: s.oidc.enabled, name: s.oidc.name, issuer: s.oidc.issuer, clientId: s.oidc.clientId, secret: '', scopes: s.oidc.scopes, allowed: s.oidc.allowedDomains.join(', '), require: s.oidc.requireFor.join(', '), defaultRole: s.oidc.defaultRole ?? '' })
   Object.assign(d.saml, { enabled: s.saml.enabled, name: s.saml.name, entryPoint: s.saml.entryPoint, idpIssuer: s.saml.idpIssuer, idpCert: s.saml.idpCert, spEntityId: s.saml.spEntityId, allowed: s.saml.allowedDomains.join(', '), require: s.saml.requireFor.join(', '), defaultRole: s.saml.defaultRole ?? '' })
 }
-if (!live) fill(sample)
 
 onMounted(async () => {
-  if (!live) return
   try {
     fill(await adminApi.sso())
     licensed.value = true
@@ -80,7 +72,7 @@ async function save() {
   if (busy.value) return
   busy.value = 'save'
   try {
-    if (live) fill(await adminApi.saveSso({ [k]: body(k) }))
+    fill(await adminApi.saveSso({ [k]: body(k) }))
     toast({ title: k === 'oidc' ? 'OIDC saved' : 'SAML saved', body: d[k].enabled ? 'The button shows on the sign-in page.' : 'It is off.' })
   } catch (e) {
     if (e instanceof ApiError && e.field) errors[e.field] = e.message
@@ -96,11 +88,9 @@ async function makeToken() {
   if (busy.value) return
   busy.value = 'scim'
   try {
-    if (live) {
-      const r = await adminApi.scimToken()
-      freshToken.value = r.token
-      scim.value = r
-    } else freshToken.value = 'scim_9xQ2…sample'
+    const r = await adminApi.scimToken()
+    freshToken.value = r.token
+    scim.value = r
   } catch (e) {
     toast({ title: 'Could not make a token', body: message(e), tone: 'bad' })
   } finally {
@@ -112,10 +102,8 @@ async function revoke() {
   if (busy.value) return
   busy.value = 'scim'
   try {
-    if (live) {
-      await adminApi.revokeScim()
-      scim.value = await adminApi.scim()
-    } else if (scim.value) scim.value = { ...scim.value, enabled: false, createdAt: null, lastUsedAt: null }
+    await adminApi.revokeScim()
+    scim.value = await adminApi.scim()
     freshToken.value = ''
     toast({ title: 'SCIM turned off', body: 'Your identity provider can no longer change people here.', tone: 'info' })
   } catch (e) {

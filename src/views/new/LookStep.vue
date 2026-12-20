@@ -6,7 +6,7 @@ import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Field from '../../shell/ui/Field.vue'
 import { folders } from '../../lib/app/data'
 import { gameLabel, gameOf, softwareOf } from '../../lib/app/games'
-import { draft, slug } from '../../lib/app/newserver'
+import { draft } from '../../lib/app/newserver'
 import { toast } from '../../lib/toast'
 
 const file = ref<HTMLInputElement>()
@@ -18,7 +18,6 @@ const folderOpts = folders.map((f) => ({ value: f as string, label: f }))
 function rename(v: string) {
   draft.name = v
   draft.named = true
-  draft.sub = slug(v)
 }
 
 function upload(e: Event) {

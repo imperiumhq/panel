@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import Empty from '../../../components/ui/Empty.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import ServerIcon from '../../../components/ui/ServerIcon.vue'
-import Usage from '../../../shell/admin/ui/Usage.vue'
 import { go } from '../../../lib/app/route'
 import { serversOn, userOf, type AdminNode } from '../../../lib/admin/data'
 import { serverDot, serverText, softwareName } from '../../../lib/admin/ui'
@@ -35,7 +34,7 @@ const cols = 'minmax(0,1.6fr) minmax(0,1fr) 110px minmax(0,1fr) 80px'
         </span>
         <span class="truncate text-[12.5px] text-ink-2 max-md:hidden">{{ userOf(s.owner)?.name }}</span>
         <span class="flex items-center gap-2 text-[12.5px]"><StateIcon :tone="serverDot[s.status]" />{{ serverText[s.status] }}</span>
-        <Usage class="max-md:hidden" :value="(s.memUsed / s.memory) * 100" :text="`${s.memUsed} / ${s.memory} GB`" :off="s.status !== 'running' && s.status !== 'starting'" />
+        <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.memory }} GB</span>
         <span class="num text-right font-mono text-[12px] text-ink-2 max-md:hidden">{{ s.port }}</span>
       </button>
     </template>

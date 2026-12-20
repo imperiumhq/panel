@@ -15,16 +15,15 @@ import { passkeys, sessions, type Passkey, type Session } from '../../lib/app/ac
 import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
-import { live, message } from '../../lib/api/client'
+import { message } from '../../lib/api/client'
 import { user as account } from '../../lib/api/session'
 import { accountApi, addPasskey as addLivePasskey, loadPasskeys, loadSessions, passkeyName } from '../../lib/api/account'
 
 const fail = (title: string) => (e: unknown) => toast({ title, body: message(e), tone: 'bad' })
 
+const loaded = ref(false)
 onMounted(() => {
-  if (!live) return
-  loadPasskeys().catch(fail('Could not load your passkeys'))
-  loadSessions().catch(fail('Could not load your sessions'))
+  Promise.all([loadPasskeys().catch(fail('Could not load your passkeys')), loadSessions().catch(fail('Could not load your sessions'))]).finally(() => (loaded.value = true))
 })
 
 const cur = ref('')
@@ -33,7 +32,9 @@ const again = ref('')
 const savingPw = ref(false)
 const mismatch = computed(() => again.value.length > 0 && again.value !== next.value)
 const pwReady = computed(() => cur.value && next.value.length >= 10 && again.value === next.value)
-async function savePwLive() {
+async function savePw() {
+  if (!pwReady.value) return
+  savingPw.value = true
   try {
     await accountApi.password(cur.value, next.value)
     cur.value = next.value = again.value = ''
@@ -46,32 +47,25 @@ async function savePwLive() {
   }
 }
 
-function savePw() {
-  if (!pwReady.value) return
-  savingPw.value = true
-  if (live) return savePwLive()
-  setTimeout(() => {
-    savingPw.value = false
-    cur.value = next.value = again.value = ''
-    toast({ title: 'Password changed', body: 'Other devices stay signed in.' })
-  }, 800)
-}
-
-const secret = ref('JBSW Y3DP EHPK 3PXP K4RT 7QWE')
+const secret = ref('')
 const otpUrl = ref('')
 const starting = ref(false)
 const offPass = ref('')
 const offCode = ref('')
 const offBusy = ref(false)
-const codes = ref(['7hq2k-mx9vp', 'b4n8r-2wzlt', 'c9d1f-q6yje', 'p3s7a-k0hmu', 'z5w2x-r8gnc', 'e1v6b-t4qod', 'm8j3l-y2pfa', 'g0u9h-n5ksw', 'r6t4c-v1zxe', 'k2f7y-d9wbm'])
+const codes = ref<string[]>([])
 const setup = ref<0 | 1 | 2>(0)
 const otpState = ref<'idle' | 'busy' | 'bad' | 'good'>('idle')
 const showCodes = ref(false)
+const regen = ref(false)
+const remaining = ref<number | null>(null)
+const regenPass = ref('')
+const regenCode = ref('')
+const regenBusy = ref(false)
 const turnOff = ref(false)
 const copied = ref(false)
 
 async function startSetup() {
-  if (!live) return void (setup.value = 1)
   starting.value = true
   try {
     const r = await accountApi.twoFactorStart()
@@ -85,7 +79,8 @@ async function startSetup() {
   }
 }
 
-async function checkLive(code: string) {
+async function check(code: string) {
+  otpState.value = 'busy'
   try {
     const r = await accountApi.twoFactorConfirm(code)
     codes.value = r.recoveryCodes
@@ -100,7 +95,7 @@ async function checkLive(code: string) {
   }
 }
 
-async function turnOffLive() {
+async function turnOffNow() {
   offBusy.value = true
   try {
     await accountApi.twoFactorOff(offPass.value ? { password: offPass.value } : { code: offCode.value })
@@ -125,17 +120,6 @@ function downloadCodes() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function check(code: string) {
-  otpState.value = 'busy'
-  if (live) return void checkLive(code)
-  setTimeout(() => {
-    otpState.value = 'good'
-    setTimeout(() => {
-      setup.value = 2
-      otpState.value = 'idle'
-    }, 500)
-  }, 700)
-}
 function finish() {
   me.twoFactor = true
   if (account.value) account.value.twoFactor = true
@@ -153,7 +137,8 @@ function copyCodes() {
 }
 
 const adding = ref(false)
-async function addPasskeyLive() {
+async function addPasskey() {
+  adding.value = true
   try {
     await addLivePasskey(passkeyName())
     toast({ title: 'Passkey added', body: 'You can sign in with it now.' })
@@ -165,66 +150,78 @@ async function addPasskeyLive() {
   }
 }
 
-function addPasskey() {
-  adding.value = true
-  if (live) return addPasskeyLive()
-  setTimeout(() => {
-    adding.value = false
-    passkeys.push({ id: Date.now(), name: 'Firefox on Linux', added: 'Today', used: 'Never' })
-    toast({ title: 'Passkey added', body: 'You can sign in with it now.' })
-  }, 1300)
-}
 async function removeKey(p: Passkey) {
-  if (live) {
-    try {
-      await accountApi.removePasskey(String(p.id))
-      passkeys.splice(passkeys.indexOf(p), 1)
-      toast({ title: `Removed ${p.name}` })
-    } catch (e) {
-      fail(`Could not remove ${p.name}`)(e)
-    }
-    return
+  try {
+    await accountApi.removePasskey(String(p.id))
+    passkeys.splice(passkeys.indexOf(p), 1)
+    toast({ title: `Removed ${p.name}` })
+  } catch (e) {
+    fail(`Could not remove ${p.name}`)(e)
   }
-  const i = passkeys.indexOf(p)
-  passkeys.splice(i, 1)
-  toast({ title: `Removed ${p.name}`, action: { label: 'Undo', run: () => passkeys.splice(i, 0, p) } })
 }
 const renaming = ref<Passkey | null>(null)
 const newName = ref('')
+async function rename() {
+  const p = renaming.value
+  const name = newName.value.trim()
+  renaming.value = null
+  if (!p || !name || name === p.name) return
+  try {
+    const r = await accountApi.renamePasskey(String(p.id), name)
+    p.name = r.name
+    toast({ title: 'Passkey renamed' })
+  } catch (e) {
+    fail('Could not rename the passkey')(e)
+  }
+}
+
+async function openCodes() {
+  regenPass.value = regenCode.value = ''
+  remaining.value = null
+  regen.value = true
+  try {
+    remaining.value = (await accountApi.recoveryState()).remaining
+  } catch (e) {
+    fail('Could not check your recovery codes')(e)
+  }
+}
+
+async function makeCodes() {
+  regenBusy.value = true
+  try {
+    const r = await accountApi.newRecoveryCodes(regenPass.value ? { password: regenPass.value } : { code: regenCode.value })
+    codes.value = r.recoveryCodes
+    regen.value = false
+    showCodes.value = true
+  } catch (e) {
+    fail('Could not make new codes')(e)
+  } finally {
+    regenBusy.value = false
+  }
+}
 
 async function revoke(s: Session) {
-  if (live) {
-    try {
-      await accountApi.revokeSession(String(s.id))
-      sessions.splice(sessions.indexOf(s), 1)
-      toast({ title: `Signed out ${s.browser} on ${s.os}` })
-    } catch (e) {
-      fail('Could not sign it out')(e)
-    }
-    return
+  try {
+    await accountApi.revokeSession(String(s.id))
+    sessions.splice(sessions.indexOf(s), 1)
+    toast({ title: `Signed out ${s.browser} on ${s.os}` })
+  } catch (e) {
+    fail('Could not sign it out')(e)
   }
-  const i = sessions.indexOf(s)
-  sessions.splice(i, 1)
-  toast({ title: `Signed out ${s.browser} on ${s.os}`, action: { label: 'Undo', run: () => sessions.splice(i, 0, s) } })
 }
 async function revokeOthers() {
   const gone = sessions.filter((s) => !s.current)
   if (!gone.length) return
-  if (live) {
-    const done = await Promise.allSettled(gone.map((s) => accountApi.revokeSession(String(s.id))))
-    await loadSessions().catch(() => {})
-    const n = done.filter((d) => d.status === 'fulfilled').length
-    toast({ title: `Signed out ${n} other ${n === 1 ? 'device' : 'devices'}`, tone: n === gone.length ? undefined : 'bad' })
-    return
-  }
-  sessions.splice(0, sessions.length, ...sessions.filter((s) => s.current))
-  toast({ title: `Signed out ${gone.length} other ${gone.length === 1 ? 'device' : 'devices'}`, action: { label: 'Undo', run: () => sessions.push(...gone) } })
+  const done = await Promise.allSettled(gone.map((s) => accountApi.revokeSession(String(s.id))))
+  await loadSessions().catch(() => {})
+  const n = done.filter((d) => d.status === 'fulfilled').length
+  toast({ title: `Signed out ${n} other ${n === 1 ? 'device' : 'devices'}`, tone: n === gone.length ? undefined : 'bad' })
 }
 </script>
 
 <template>
   <div class="grid gap-4">
-    <Loaded id="acct-security">
+    <Loaded :until="loaded">
       <template #skeleton>
         <div class="grid gap-4">
           <Card title="Password" body="Use at least 10 characters. A passphrase works well.">
@@ -301,10 +298,10 @@ async function revokeOthers() {
             <Ico name="phone" class="text-[16px] text-ink-3" />
             <div class="min-w-0 flex-1">
               <div class="text-[13.5px] font-medium">Authenticator app</div>
-              <div class="text-[12.5px]" :class="me.twoFactor ? 'text-good' : 'text-ink-3'">{{ me.twoFactor ? (live ? 'On' : 'On · added today') : 'Off' }}</div>
+              <div class="text-[12.5px]" :class="me.twoFactor ? 'text-good' : 'text-ink-3'">{{ me.twoFactor ? 'On' : 'Off' }}</div>
             </div>
             <template v-if="me.twoFactor">
-              <button v-if="!live" class="btn btn-quiet" @click="showCodes = true">Recovery codes</button>
+              <button class="btn btn-quiet" @click="openCodes">Recovery codes</button>
               <button class="btn text-bad hover:bg-[color-mix(in_srgb,var(--color-bad)_8%,transparent)]" @click="turnOff = true">Turn off</button>
             </template>
             <button v-else class="btn btn-dark" :disabled="starting" @click="startSetup"><Spin v-if="starting" />Set up</button>
@@ -319,7 +316,7 @@ async function revokeOthers() {
                 <div class="truncate text-[13.5px] font-medium">{{ p.name }}</div>
                 <div class="text-[12.5px] text-ink-3">Added {{ p.added }} · Last used {{ p.used.toLowerCase() }}</div>
               </div>
-              <Menu :items="live ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => removeKey(p) }] : [{ label: 'Rename', icon: 'edit', run: () => ((renaming = p), (newName = p.name)) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => removeKey(p) }]" />
+              <Menu :items="[{ label: 'Rename', icon: 'edit', run: () => ((renaming = p), (newName = p.name)) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => removeKey(p) }]" />
             </li>
             <li v-if="!passkeys.length" class="px-5 py-4 text-[13px] text-ink-3">No passkeys yet.</li>
           </ul>
@@ -353,7 +350,7 @@ async function revokeOthers() {
 
     <Modal v-if="setup === 1" title="Scan this code" body="Open your authenticator app, like 1Password, Authy or Google Authenticator, and scan it." :width="440" @close="setup = 0">
       <div class="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-        <div class="rounded-[calc(var(--r-inner)+4px)] p-1.5 shadow-[inset_0_0_0_1px_var(--color-line)]"><Qr seed="luckyz-imperium" :text="otpUrl || undefined" :size="148" /></div>
+        <div class="rounded-[calc(var(--r-inner)+4px)] p-1.5 shadow-[inset_0_0_0_1px_var(--color-line)]"><Qr v-if="otpUrl" :text="otpUrl" :size="148" /></div>
         <div class="min-w-0 flex-1 self-stretch">
           <p class="text-[12.5px] text-ink-3">Can't scan it? Type this key instead.</p>
           <button class="mt-1.5 flex w-full items-center gap-2 rounded-[var(--r-ctl)] bg-surface px-2.5 py-2 text-left font-mono text-[12px] leading-[18px] shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-accent" @click="copySecret">
@@ -377,32 +374,42 @@ async function revokeOthers() {
       </ol>
       <div class="mt-3 flex gap-2">
         <button class="btn btn-quiet h-8" @click="copyCodes"><Ico :name="copied ? 'check' : 'copy'" class="text-[14px]" :class="copied && 'text-good'" />{{ copied ? 'Copied' : 'Copy all' }}</button>
-        <button class="btn btn-quiet h-8" @click="live ? downloadCodes() : toast({ title: 'Saved imperiumhq-recovery-codes.txt' })"><Ico name="download" class="text-[14px]" />Download</button>
+        <button class="btn btn-quiet h-8" @click="downloadCodes"><Ico name="download" class="text-[14px]" />Download</button>
       </div>
       <template #foot>
-        <span class="text-[12.5px] text-ink-3">{{ setup === 2 ? 'Step 2 of 2' : 'Showing these signs you in again later' }}</span>
+        <span class="text-[12.5px] text-ink-3">{{ setup === 2 ? 'Step 2 of 2' : 'Your old codes stopped working' }}</span>
         <button v-if="setup === 2" class="btn btn-primary ml-auto" @click="finish">I saved them</button>
         <button v-else class="btn btn-primary ml-auto" @click="showCodes = false">Done</button>
       </template>
     </Modal>
 
     <Modal v-if="turnOff" title="Turn off two-step sign-in?" body="Anyone with your password could get in. We recommend keeping it on." @close="turnOff = false">
-      <form v-if="live" class="grid gap-4" @submit.prevent="turnOffLive">
+      <form class="grid gap-4" @submit.prevent="turnOffNow">
         <Field label="Your password" hint="No password on this account? Enter a code from your app instead."><Password v-model="offPass" :tall="false" class="h-9" /></Field>
         <Field v-if="!offPass" label="Or a code from your app"><input v-model="offCode" class="field h-9 font-mono" inputmode="numeric" maxlength="8" placeholder="123456" /></Field>
       </form>
       <template #foot>
         <button class="btn btn-quiet" @click="turnOff = false">Keep it on</button>
-        <button v-if="live" class="btn btn-danger ml-auto" :disabled="(!offPass && !offCode) || offBusy" @click="turnOffLive"><Spin v-if="offBusy" />Turn off</button>
-        <button v-else class="btn btn-danger ml-auto" @click="((me.twoFactor = false), (turnOff = false), toast({ title: 'Two-step sign-in is off' }))">Turn off</button>
+        <button class="btn btn-danger ml-auto" :disabled="(!offPass && !offCode) || offBusy" @click="turnOffNow"><Spin v-if="offBusy" />Turn off</button>
       </template>
     </Modal>
 
     <Modal v-if="renaming" title="Rename passkey" @close="renaming = null">
-      <input v-model="newName" class="field h-9 w-full" @keydown.enter="((renaming!.name = newName || renaming!.name), (renaming = null))" />
+      <input v-model="newName" class="field h-9 w-full" maxlength="64" @keydown.enter="rename" />
       <template #foot>
         <button class="btn btn-quiet" @click="renaming = null">Cancel</button>
-        <button class="btn btn-primary ml-auto" @click="((renaming!.name = newName || renaming!.name), (renaming = null))">Save</button>
+        <button class="btn btn-primary ml-auto" @click="rename">Save</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="regen" title="Recovery codes" :body="remaining === null ? 'Checking how many you have left.' : `You have ${remaining} unused ${remaining === 1 ? 'code' : 'codes'}. Making new ones stops the old ones from working.`" @close="regen = false">
+      <form class="grid gap-4" @submit.prevent="makeCodes">
+        <Field label="Your password" hint="No password on this account? Enter a code from your app instead."><Password v-model="regenPass" :tall="false" class="h-9" /></Field>
+        <Field v-if="!regenPass" label="Or a code from your app"><input v-model="regenCode" class="field h-9 font-mono" inputmode="numeric" maxlength="8" placeholder="123456" /></Field>
+      </form>
+      <template #foot>
+        <button class="btn btn-quiet" @click="regen = false">Cancel</button>
+        <button class="btn btn-primary ml-auto" :disabled="(!regenPass && !regenCode) || regenBusy" @click="makeCodes"><Spin v-if="regenBusy" />Make new codes</button>
       </template>
     </Modal>
   </div>

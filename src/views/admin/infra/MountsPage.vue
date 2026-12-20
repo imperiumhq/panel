@@ -56,7 +56,7 @@ function remove(m: Mount) {
     <PageHead title="Mounts" body="Share a folder from the node with servers, like pre-made maps or a modpack cache. Only the nodes and templates you pick get it.">
       <button class="btn btn-primary" @click="start()"><Ico name="plus" class="text-[15px]" />Add mount</button>
     </PageHead>
-    <Loaded id="admin-mounts">
+    <Loaded>
       <template #skeleton><SkelTable cols="minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) 32px" :n="4" :rows="3" :h="84" :toolbar="false" /></template>
       <Panel flush>
         <template #head><h2 class="h2">Mounts</h2><span class="num text-[12.5px] text-ink-3">{{ mounts.length }}</span></template>

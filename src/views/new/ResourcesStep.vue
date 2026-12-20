@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import Select from '../../components/ui/Select.vue'
 import Field from '../../shell/ui/Field.vue'
 import { gameOf, nodes, softwareOf } from '../../lib/app/games'
-import { draft, freePort } from '../../lib/app/newserver'
+import { draft } from '../../lib/app/newserver'
 
 const g = computed(() => gameOf(draft.game)!)
 const sw = computed(() => softwareOf(g.value, draft.software))
@@ -34,7 +34,6 @@ const tip = computed(() => {
 
 function setNode(id: string) {
   draft.node = id
-  if (!draft.portTouched) draft.port = freePort()
 }
 </script>
 

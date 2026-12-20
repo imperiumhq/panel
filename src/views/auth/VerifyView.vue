@@ -2,21 +2,18 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AuthShell from '../../shell/AuthShell.vue'
-import Field from '../../shell/ui/Field.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { go } from '../../lib/app/route'
 import { me } from '../../lib/app/data'
 import { toast } from '../../lib/toast'
-import { ApiError, live, message } from '../../lib/api/client'
+import { ApiError, message } from '../../lib/api/client'
 import { auth } from '../../lib/api/server'
 import { hashQuery, signedIn } from '../../lib/api/session'
 import { accountApi } from '../../lib/api/account'
 
 const wait = ref(0)
-const editing = ref(false)
-const draft = ref(me.email)
 const checking = ref(false)
-const token = live ? (hashQuery().get('token') ?? '') : ''
+const token = hashQuery().get('token') ?? ''
 const failed = ref('')
 
 async function confirmLink() {
@@ -55,7 +52,7 @@ function cooldown(s = 45) {
   clearInterval(t)
   t = setInterval(() => (wait.value > 0 ? wait.value-- : clearInterval(t)), 1000)
 }
-async function resendLive() {
+async function resend() {
   cooldown()
   try {
     await accountApi.resendVerification()
@@ -66,31 +63,27 @@ async function resendLive() {
     toast({ title: 'Could not send it', body: message(e), tone: 'bad' })
   }
 }
-function resend() {
-  if (live) return void resendLive()
-  cooldown()
-  toast({ title: 'Sent a new link', body: me.email })
-}
-function change() {
-  if (!/^\S+@\S+\.\S+$/.test(draft.value)) return
-  me.email = draft.value
-  editing.value = false
-  resend()
-}
-function verified() {
-  if (live) return recheck()
-  checking.value = true
-  setTimeout(() => {
+async function quiet() {
+  try {
+    const u = await auth.me()
+    if (!u.emailVerified) return
+    clearInterval(poll)
+    signedIn(u)
     toast({ title: 'Email verified', body: 'Your account is ready.' })
     go('home')
-  }, 900)
+  } catch {}
 }
-onMounted(() => (live ? (token ? confirmLink() : cooldown(20)) : cooldown(20)))
-onBeforeUnmount(() => clearInterval(t))
+let poll: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  if (token) return void confirmLink()
+  cooldown(20)
+  poll = setInterval(() => document.visibilityState === 'visible' && quiet(), 5000)
+})
+onBeforeUnmount(() => (clearInterval(t), clearInterval(poll)))
 </script>
 
 <template>
-  <AuthShell v-if="live && token" :title="failed ? 'That link did not work' : 'Checking your link'" :sub="failed || 'One moment.'">
+  <AuthShell v-if="token" :title="failed ? 'That link did not work' : 'Checking your link'" :sub="failed || 'One moment.'">
     <template #art><Ico :name="failed ? 'info' : 'inbox'" class="mb-5 text-[26px]" :class="failed ? 'text-bad' : 'text-accent'" /></template>
     <div v-if="!failed" class="flex items-center gap-2 text-[13px] text-ink-2"><Spin :size="13" />Confirming your email address</div>
     <button v-else class="btn btn-primary h-10 w-full justify-center" @click="go('login')">Sign in</button>
@@ -109,17 +102,9 @@ onBeforeUnmount(() => clearInterval(t))
       <span class="flex-1 text-[13px] text-ink-2">This page moves on by itself once you click the link.</span>
     </div>
 
-    <form v-if="editing" class="mt-6 grid gap-3" @submit.prevent="change">
-      <Field label="New email"><input v-model="draft" class="field h-10 text-[13.5px]" autofocus /></Field>
-      <div class="flex gap-2">
-        <button type="button" class="btn btn-quiet" @click="editing = false">Cancel</button>
-        <button class="btn btn-primary ml-auto">Send link</button>
-      </div>
-    </form>
-    <div v-else class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]">
+    <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]">
       <button class="num font-medium text-ink hover:text-accent disabled:font-normal disabled:text-ink-3" :disabled="wait > 0" @click="resend">{{ wait > 0 ? `Send again in ${wait}s` : 'Send again' }}</button>
-      <button v-if="!live" class="text-ink-3 hover:text-ink" @click="((draft = me.email), (editing = true))">Wrong address?</button>
-      <button class="ml-auto flex items-center gap-1.5 text-ink-3 hover:text-ink" @click="verified"><Spin v-if="checking" :size="12" />I clicked it</button>
+      <button class="ml-auto flex items-center gap-1.5 text-ink-3 hover:text-ink" @click="recheck"><Spin v-if="checking" :size="12" />I clicked it</button>
     </div>
   </AuthShell>
 </template>

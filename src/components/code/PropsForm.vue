@@ -7,7 +7,8 @@ import Toggle from '../ui/Toggle.vue'
 import Select from '../ui/Select.vue'
 import { getProp, setProp } from '../../lib/code'
 import { properties } from '../../lib/data'
-import { state } from '../../lib/mock'
+import { state } from '../../lib/runtime'
+import { current } from '../../lib/app/data'
 
 const props = defineProps<{ original: string }>()
 const text = defineModel<string>({ required: true })
@@ -37,7 +38,7 @@ const slots = computed(() => val('max-players'))
         <McServerIcon class="size-10" />
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline justify-between gap-3">
-            <span>Survival SMP</span>
+            <span>{{ current().name }}</span>
             <span class="flex items-center gap-2 text-[#aaa]">
               {{ state.online.length }}/{{ slots }}
               <span class="flex items-end gap-[1.5px]">

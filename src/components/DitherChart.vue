@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Sample, ServerEvent } from '../lib/mock'
+import type { Sample, ServerEvent } from '../lib/runtime'
 import { tweaks } from '../lib/tweaks'
 
 type Metric = 'cpu' | 'mem' | 'players'

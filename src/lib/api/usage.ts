@@ -1,8 +1,11 @@
-import type { UsagePoint, UsageRange } from '../crossgame'
-import type { Sample } from '../mock'
-import { limits } from '../mock'
+import { limits, type Sample } from '../runtime'
 import { api } from './client'
 import type { UsagePoint as Raw } from './contract'
+
+export type UsageRange = '24h' | '7d' | '30d'
+export type UsagePoint = { t: number; cpu: number | null; cpuMax: number | null; mem: number | null; disk: number; rx: number | null; tx: number | null; players: number | null }
+
+export const rangeLabel: Record<UsageRange, string> = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }
 
 type Reply = { range: UsageRange; stepSecs: number; points: Raw[] }
 

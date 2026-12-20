@@ -9,17 +9,17 @@ import Loaded from '../../components/skel/Loaded.vue'
 import Seg from '../../components/ui/Seg.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Select from '../../components/ui/Select.vue'
-import { ago } from '../../lib/data'
-import { allPerms as mockAll, initials, owner as mockOwner, permGroups as mockGroups, presets as mockPresets, subusers, type Role, type SubUser } from '../../lib/server'
+import { initials } from '../../lib/server'
 import { toast } from '../../lib/toast'
 import { user } from '../../lib/api/session'
-import { can, errorText, fail, fieldOf, live, livePermGroups, liveAllPerms, livePresets, settingsApi, type People } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, permGroups, allPerms, presets, settingsApi, type People } from '../../lib/api/settings'
 import type { Member } from '../../lib/api/contract'
 
-const permGroups = live ? livePermGroups : mockGroups
-const allPerms = live ? liveAllPerms : mockAll
-const presets: Record<Role, string[]> = live ? livePresets : mockPresets
-const owner = reactive({ ...mockOwner, you: true })
+type Role = keyof typeof presets
+type SubUser = { id: number; name: string; email: string; perms: string[]; pending?: boolean }
+
+const subusers = reactive<SubUser[]>([])
+const owner = reactive({ name: '', email: '', you: false })
 
 function roleOf(perms: string[]): Role | 'Custom' {
   const s = [...perms].sort().join()
@@ -27,7 +27,7 @@ function roleOf(perms: string[]): Role | 'Custom' {
   return 'Custom'
 }
 
-const ready = ref(!live)
+const ready = ref(false)
 const loadError = ref('')
 const busy = ref(false)
 const inviteErr = ref('')
@@ -36,7 +36,7 @@ const inviteEmail = reactive<Record<number, string>>({})
 
 const toSub = (m: Member): SubUser => {
   since[Number(m.id)] = m.createdAt
-  return { id: Number(m.id), name: m.user.username, email: m.user.email, perms: [...m.permissions], active: -1 }
+  return { id: Number(m.id), name: m.user.username, email: m.user.email, perms: [...m.permissions] }
 }
 
 function adopt(r: People) {
@@ -45,7 +45,7 @@ function adopt(r: People) {
   owner.you = !!r.owner && r.owner.id === user.value?.id
   const invites = r.invites.map((i, n) => {
     inviteEmail[-(n + 1)] = i.email
-    return { id: -(n + 1), name: i.email.split('@')[0]!, email: i.email, perms: [...i.permissions], active: 0, pending: true }
+    return { id: -(n + 1), name: i.email.split('@')[0]!, email: i.email, perms: [...i.permissions], pending: true }
   })
   subusers.splice(0, subusers.length, ...r.members.map(toSub), ...invites)
   if (!subusers.some((u) => u.id === selId.value)) selId.value = subusers[0]?.id ?? 0
@@ -63,7 +63,7 @@ async function reload() {
   }
 }
 
-onMounted(() => live && reload())
+onMounted(reload)
 
 const roleHint: Record<Role, string> = {
   Viewer: 'Can look around but not change anything.',
@@ -71,7 +71,7 @@ const roleHint: Record<Role, string> = {
   Admin: 'Everything except renaming or deleting the server.',
 }
 
-const selId = ref(subusers[1]?.id ?? subusers[0]?.id ?? 0)
+const selId = ref(0)
 const sel = computed(() => subusers.find((u) => u.id === selId.value))
 const draft = ref<string[]>([])
 watch(sel, (u) => (draft.value = u ? [...u.perms] : []), { immediate: true })
@@ -101,7 +101,7 @@ function groupOn(g: (typeof permGroups)[number]) {
   return g.perms.every((p) => has(p.id))
 }
 function setGroup(g: (typeof permGroups)[number], on: boolean) {
-  const ids = g.perms.map((p) => p.id)
+  const ids: string[] = g.perms.map((p) => p.id)
   draft.value = on ? [...new Set([...draft.value, ...ids])] : draft.value.filter((p) => !ids.includes(p))
 }
 
@@ -109,26 +109,19 @@ const reviewing = ref(false)
 async function save() {
   const u = sel.value
   if (!u) return
-  if (live) {
-    if (busy.value) return
-    busy.value = true
-    try {
-      const r = await settingsApi.editMember(String(u.id), allPerms.filter((p) => draft.value.includes(p)))
-      u.perms = [...r.member.permissions]
-      draft.value = [...u.perms]
-      reviewing.value = false
-      toast({ title: `Saved access for ${u.name}`, body: `They'll see the change next time the page loads.` })
-    } catch (e) {
-      fail(e, `Could not change ${u.name}'s access`)
-    } finally {
-      busy.value = false
-    }
-    return
+  if (busy.value) return
+  busy.value = true
+  try {
+    const r = await settingsApi.editMember(String(u.id), allPerms.filter((p) => draft.value.includes(p)))
+    u.perms = [...r.member.permissions]
+    draft.value = [...u.perms]
+    reviewing.value = false
+    toast({ title: `Saved access for ${u.name}`, body: `They'll see the change next time the page loads.` })
+  } catch (e) {
+    fail(e, `Could not change ${u.name}'s access`)
+  } finally {
+    busy.value = false
   }
-  const before = [...u.perms]
-  u.perms = allPerms.filter((p) => draft.value.includes(p))
-  reviewing.value = false
-  toast({ title: `Saved access for ${u.name.split(' ')[0]}`, body: `They'll see the change next time the page loads.`, action: { label: 'Undo', run: () => ((u.perms = before), (draft.value = [...before])) } })
 }
 
 const inviting = ref(false)
@@ -166,51 +159,37 @@ async function inviteLive() {
 
 function invite() {
   if (!emailOk.value || emailTaken.value || busy.value) return
-  if (live) return void inviteLive()
-  const id = Math.max(0, ...subusers.map((u) => u.id)) + 1
-  const e = email.value.trim()
-  subusers.push({ id, name: e.split('@')[0], email: e, perms: [...presets[inviteRole.value]], active: 0, pending: true })
-  inviting.value = false
-  selId.value = id
-  toast({ title: 'Invite sent', body: `${e} has 7 days to accept.`, action: { label: 'Undo', run: () => subusers.splice(subusers.findIndex((u) => u.id === id), 1) } })
+  inviteLive()
 }
 
 async function remove(u: SubUser) {
-  if (live) {
-    try {
-      await settingsApi.removeMember(u.pending ? (inviteEmail[u.id] ?? u.email) : String(u.id))
-      subusers.splice(subusers.indexOf(u), 1)
-      if (selId.value === u.id) selId.value = subusers[0]?.id ?? 0
-      toast({ title: u.pending ? 'Invite cancelled' : `Removed ${u.name}`, body: u.pending ? undefined : 'They lost access straight away.', tone: 'info' })
-    } catch (e) {
-      fail(e, u.pending ? 'Could not cancel the invite' : `Could not remove ${u.name}`)
-    }
-    return
+  try {
+    await settingsApi.removeMember(u.pending ? (inviteEmail[u.id] ?? u.email) : String(u.id))
+    subusers.splice(subusers.indexOf(u), 1)
+    if (selId.value === u.id) selId.value = subusers[0]?.id ?? 0
+    toast({ title: u.pending ? 'Invite cancelled' : `Removed ${u.name}`, body: u.pending ? undefined : 'They lost access straight away.', tone: 'info' })
+  } catch (e) {
+    fail(e, u.pending ? 'Could not cancel the invite' : `Could not remove ${u.name}`)
   }
-  const i = subusers.indexOf(u)
-  subusers.splice(i, 1)
-  if (selId.value === u.id) selId.value = subusers[0]?.id ?? 0
-  toast({ title: u.pending ? 'Invite cancelled' : `Removed ${u.name}`, body: u.pending ? undefined : 'They lost access straight away.', tone: 'info', action: { label: 'Undo', run: () => subusers.splice(i, 0, u) } })
 }
 
 function items(u: SubUser): MenuItem[] {
   return [
-    ...(u.pending ? (live ? [] : [{ label: 'Send invite again', icon: 'mail' as const, run: () => toast({ title: 'Invite sent again', body: u.email }) }]) : [{ label: 'Copy email', icon: 'copy' as const, run: () => (navigator.clipboard?.writeText(u.email).catch(() => {}), toast({ title: 'Email copied' })) }]),
-    ...(u.pending && live ? [] : [{ label: 'Edit access', icon: 'shield' as const, run: () => (selId.value = u.id) }]),
-    ...(live && !can('people.remove') ? [] : [{ sep: true, label: '' }, { label: u.pending ? 'Cancel invite' : 'Remove', icon: 'trash' as const, danger: true, run: () => remove(u) }]),
+    ...(u.pending ? [] : [{ label: 'Copy email', icon: 'copy' as const, run: () => (navigator.clipboard?.writeText(u.email).catch(() => {}), toast({ title: 'Email copied' })) }]),
+    ...(u.pending ? [] : [{ label: 'Edit access', icon: 'shield' as const, run: () => (selId.value = u.id) }]),
+    ...(!can('people.remove') ? [] : [{ sep: true, label: '' }, { label: u.pending ? 'Cancel invite' : 'Remove', icon: 'trash' as const, danger: true, run: () => remove(u) }]),
   ]
 }
 
 function seen(u: SubUser) {
   if (u.pending) return 'Invite sent'
-  if (live) return since[u.id] ? `Added ${new Date(since[u.id]!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''
-  return u.active < 15 ? 'Active now' : `Active ${ago(u.active)}`
+  return since[u.id] ? `Added ${new Date(since[u.id]!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''
 }
 </script>
 
 <template>
   <div>
-  <Loaded id="set-people" :until="ready">
+  <Loaded :until="ready">
     <template #skeleton>
       <div class="flex flex-col gap-4">
         <Panel flush>
@@ -353,7 +332,6 @@ function seen(u: SubUser) {
             <span class="min-w-0">
               <span class="flex items-center gap-1.5 font-medium">
                 <span class="truncate" :class="u.pending && 'text-ink-2'">{{ u.name }}</span>
-                <Ico v-if="u.twofa" name="lock" class="text-[12px] text-ink-3" title="Two-factor on" />
               </span>
               <span class="block truncate text-[12px] text-ink-3">{{ u.email }}</span>
             </span>
@@ -363,7 +341,7 @@ function seen(u: SubUser) {
             <span class="num block text-[12px] text-ink-3">{{ u.perms.length }} of {{ allPerms.length }} permissions</span>
           </span>
           <span class="flex items-center gap-2 text-ink-2">
-            <span class="size-1.5 rounded-full" :class="u.pending ? 'bg-warn' : u.active < 15 ? 'bg-good' : 'bg-edge'" />
+            <span class="size-1.5 rounded-full" :class="u.pending ? 'bg-warn' : 'bg-good'" />
             {{ seen(u) }}
           </span>
           <span class="flex justify-end" @click.stop><Menu :items="items(u)" /></span>
@@ -428,7 +406,7 @@ function seen(u: SubUser) {
           <template v-else>Up to date</template>
         </span>
         <button class="btn btn-quiet ml-auto h-8" :disabled="!dirty" @click="draft = [...sel.perms]">Discard</button>
-        <button class="btn btn-primary h-8" :disabled="!dirty || (live && (!can('people.edit') || !!sel?.pending))" @click="reviewing = true">Review changes</button>
+        <button class="btn btn-primary h-8" :disabled="!dirty || (!can('people.edit') || !!sel?.pending)" @click="reviewing = true">Review changes</button>
       </template>
     </Panel>
   </div>

@@ -1,86 +1,45 @@
 <script setup lang="ts">
 import StateIcon from '../../../shell/admin/ui/StateIcon.vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Seg from '../../../components/ui/Seg.vue'
 import Check from '../../../shell/ui/Check.vue'
 import Field from '../../../shell/ui/Field.vue'
-import Meter from '../../../shell/ui/Meter.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import { toast } from '../../../lib/toast'
-import { nodes, storages, type Storage, type StorageKind } from '../../../lib/admin/data'
-import { gb } from '../../../lib/admin/ui'
-import { live } from '../../../lib/api/client'
+import { storages, type Storage, type StorageKind } from '../../../lib/admin/data'
 import { SET, errorFor, saveStorages } from '../../../lib/api/admin'
 
 const kindName: Record<StorageKind, string> = { local: 'Node disk', s3: 'S3 compatible', b2: 'Backblaze B2' }
 const sel = ref(storages[0]?.id ?? '')
 const s = computed(() => storages.find((x) => x.id === sel.value))
-const users = (st: Storage) => nodes.filter((n) => n.storage === st.id)
 const secret = ref('')
 const sealed = ref(true)
 
-const testing = ref(false)
-const result = ref<null | { ok: boolean; text: string }>(null)
-watch(sel, () => ((secret.value = live ? (s.value?.sealed ? SET : '') : s.value?.kind === 'local' ? '' : 'sealed-secret-value'), (sealed.value = live ? !!s.value?.sealed : true), (result.value = null)), { immediate: true })
-function test() {
-  const st = s.value
-  if (!st) return
-  testing.value = true
-  result.value = null
-  setTimeout(() => {
-    testing.value = false
-    if (st.id === 's3') {
-      result.value = { ok: false, text: 'Wrote a test file, but reading it back took 9.8 s. Backups may time out.' }
-      st.ok = false
-    } else {
-      result.value = { ok: true, text: st.kind === 'local' ? 'The folder is writable on every node that uses it.' : `Wrote, read and deleted a test file in ${st.bucket}. 140 ms round trip.` }
-      st.ok = true
-      st.tested = 0
-    }
-  }, 1300)
-}
-
-const nodeSel = reactive<Record<string, boolean>>({})
-watch(
-  sel,
-  () => {
-    for (const n of nodes) nodeSel[n.id] = n.storage === sel.value
-  },
-  { immediate: true },
-)
+watch(sel, () => ((secret.value = s.value?.sealed ? SET : ''), (sealed.value = !!s.value?.sealed)), { immediate: true })
 
 const saving = ref(false)
 async function applyNodes() {
   const st = s.value
   if (!st) return
-  if (live) {
-    if (secret.value && secret.value !== SET) st.secret = secret.value
-    saving.value = true
-    const ok = await saveStorages()
-    saving.value = false
-    if (ok) {
-      sel.value = storages.find((x) => x.name === st.name)?.id ?? storages[0]?.id ?? ''
-      toast({ title: 'Saved', body: 'The next backups go to the new settings.' })
-    }
-    return
+  if (secret.value && secret.value !== SET) st.secret = secret.value
+  saving.value = true
+  const ok = await saveStorages()
+  saving.value = false
+  if (ok) {
+    sel.value = storages.find((x) => x.name === st.name)?.id ?? storages[0]?.id ?? ''
+    toast({ title: 'Saved', body: 'The next backups go to the new settings.' })
   }
-  const before = nodes.map((n) => [n, n.storage] as const)
-  for (const n of nodes) {
-    if (nodeSel[n.id]) n.storage = st.id
-    else if (n.storage === st.id) n.storage = 'local'
-  }
-  toast({ title: 'Saved', body: `${users(st).length} nodes back up to ${st.name}.`, action: { label: 'Undo', run: () => before.forEach(([n, v]) => (n.storage = v)) } })
 }
 
 function add() {
-  const st: Storage = { id: `s${Date.now()}`, name: 'New storage', kind: 's3', bucket: '', region: 'us-east-1', endpoint: '', keyId: '', sealed: false, used: 0, quota: 0, keepDaily: 7, keepWeekly: 4, keepMonthly: 0, maxPerServer: 10, ok: false, tested: -1 }
+  const st: Storage = { id: `s${Date.now()}`, name: 'New storage', kind: 's3', bucket: '', region: 'us-east-1', endpoint: '', keyId: '', sealed: false, keepDaily: 7, keepWeekly: 4, keepMonthly: 0, maxPerServer: 10 }
   storages.push(st)
   sel.value = st.id
 }
@@ -99,7 +58,7 @@ const retention = computed(() => {
     <PageHead title="Backup storage" body="Where server backups go. Each node sends its backups to one place. Offsite storage means a dead node loses nothing.">
       <button class="btn btn-primary" @click="add"><Ico name="plus" class="text-[15px]" />Add storage</button>
     </PageHead>
-    <Loaded id="admin-storage">
+    <Loaded>
       <template #skeleton>
         <div class="grid gap-4">
           <SkelTable cols="minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 110px" :n="4" :rows="3" :toolbar="false" />
@@ -110,7 +69,7 @@ const retention = computed(() => {
         <Panel flush>
           <template #head><h2 class="h2">Destinations</h2></template>
           <div class="ahead items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3" style="--cols: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 120px">
-            <span>Storage</span><span>Used</span><span>Nodes</span><span>Status</span>
+            <span>Storage</span><span>Backups</span><span>Nodes</span><span>Status</span>
           </div>
           <button
             v-for="st in storages"
@@ -127,16 +86,9 @@ const retention = computed(() => {
                 <span class="block truncate text-[12px] text-ink-3">{{ kindName[st.kind] }}<template v-if="st.bucket"> · <span class="font-mono text-[11.5px]">{{ st.bucket }}</span></template></span>
               </span>
             </span>
-            <span class="min-w-0 max-md:hidden">
-              <span class="num mb-1.5 block text-[11.5px] text-ink-2">{{ live ? `${st.backups ?? 0} backups` : `${gb(st.used)}${st.quota ? ` of ${gb(st.quota)}` : ''}` }}</span>
-              <Meter v-if="st.quota" :value="(st.used / st.quota) * 100" />
-              <span v-else class="block h-1 rounded-full well-fill" />
-            </span>
-            <span class="truncate text-[12.5px] text-ink-2 max-md:hidden">{{ live ? (st.isDefault ? 'Every node' : 'None') : users(st).map((n) => n.name).join(', ') || 'None yet' }}</span>
-            <span v-if="live" class="flex items-center gap-2 text-[12.5px] text-ink-2"><StateIcon :tone="st.isDefault ? 'bg-good' : 'bg-edge'" />{{ st.isDefault ? 'Default' : /^\d+$/.test(st.id) ? 'Saved' : 'Not saved' }}</span>
-            <span v-else class="flex items-center gap-2 text-[12.5px]" :class="st.ok ? 'text-ink-2' : 'text-warn'">
-              <StateIcon :tone="st.tested < 0 ? 'bg-edge' : st.ok ? 'bg-good' : 'bg-warn'" />{{ st.tested < 0 ? 'Not tested' : st.ok ? 'Working' : 'Slow' }}
-            </span>
+            <span class="num min-w-0 text-[12.5px] text-ink-2 max-md:hidden">{{ `${st.backups ?? 0} backups` }}</span>
+            <span class="truncate text-[12.5px] text-ink-2 max-md:hidden">{{ st.isDefault ? 'Every node' : 'None' }}</span>
+            <span class="flex items-center gap-2 text-[12.5px] text-ink-2"><StateIcon :tone="st.isDefault ? 'bg-good' : 'bg-edge'" />{{ st.isDefault ? 'Default' : /^\d+$/.test(st.id) ? 'Saved' : 'Not saved' }}</span>
           </button>
           <div v-if="!storages.length" class="px-4 py-8 text-center text-[12.5px] text-ink-2">No backup storage yet. Backups stay on each node’s disk until you add some.</div>
         </Panel>
@@ -144,18 +96,9 @@ const retention = computed(() => {
         <Transition name="tab" mode="out-in">
           <Panel v-if="s" :key="s.id" flush>
             <template #head><h2 class="h2">{{ s.name }}</h2></template>
-            <template #actions>
-              <button v-if="!live" class="btn btn-quiet" :disabled="testing" @click="test"><Spin v-if="testing" /><Ico v-else name="activity" class="text-[14px]" />Test connection</button>
-            </template>
-            <Transition name="tab">
-              <div v-if="result" class="flex items-start gap-3 border-b border-line px-5 py-3">
-                <Ico :name="result.ok ? 'check' : 'warning'" class="mt-px text-[15px]" :class="result.ok ? 'text-good' : 'text-warn'" />
-                <div class="text-[13px]"><span class="font-medium">{{ result.ok ? 'It works' : 'It works, but slowly' }}.</span> <span class="text-ink-2">{{ result.text }}</span></div>
-              </div>
-            </Transition>
             <div class="divide-y divide-line">
               <Row label="Name"><input v-model="s.name" class="field h-9 w-full" /></Row>
-              <Row v-if="live" label="Default" hint="Servers back up here unless their node says otherwise.">
+              <Row label="Default" hint="Servers back up here unless their node says otherwise.">
                 <Check :model-value="!!s.isDefault" @update:model-value="(v: boolean) => storages.forEach((x) => (x.isDefault = v && x.id === s!.id))">Use this one by default</Check>
               </Row>
               <Row label="Kind">
@@ -185,11 +128,6 @@ const retention = computed(() => {
                   <Field label="Weekly"><input v-model.number="s.keepWeekly" type="number" min="0" class="field num h-9" /></Field>
                   <Field label="Monthly"><input v-model.number="s.keepMonthly" type="number" min="0" class="field num h-9" /></Field>
                   <Field label="Per server"><input v-model.number="s.maxPerServer" type="number" min="1" class="field num h-9" /></Field>
-                </div>
-              </Row>
-              <Row v-if="!live" label="Nodes using it" hint="A node can send backups to one place.">
-                <div class="grid gap-2.5 sm:grid-cols-2">
-                  <Check v-for="n in nodes" :key="n.id" v-model="nodeSel[n.id]" :hint="n.storage !== s.id && n.storage ? `Now: ${storages.find((x) => x.id === n.storage)?.name}` : undefined">{{ n.name }}</Check>
                 </div>
               </Row>
             </div>

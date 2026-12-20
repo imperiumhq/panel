@@ -2,15 +2,12 @@
 import { ref } from 'vue'
 import Ico from '../Ico.vue'
 import PromptDialog from './PromptDialog.vue'
-import { close, deviceCode, done, inject, prompt } from '../../lib/prompts'
+import { close, deviceCode, done, prompt } from '../../lib/prompts'
 import { toast } from '../../lib/toast'
 
 const code = deviceCode(prompt.line)
 const url = 'https://oauth.accounts.hytale.com/device'
 const copied = ref(false)
-const busy = ref(false)
-const error = ref('')
-let tries = 0
 
 function copy() {
   copied.value = true
@@ -19,19 +16,8 @@ function copy() {
 }
 
 function check() {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  setTimeout(() => {
-    busy.value = false
-    if (tries++ === 0) {
-      error.value = 'Hytale hasn’t seen the code yet. Finish signing in on the page, then check again.'
-      return
-    }
-    done()
-    inject('INFO', '[HytaleServer] Signed in as luckyz. Token saved, the server keeps it after restarts.')
-    toast({ title: 'Signed in to Hytale', body: 'The server is online now' })
-  }, 1100)
+  done()
+  toast({ title: 'Watch the console', body: 'The server goes on by itself once Hytale accepts the code.' })
 }
 </script>
 
@@ -42,13 +28,10 @@ function check() {
     icon="login"
     tone="accent"
     confirm="I signed in"
-    busy-label="Checking"
-    :busy="busy"
-    :error="error"
     @later="close"
     @confirm="check"
   >
-    <button class="copyable group !mx-0 flex w-full items-center gap-3 rounded-[var(--r-inner)] bg-well !px-3.5 !py-3" @click="copy">
+    <button v-if="code" class="copyable group !mx-0 flex w-full items-center gap-3 rounded-[var(--r-inner)] bg-well !px-3.5 !py-3" @click="copy">
       <span class="font-mono text-[20px] font-medium tracking-[0.12em]">{{ code }}</span>
       <span class="ml-auto flex items-center gap-1.5 text-[12.5px] text-ink-2 group-hover:text-ink"><Ico :name="copied ? 'check' : 'copy'" class="text-[14px]" />{{ copied ? 'Copied' : 'Copy' }}</span>
     </button>
