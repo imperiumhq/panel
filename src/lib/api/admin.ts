@@ -31,7 +31,7 @@ import {
   type Template,
 } from '../admin/data'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, LicenseStatus, LoginStyle, Page, ScimStatus, SsoSettings } from './contract'
+import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -171,6 +171,7 @@ export const adminApi = {
   endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
   servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number }) => api.get<Page<ApiServer>>('/admin/servers', q),
+  createServer: (b: CreateServerBody) => api.post<ServerCard>('/servers', b),
   updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean; public?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
   suspendServer: (id: string, suspended: boolean, reason?: string) => api.post<ApiServer>(`/admin/servers/${enc(id)}/suspend`, { suspended, reason }),
   transferServer: (id: string, node: string, allocation?: string) => api.post<{ id: string; status: string; to: { id: string; name: string }; allocation: { ip: string; port: number } }>(`/admin/servers/${enc(id)}/transfer`, { node, allocation }),
@@ -797,6 +798,8 @@ function putServer(r: ApiServer) {
   if (s) Object.assign(s, next)
   return next
 }
+
+export const createServer = (b: CreateServerBody) => run('Could not create the server', () => adminApi.createServer(b))
 
 export async function updateServer(s: AdminServer, b: Parameters<typeof adminApi.updateServer>[1]) {
   const r = await run(`Could not save ${s.name}`, () => adminApi.updateServer(s.id, b))

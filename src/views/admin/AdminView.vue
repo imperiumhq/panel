@@ -29,6 +29,7 @@ const pages = {
   storage: lazy(() => import('./infra/StoragePage.vue')),
   servers: lazy(() => import('./servers/ServersPage.vue')),
   server: lazy(() => import('./servers/ServerPage.vue')),
+  serverNew: lazy(() => import('./servers/CreateServerPage.vue')),
   templates: lazy(() => import('./templates/TemplatesPage.vue')),
   template: lazy(() => import('./templates/TemplatePage.vue')),
   templateImport: lazy(() => import('./templates/ImportPage.vue')),
@@ -46,7 +47,7 @@ const which = computed<keyof typeof pages>(() => {
   const s = section.value
   const id = sub.value
   if (s === 'nodes') return id === 'new' ? 'nodeNew' : id ? 'node' : 'nodes'
-  if (s === 'servers') return id ? 'server' : 'servers'
+  if (s === 'servers') return id === 'new' ? 'serverNew' : id ? 'server' : 'servers'
   if (s === 'templates') return id === 'import' ? 'templateImport' : id ? 'template' : 'templates'
   if (s === 'users') return id ? 'user' : 'users'
   if (s in pages) return s as keyof typeof pages
@@ -60,7 +61,7 @@ const detail = computed(() => {
   const id = sub.value
   if (!id) return ''
   if (s === 'nodes') return id === 'new' ? 'Add a node' : (nodeOf(id)?.name ?? id)
-  if (s === 'servers') return serverOf(id)?.name ?? id
+  if (s === 'servers') return id === 'new' ? 'Create a server' : (serverOf(id)?.name ?? id)
   if (s === 'templates') return id === 'import' ? 'Import an egg' : (templateOf(id)?.name ?? id)
   if (s === 'users') return userOf(Number(id))?.name ?? id
   if (s === 'roles') return roles.find((r) => r.id === id)?.name ?? ''
