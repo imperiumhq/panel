@@ -12,6 +12,10 @@ import SideNav, { type NavGroup } from '../components/side/SideNav.vue'
 import Bell from './ui/Bell.vue'
 import Lockup from './ui/Lockup.vue'
 import Palette from './ui/Palette.vue'
+import TopBar, { type TopEntry, type TopItem } from './top/TopBar.vue'
+import ServerSwitch from './top/ServerSwitch.vue'
+import { tweaks } from '../lib/tweaks'
+import { settings, sidebar } from '../lib/plugins/registry'
 import { folders, me, notes, servers } from '../lib/app/data'
 import { go, parts, path } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
@@ -56,6 +60,24 @@ const groups = computed<NavGroup[]>(() => [
   },
 ])
 
+const top = computed(() => tweaks.layout === 'top')
+const toTop = (it: NavGroup['items'][number]): TopItem => ({ id: it.id, n: it.n, i: it.i, on: it.on, c: it.c, run: it.run })
+const accountItems = computed<TopItem[]>(() => {
+  const list = [
+    ...settings.list((e) => e.area === 'account').map((e) => ({ id: e.id, n: e.title, i: e.icon })),
+    ...sidebar.list((e) => e.area === 'account' && !!e.page).map((e) => ({ id: e.page!, n: e.label, i: e.icon })),
+  ]
+  const sel = at.value === 'account' ? (list.find((x) => x.id === parts.value[1]) ?? list[0])?.id : undefined
+  return list.map((x) => ({ ...x, on: x.id === sel, run: () => go(`account/${x.id}`) }))
+})
+const topEntries = computed<TopEntry[]>(() => {
+  const [panel, folderGroup] = groups.value
+  const out: TopEntry[] = panel!.items.map((it) => (it.id === 'account' ? { ...toTop(it), items: accountItems.value } : toTop(it)))
+  if (folderGroup && folderGroup.items.length) out.splice(1, 0, { id: 'folders', n: folderGroup.name, i: folderGroup.icon, on: false, run: () => {}, items: folderGroup.items.map(toTop) })
+  return out
+})
+const topUser = computed(() => ({ initials: me.initials, name: me.name, sub: `${me.role} · ${servers.length} ${servers.length === 1 ? 'server' : 'servers'}`, items: userMenu }))
+
 function onKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
@@ -83,6 +105,15 @@ const userMenu = [
 
 <template>
   <div v-if="nested"><slot /></div>
+  <div v-else-if="top" class="page min-h-dvh text-ink">
+    <TopBar :entries="topEntries" :user="topUser" search="Search servers and pages">
+      <template #context><ServerSwitch /></template>
+    </TopBar>
+    <main class="mx-auto max-w-[1180px] px-4 pb-24 sm:px-8">
+      <slot />
+    </main>
+    <Palette />
+  </div>
   <div v-else class="page flex min-h-dvh text-ink">
     <SideNav v-model:open="drawer" :groups="groups">
       <template #brand>
