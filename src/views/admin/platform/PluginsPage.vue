@@ -14,6 +14,7 @@ import { ext } from '../../../lib/plugins/host'
 import { absolute } from '../../../lib/plugins/http'
 import { act, blockedBy, installed, installedThemes, lastChecked, permissionInfo, pluginActions, verificationText } from '../../../lib/plugins/admin'
 import Dialog from '../../../shell/ui/Dialog.vue'
+import { ApiError } from '../../../lib/api/client'
 import { pluginsApi } from '../../../lib/plugins/http'
 import type { AdminPlugin } from '../../../lib/plugins/admin'
 
@@ -46,7 +47,15 @@ async function setPolicy(on: boolean) {
 async function checkNow() {
   if (checking.value) return
   checking.value = true
-  await act(() => pluginsApi.checkRevocations(), 'Checked the revocation list', 'Could not check the revocation list')
+  await act(
+    async () => {
+      const r = await pluginsApi.checkRevocations()
+      if (r.error) throw new ApiError(502, 'revocations_failed', r.error)
+      return r
+    },
+    'Checked the revocation list',
+    'Could not check the revocation list',
+  )
   checking.value = false
 }
 
@@ -165,7 +174,8 @@ const perms = (p: Row) => p.permissions.map((x) => permissionInfo[x]?.label ?? x
           <Toggle :model-value="policy.verifiedOnly" :disabled="policyBusy || policy.forced" aria-label="Only allow verified plugins" @update:model-value="setPolicy" />
         </div>
         <div v-if="policy.revocations.enabled" class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-3 text-[12.5px] leading-[18px] text-ink-2">
-          <span>Revocation list checked {{ lastChecked(policy.revocations.checkedAt) }}<template v-if="policy.revocations.entries">, {{ policy.revocations.entries }} {{ policy.revocations.entries === 1 ? 'entry' : 'entries' }}</template>.</span>
+          <span v-if="policy.revocations.checkedAt">Revocation list checked {{ lastChecked(policy.revocations.checkedAt) }}<template v-if="policy.revocations.entries">, {{ policy.revocations.entries }} {{ policy.revocations.entries === 1 ? 'entry' : 'entries' }}</template>.</span>
+          <span v-else>The revocation list has not been checked yet.</span>
           <button class="font-medium text-accent hover:underline disabled:opacity-60" :disabled="checking" @click="checkNow">{{ checking ? 'Checking' : 'Check now' }}</button>
           <span v-if="policy.revocations.error" class="flex basis-full items-start gap-1.5"><Ico name="warning" class="mt-[2px] shrink-0 text-[13px] text-warn" />{{ policy.revocations.error }}</span>
         </div>

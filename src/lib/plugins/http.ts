@@ -30,7 +30,7 @@ export const pluginsApi = {
   setDefault: (id: string, on: boolean) => api.put<AdminItem>(`/admin/plugins/${enc(id)}/default`, { default: on } satisfies DefaultBody),
   remove: (id: string) => api.del<{ ok: true }>(`/admin/plugins/${enc(id)}`),
   setPolicy: (b: PolicyBody) => api.put<PolicyResult>('/admin/plugins/policy', b),
-  checkRevocations: () => api.post<{ status: Policy['revocations'] }>('/admin/plugins/revocations/check', {}),
+  checkRevocations: () => api.post<{ checked: boolean; revoked: string[]; error?: string; status: Policy['revocations'] }>('/admin/plugins/revocations/check', {}),
 }
 
 export async function routeFetch(id: string, path: string, init: { method?: string; body?: unknown; query?: Record<string, string> }, signal: AbortSignal) {
