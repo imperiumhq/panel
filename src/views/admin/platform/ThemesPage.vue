@@ -12,15 +12,23 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import RadioDot from '../../../shell/ui/RadioDot.vue'
 import { ext } from '../../../lib/plugins/host'
-import { installedThemes, pluginActions, type AdminTheme } from '../../../lib/plugins/admin'
+import { blockedBy, installedThemes, pluginActions, verificationText, type AdminTheme } from '../../../lib/plugins/admin'
 import { themeState } from '../../../lib/plugins/theme'
 
-const installing = ref(false)
+const installing = ref<{ update?: string } | null>(null)
 const removing = ref<AdminTheme | null>(null)
 const busy = ref(false)
 
 const themes = computed(() => [...installedThemes.value].sort((a, b) => a.name.localeCompare(b.name)))
 const current = computed(() => themes.value.find((t) => t.defaultTheme) ?? null)
+const blocked = (t: AdminTheme) => !t.enabled && blockedBy(t, !!ext.data?.policy?.verifiedOnly)
+
+function note(t: AdminTheme): { text: string; icon: 'warning' | 'shield' | 'ban'; tone: string } {
+  const v = verificationText(t.verification)
+  if (v.revoked) return { text: `Revoked by Imperium. ${v.revoked}`, icon: 'ban', tone: 'text-bad' }
+  if (!t.enabled && t.disabledReason) return { text: t.disabledReason, icon: 'warning', tone: 'text-warn' }
+  return { text: v.detail ? `${v.text}. ${v.detail}` : v.text, icon: v.icon as 'warning' | 'shield', tone: v.tone }
+}
 
 async function run(work: () => Promise<unknown>) {
   if (busy.value) return
@@ -42,7 +50,7 @@ const toggle = (t: AdminTheme, on: boolean) => run(() => (on ? pluginActions.ena
 
 function menu(t: AdminTheme): MenuItem[] {
   return [
-    { label: 'Update', icon: 'update', run: () => (installing.value = true) },
+    { label: 'Update', icon: 'update', run: () => (installing.value = { update: t.id }) },
     { sep: true, label: '' },
     { label: 'Uninstall', icon: 'trash', danger: true, run: () => (removing.value = t) },
   ]
@@ -57,7 +65,7 @@ async function remove(t: AdminTheme) {
 <template>
   <div>
     <PageHead title="Themes" body="Change how the panel looks. Themes only set colours, fonts, corners and the logo, so they never run code.">
-      <button class="btn btn-primary" @click="installing = true"><Ico name="plus" class="text-[15px]" />Install theme</button>
+      <button class="btn btn-primary" @click="installing = {}"><Ico name="plus" class="text-[15px]" />Install theme</button>
     </PageHead>
 
     <div v-if="!ext.loaded" class="sheet p-5"><div class="grid gap-4"><Bone v-for="i in 3" :key="i" class="h-12 w-full" /></div></div>
@@ -77,7 +85,7 @@ async function remove(t: AdminTheme) {
           </button>
         </div>
         <div v-for="t in themes" :key="t.id" class="flex items-center gap-3 px-4 py-3">
-          <button role="radio" :aria-checked="current?.id === t.id" class="flex min-w-0 flex-1 items-center gap-3 text-left" :disabled="busy" @click="makeDefault(t)">
+          <button role="radio" :aria-checked="current?.id === t.id" class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default" :disabled="busy || blocked(t)" @click="makeDefault(t)">
             <RadioDot :on="current?.id === t.id" class="shrink-0" />
             <ThemeSwatch :theme="t" />
             <span class="min-w-0">
@@ -86,9 +94,13 @@ async function remove(t: AdminTheme) {
                 <span class="num shrink-0 font-mono text-[11.5px] text-ink-2">{{ t.version }}</span>
               </span>
               <span class="block truncate text-[12.5px] text-ink-2">{{ t.description || `By ${t.author?.name ?? 'an unknown author'}` }}</span>
+              <span class="mt-0.5 flex min-w-0 items-start gap-1.5 text-[12px] leading-[17px] text-ink-2">
+                <Ico :name="note(t).icon" class="mt-[2px] shrink-0 text-[12px]" :class="note(t).tone" />
+                <span class="line-clamp-2 min-w-0">{{ note(t).text }}</span>
+              </span>
             </span>
           </button>
-          <Toggle :model-value="t.enabled" :disabled="busy" :aria-label="`Let people pick ${t.name}`" @update:model-value="toggle(t, $event)" />
+          <Toggle :model-value="t.enabled" :disabled="busy || blocked(t)" :aria-label="`Let people pick ${t.name}`" @update:model-value="toggle(t, $event)" />
           <Menu :items="menu(t)" />
         </div>
       </div>
@@ -100,7 +112,7 @@ async function remove(t: AdminTheme) {
 
     <p v-if="themeState.error" class="mt-4 flex items-start gap-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-warn" />{{ themeState.error }}</p>
 
-    <InstallDialog v-if="installing" kind="theme" @close="installing = false" />
+    <InstallDialog v-if="installing" kind="theme" :update="installing.update" @close="installing = null" />
     <TypeConfirm v-if="removing" :title="`Uninstall ${removing.name}?`" body="Anyone using it goes back to the default theme." :word="removing.id" action="Uninstall" @close="removing = null" @confirm="remove(removing!)" />
   </div>
 </template>
