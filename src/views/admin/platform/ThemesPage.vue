@@ -14,13 +14,18 @@ import RadioDot from '../../../shell/ui/RadioDot.vue'
 import { ext } from '../../../lib/plugins/host'
 import { blockedBy, installedThemes, pluginActions, verificationText, type AdminTheme } from '../../../lib/plugins/admin'
 import { themeState } from '../../../lib/plugins/theme'
+import { tweaks } from '../../../lib/tweaks'
+import { demo } from '../../../lib/api/demo'
 
 const installing = ref<{ update?: string } | null>(null)
 const removing = ref<AdminTheme | null>(null)
 const busy = ref(false)
 
 const themes = computed(() => [...installedThemes.value].sort((a, b) => a.name.localeCompare(b.name)))
-const current = computed(() => themes.value.find((t) => t.defaultTheme) ?? null)
+const current = computed(() => {
+  if (demo.on && tweaks.themePackage) return tweaks.themePackage === 'none' ? null : (themes.value.find((t) => t.id === tweaks.themePackage) ?? null)
+  return themes.value.find((t) => t.defaultTheme) ?? null
+})
 const blocked = (t: AdminTheme) => !t.enabled && blockedBy(t, !!ext.data?.policy?.verifiedOnly)
 
 function note(t: AdminTheme): { text: string; icon: 'warning' | 'shield' | 'ban'; tone: string } {
@@ -39,6 +44,7 @@ async function run(work: () => Promise<unknown>) {
 
 const makeDefault = (t: AdminTheme | null) =>
   run(async () => {
+    if (demo.on) return void (tweaks.themePackage = t ? t.id : 'none')
     const was = current.value
     if ((was?.id ?? null) === (t?.id ?? null)) return
     if (!t) return void (was && (await pluginActions.setDefault(was.id, was.name, false)))
@@ -46,7 +52,7 @@ const makeDefault = (t: AdminTheme | null) =>
     await pluginActions.setDefault(t.id, t.name, true)
   })
 
-const toggle = (t: AdminTheme, on: boolean) => run(() => (on ? pluginActions.enable(t.id, t.name, []) : pluginActions.disable(t.id, t.name)))
+const toggle = (t: AdminTheme, on: boolean) => run(async () => (demo.on ? undefined : on ? pluginActions.enable(t.id, t.name, []) : pluginActions.disable(t.id, t.name)))
 
 function menu(t: AdminTheme): MenuItem[] {
   return [
@@ -69,6 +75,7 @@ async function remove(t: AdminTheme) {
     </PageHead>
 
     <div v-if="!ext.loaded" class="sheet p-5"><div class="grid gap-4"><Bone v-for="i in 3" :key="i" class="h-12 w-full" /></div></div>
+    <p v-if="demo.on" class="mb-3 text-[13px] text-ink-2">In the demo, the default theme you pick here only changes this browser. Other visitors keep their own.</p>
     <Panel v-else flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Default theme</h2>
@@ -100,7 +107,7 @@ async function remove(t: AdminTheme) {
               </span>
             </span>
           </button>
-          <Toggle :model-value="t.enabled" :disabled="busy || blocked(t)" :aria-label="`Let people pick ${t.name}`" @update:model-value="toggle(t, $event)" />
+          <Toggle :model-value="t.enabled" :disabled="busy || blocked(t) || demo.on" :aria-label="`Let people pick ${t.name}`" @update:model-value="toggle(t, $event)" />
           <Menu :items="menu(t)" />
         </div>
       </div>
