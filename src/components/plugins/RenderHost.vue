@@ -1,12 +1,25 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RenderContext } from '../../lib/plugins/sdk/protocol'
 import type { Off } from '../../lib/plugins/sdk/types'
+import { tokenVar } from '../../lib/plugins/tokens'
+import { isDark } from '../../lib/tweaks'
 
 const props = defineProps<{ render: (el: HTMLElement, ctx: RenderContext) => void | Off | Promise<void | Off>; ctx: RenderContext }>()
 const emit = defineEmits<{ fail: [string] }>()
 const el = ref<HTMLElement>()
 let off: Off | void
+
+const kit = {
+  ...Object.fromEntries(Object.entries(tokenVar).map(([k, v]) => [`--imp-${k}`, `var(${v})`])),
+  '--imp-r-ctl': 'var(--r-ctl, 7px)',
+  '--imp-r-card': 'var(--r-card, 14px)',
+  '--imp-r-inner': 'var(--r-inner, 10px)',
+  '--imp-r-sm': 'var(--r-sm, 5px)',
+  '--imp-font': 'var(--font-sans, system-ui, sans-serif)',
+  '--imp-mono': 'var(--font-mono, ui-monospace, monospace)',
+}
+const mode = computed(() => (isDark() ? 'dark' : 'light'))
 let gone = false
 
 onMounted(async () => {
@@ -28,5 +41,5 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="el" class="min-w-0" />
+  <div ref="el" class="imp-kit min-w-0" :data-mode="mode" :style="kit" />
 </template>
