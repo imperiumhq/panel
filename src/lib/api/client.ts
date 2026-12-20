@@ -21,6 +21,8 @@ function toLogin() {
 
 type Opts = { body?: unknown; query?: Record<string, string | number | boolean | undefined>; quiet401?: boolean; signal?: AbortSignal }
 
+export const apiUrl = (path: string) => (/^\/api\//.test(path) ? `${base}${path}` : path)
+
 export async function request<T = unknown>(method: string, path: string, opts: Opts = {}): Promise<T> {
   const q = opts.query ? Object.entries(opts.query).filter(([, v]) => v !== undefined) : []
   const url = `${base}/api${path}${q.length ? `?${new URLSearchParams(q.map(([k, v]) => [k, String(v)]))}` : ''}`
@@ -29,8 +31,8 @@ export async function request<T = unknown>(method: string, path: string, opts: O
     res = await fetch(url, {
       method,
       credentials: 'include',
-      headers: opts.body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      headers: opts.body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': opts.body instanceof Blob ? opts.body.type || 'application/octet-stream' : 'application/json' },
+      body: opts.body === undefined ? undefined : opts.body instanceof Blob ? opts.body : JSON.stringify(opts.body),
       signal: opts.signal,
     })
   } catch (e) {
