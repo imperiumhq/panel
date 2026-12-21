@@ -6,6 +6,7 @@ import { toast } from '../toast'
 import { ApiError, message, onAuthRoute } from './client'
 import type { Me } from './contract'
 import { auth } from './server'
+import { setupWaiting } from './setup'
 
 export const user = ref<Me | null>(null)
 export const booted = ref(false)
@@ -80,7 +81,8 @@ export async function signOut() {
   go('login')
 }
 
-export function enter(u: Me) {
+export async function enter(u: Me) {
+  const first = u.admin && (await setupWaiting())
   signedIn(u)
-  go('home')
+  go(first ? 'setup' : 'home')
 }

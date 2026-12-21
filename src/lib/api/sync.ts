@@ -9,6 +9,7 @@ import type { ServerCard } from './contract'
 import { serverApi } from './server'
 import { loadBrand } from '../brand'
 import { bootSession, user } from './session'
+import { setupWaiting } from './setup'
 import { startAppearanceSync } from './account'
 import { startNotes } from './notifications'
 
@@ -163,8 +164,10 @@ export function start() {
   startAppearanceSync()
   loadBrand()
   bootSession(async () => {
+    const waiting = user.value?.admin && (root.value === null || root.value === 'home') ? setupWaiting() : null
     await loadServers()
     openLinked()
     if (root.value === null && !servers.length) go('home')
+    if ((await waiting) && root.value === 'home') go('setup')
   }).then(follow)
 }
