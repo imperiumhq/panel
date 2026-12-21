@@ -15,9 +15,10 @@ const ready = ref(false)
 const failed = ref<string | null>(null)
 const rt = computed(() => ext.runtimes[props.owner])
 const name = computed(() => rt.value?.info.name ?? props.owner)
-const min = computed(() => (props.where.mode === 'page' ? 240 : 72))
-const shown = ref(true)
-const hidden = computed(() => props.where.mode === 'widget' && !failed.value && (!shown.value || (ready.value && height.value === 0)))
+const page = computed(() => props.where.mode === 'page')
+const size = computed(() => (page.value ? Math.max(240, height.value) : ready.value && height.value ? height.value : Math.max(72, height.value)))
+const shown = ref<boolean | null>(null)
+const hidden = computed(() => props.where.mode === 'widget' && !failed.value && (shown.value === false || (shown.value === null && ready.value && height.value === 0)))
 watch(hidden, (v) => emit('hidden', v))
 let bridge: Bridge | null = null
 
@@ -55,7 +56,7 @@ onBeforeUnmount(() => {
       :title="name"
       class="block w-full border-0 bg-transparent transition-opacity duration-150"
       :class="ready ? 'opacity-100' : 'opacity-0'"
-      :style="{ height: `${Math.max(min, height)}px` }"
+      :style="{ height: `${size}px` }"
     />
   </div>
 </template>
