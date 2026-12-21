@@ -2,10 +2,12 @@
 import { brand } from '../../lib/brand'
 
 defineProps<{ compact?: boolean }>()
+
+const version = __IMPERIUM_VERSION__
 </script>
 
 <template>
-  <a v-if="!brand.hideAttribution" href="https://imperiumpanel.com" target="_blank" rel="noopener" class="attribution text-[11.5px] text-ink-2 transition-colors hover:text-ink" :title="compact ? 'Powered by Imperium' : undefined">
+  <a v-if="!brand.hideAttribution" href="https://imperiumpanel.com" target="_blank" rel="noopener" class="attribution text-[11.5px] text-ink-2 transition-colors hover:text-ink" :title="`Imperium ${version}`">
     {{ compact ? 'Imperium' : 'Powered by Imperium' }}
   </a>
 </template>

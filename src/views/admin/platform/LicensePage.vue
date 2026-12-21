@@ -15,6 +15,7 @@ import { adminApi } from '../../../lib/api/admin'
 import { enterpriseFeatures, type LicenseStatus } from '../../../lib/api/contract'
 import { ENTERPRISE_URL, featureLabels } from '../../../lib/admin/enterprise'
 
+const version = __IMPERIUM_VERSION__
 const status = ref<LicenseStatus | null>(null)
 const loadError = ref('')
 const text = ref('')
@@ -81,7 +82,7 @@ async function remove() {
 
 <template>
   <div>
-    <PageHead title="License" body="Imperium is open source and free to run. An Enterprise license adds single sign-on, SCIM, audit export and retention, and lets you hide the Powered by Imperium label." />
+    <PageHead title="License" :body="`This panel runs Imperium ${version}. Imperium is open source and free to run. An Enterprise license adds single sign-on, SCIM, audit export and retention, and lets you hide the Powered by Imperium label.`" />
 
     <div v-if="!status && !loadError" class="sheet p-5"><Bone class="h-3 w-40" /><div class="mt-5 grid gap-4"><Bone v-for="i in 4" :key="i" class="h-3 w-full" /></div></div>
     <div v-else-if="loadError" class="sheet"><EnterpriseNote title="Could not load the license." :body="loadError" :link="false" /></div>
