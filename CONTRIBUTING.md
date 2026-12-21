@@ -106,7 +106,7 @@ UI changes follow the [design guide](docs/DESIGN.md). Read section 2 ("Never shi
 - One change per pull request, focused and small, ideally under 500 changed lines.
 - Fill in the template: what changed, why, and how you tested it.
 - UI changes need screenshots in light and dark mode, and a check at 390px wide.
-- `pnpm build` passes.
+- `pnpm test` and `pnpm build` pass. Tests live in `test/` and cover plain logic, so put rules in a small file without Vue components where you can.
 - Only maintainers merge. We squash-merge.
 
 ## License and sign-off

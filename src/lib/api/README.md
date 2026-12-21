@@ -21,7 +21,10 @@ On a panel with no admin, the sign-in page asks for the setup code the API print
 - `session.ts`: `GET /me` on load, sign in, sign out, path-style email links (`/reset?token=`, `/verify-email?token=`, `/register?invite=`, `/login?error=`, `/servers/:id`) turned into hash routes.
 - `sync.ts`: server list and server detail into `lib/app/data.ts`, limits into `lib/runtime.ts`, power, online players.
 - `console.ts`: daemon websocket into the console log, stats and uptime in `lib/runtime.ts`.
-- `files.ts`, `backups.ts`, `activity.ts`: adapters behind those pages.
+- `health.ts`: asks the open server how it is every few seconds, notices when the node or the panel goes away and tells pages when it is back (`onBack`). `../condition.ts` turns that into the words, buttons and notice on the page.
+- `files.ts`: folders and file contents, kept per server. `../docs.ts` holds open files and unsaved text by server and path. Never cache anything by path alone.
+- `filetools.ts`: uploads, archives, downloads from a link, move, copy, permissions and the trash. Long jobs are followed to their end, also after a reload.
+- `backups.ts`, `activity.ts`: adapters behind those pages.
 - `account.ts`: every account section, passkeys through `@simplewebauthn/browser`, Customize tweaks synced to `PUT /me/appearance`.
 - `notifications.ts`: the bell and the Notifications page.
 - `create.ts`: template and node catalog for New server, `POST /servers`, waiting for the install.
@@ -36,14 +39,16 @@ On a panel with no admin, the sign-in page asks for the setup code the API print
 
 ## Not available yet
 
-These pages or parts show "Not available yet" or are left out until the API has a route for them.
+These pages or parts are left out until the API has a route for them. Worlds and FiveM resources need no route of their own: they read the server's files.
 
 | Page | Needs |
 | --- | --- |
 | Performance | TPS, tick times and lag sources |
-| Worlds | list, reset, swap and upload worlds |
 | Rust wipes, Rust framework | wipe now and wipe schedules, install or switch Oxide and Carbon |
-| FiveM resources, recipes, server build | resource list and install, recipe install, FXServer artifacts |
+| FiveM recipes, server build | recipe install, FXServer artifacts |
+| Import from SFTP or FTP | a node job that lists and copies from another host |
+| Stop an install | a route for the node's `install/abort` |
+| Delete one item from the trash | a route for the node's `files/trash/:id` |
 | Bedrock (Geyser, packs, worlds) | a Bedrock route |
 | Admin: template store, domains, integrations, API keys, announcements, webhooks, activity, backups | their `/admin/*` routes. Pages marked `soon` in `lib/admin/areas/` stay out of the sidebar until then |
 | Backup schedule and offsite storage per server | backups run from Automation; per-server backup settings need a route |
