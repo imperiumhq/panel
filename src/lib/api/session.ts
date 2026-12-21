@@ -1,7 +1,8 @@
 import { ref } from 'vue'
 import { guest, me } from '../app/data'
 import { policy } from '../app/policy'
-import { go, root } from '../app/route'
+import { pageFor, renamedPage } from '../app/links'
+import { go, query, root } from '../app/route'
 import { toast } from '../toast'
 import { ApiError, message, onAuthRoute } from './client'
 import type { Me } from './contract'
@@ -32,34 +33,17 @@ export function signedIn(u: Me) {
   policy.staff = !u.admin && !!u.adminRole?.permissions.length
 }
 
-const pathRoutes: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => string][] = [
-  [/^\/reset\/?$/, (_, q) => `reset?token=${encodeURIComponent(q.get('token') ?? '')}`],
-  [/^\/verify-email\/?$/, (_, q) => `verify?token=${encodeURIComponent(q.get('token') ?? '')}`],
-  [/^\/register\/?$/, (_, q) => `signup?invite=${encodeURIComponent(q.get('invite') ?? '')}&email=${encodeURIComponent(q.get('email') ?? '')}`],
-  [/^\/login\/?$/, (_, q) => (q.get('twoFactor') ? '2fa' : `login${q.get('error') ? `?error=${encodeURIComponent(q.get('error')!)}` : ''}`)],
-  [/^\/servers\/([^/]+)\/?$/, (m) => `servers/${m[1]}`],
-  [/^\/account\/(.+)$/, (m, q) => `account/${m[1]}${q.size ? `?${q}` : ''}`],
-]
-
-function adoptPathLinks() {
-  const q = new URLSearchParams(location.search)
-  for (const [re, to] of pathRoutes) {
-    const m = location.pathname.match(re)
-    if (m) {
-      history.replaceState(null, '', `/#/${to(m, q)}`)
-      window.dispatchEvent(new HashChangeEvent('hashchange'))
-      return
-    }
-  }
+function adoptLinks() {
+  const to = location.pathname === '/' ? renamedPage(location.hash) : pageFor(`${location.pathname}${location.search}`)
+  if (!to) return
+  history.replaceState(null, '', `/#/${to}`)
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
-export function hashQuery() {
-  const i = location.hash.indexOf('?')
-  return new URLSearchParams(i >= 0 ? location.hash.slice(i + 1) : '')
-}
+export const hashQuery = () => new URLSearchParams(query.value)
 
 export async function bootSession(after: () => Promise<void>) {
-  adoptPathLinks()
+  adoptLinks()
   try {
     signedIn(await auth.me())
     if (root.value === 'admin' && (policy.admin || policy.staff)) booted.value = true
