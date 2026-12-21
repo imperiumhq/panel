@@ -10,6 +10,7 @@ import { go } from '../../lib/app/route'
 import { signOut, user } from '../../lib/api/session'
 import { canAdmin } from '../../lib/api/admin'
 import { openCustomize } from '../../lib/app/ui'
+import { canCustomize } from '../../lib/customize'
 import Attribution from '../ui/Attribution.vue'
 import UserBar from '../ui/UserBar.vue'
 import { tweaks } from '../../lib/tweaks'
@@ -76,12 +77,12 @@ function groupItems(g: NavGroup) {
 }
 const shownGroups = computed(() => adminGroups.value.filter((g) => g.id === 'overview' || groupItems(g).length))
 
-const userMenu = [
+const userMenu = computed(() => [
   { label: 'Your account', icon: 'players' as const, run: () => go('account/profile') },
-  { label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize },
+  ...(canCustomize.value ? [{ label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize }] : []),
   { sep: true, label: '' },
   { label: 'Sign out', icon: 'logout' as const, run: () => signOut() },
-]
+])
 
 watch(
   () => props.open,

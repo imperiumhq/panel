@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import Logo from '../components/ui/Logo.vue'
 import ServerIcon from '../components/ui/ServerIcon.vue'
+import { canChange } from '../lib/customize'
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue'
 import Attribution from './ui/Attribution.vue'
 import Dither from './ui/Dither.vue'
@@ -49,7 +50,7 @@ const state = (s: { status: string; players: number | null }) => (s.status === '
         <button class="rounded-[var(--r-ctl)]" @click="go('login')"><Lockup v-if="style !== 'minimal'" /><img v-else-if="logo" :src="logo" alt="" class="h-[26px] max-w-[104px] object-contain" /><Logo v-else :size="26" /></button>
         <div class="ml-auto flex items-center gap-3">
           <slot name="top" />
-          <ThemeSwitch />
+          <ThemeSwitch v-if="canChange('mode')" />
         </div>
       </header>
 

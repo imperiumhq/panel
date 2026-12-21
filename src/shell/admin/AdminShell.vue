@@ -9,6 +9,7 @@ import Palette from '../ui/Palette.vue'
 import TopBar, { type TopEntry } from '../top/TopBar.vue'
 import { me } from '../../lib/app/data'
 import { openCustomize, palette } from '../../lib/app/ui'
+import { canChange, canCustomize } from '../../lib/customize'
 import { adminGroups, section } from '../../lib/admin/nav'
 import { canAdmin } from '../../lib/api/admin'
 import { signOut } from '../../lib/api/session'
@@ -72,7 +73,7 @@ const topUser = computed(() => ({
   sub: user.value && !user.value.admin && user.value.adminRole ? `${user.value.adminRole.name} · staff` : 'Owner · signed in as admin',
   items: [
     { label: 'Your account', icon: 'players' as const, run: () => go('account/profile') },
-    { label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize },
+    ...(canCustomize.value ? [{ label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize }] : []),
     { sep: true, label: '' },
     { label: 'Sign out', icon: 'logout' as const, run: () => signOut() },
   ],
@@ -128,7 +129,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </template>
           </nav>
           <div class="ml-auto flex shrink-0 items-center gap-1">
-            <ThemeSwitch class="mr-1.5 hidden sm:flex" />
+            <ThemeSwitch v-if="canChange('mode')" class="mr-1.5 hidden sm:flex" />
             <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex" @click="go('home')"><Ico name="home" class="text-[15px]" />My servers</button>
             <Bell />
           </div>

@@ -16,6 +16,7 @@ import { go } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
 import { policy } from '../lib/app/policy'
 import { openCustomize } from '../lib/app/ui'
+import { canCustomize } from '../lib/customize'
 import Attribution from '../shell/ui/Attribution.vue'
 import UserBar from '../shell/ui/UserBar.vue'
 import type { MenuItem } from './ui/Menu.vue'
@@ -39,7 +40,7 @@ const groups = computed<NavGroup[]>(() => sidebarGroups('server', serverGroups).
 const userMenu = computed<MenuItem[]>(() => [
   { label: 'Your account', icon: 'players', run: () => go('account/profile') },
   ...(policy.admin || policy.staff ? [{ label: 'Admin', icon: 'shield', run: () => go('admin') } as MenuItem] : []),
-  { label: 'Customize', icon: 'palette', kbd: '.', run: openCustomize },
+  ...(canCustomize.value ? [{ label: 'Customize', icon: 'palette', kbd: '.', run: openCustomize } as MenuItem] : []),
   { sep: true, label: '' },
   { label: 'Sign out', icon: 'logout', run: () => signOut() },
 ])

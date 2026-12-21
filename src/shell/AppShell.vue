@@ -21,6 +21,7 @@ import { go, parts, path } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
 import { policy } from '../lib/app/policy'
 import { folder, openCustomize, palette } from '../lib/app/ui'
+import { canChange, canCustomize } from '../lib/customize'
 
 const props = defineProps<{ crumbs?: string[]; host?: boolean }>()
 
@@ -76,7 +77,7 @@ const topEntries = computed<TopEntry[]>(() => {
   if (folderGroup && folderGroup.items.length) out.splice(1, 0, { id: 'folders', n: folderGroup.name, i: folderGroup.icon, on: false, run: () => {}, items: folderGroup.items.map(toTop) })
   return out
 })
-const topUser = computed(() => ({ initials: me.initials, name: me.name, sub: `${me.role} · ${servers.length} ${servers.length === 1 ? 'server' : 'servers'}`, items: userMenu }))
+const topUser = computed(() => ({ initials: me.initials, name: me.name, sub: `${me.role} · ${servers.length} ${servers.length === 1 ? 'server' : 'servers'}`, items: userMenu.value }))
 
 function onKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -94,13 +95,13 @@ if (props.host)
     { immediate: true },
   )
 
-const userMenu = [
+const userMenu = computed(() => [
   { label: 'Profile', icon: 'players' as const, run: () => go('account/profile') },
   { label: 'Security', icon: 'shield' as const, run: () => go('account/security') },
-  { label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize },
+  ...(canCustomize.value ? [{ label: 'Customize', icon: 'palette' as const, kbd: '.', run: openCustomize }] : []),
   { sep: true, label: '' },
   { label: 'Sign out', icon: 'logout' as const, run: () => signOut() },
-]
+])
 </script>
 
 <template>
@@ -173,7 +174,7 @@ const userMenu = [
           </template>
           <div class="ml-auto flex items-center gap-1">
             <button class="icon-btn size-8 sm:hidden" title="Search" @click="palette = true"><Ico name="search" class="text-[17px]" /></button>
-            <ThemeSwitch class="mr-1.5 hidden sm:flex" />
+            <ThemeSwitch v-if="canChange('mode')" class="mr-1.5 hidden sm:flex" />
             <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex"><Ico name="docs" class="text-[15px]" />Docs</button>
             <Bell />
           </div>

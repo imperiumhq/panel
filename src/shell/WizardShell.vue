@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Ico from '../components/Ico.vue'
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue'
+import { canChange } from '../lib/customize'
 import LogoAnimated from './ui/LogoAnimated.vue'
 
 const props = defineProps<{ label: string; steps: { name: string; sub?: string }[]; at: number; reached: number; title: string; body?: string; hold?: boolean; reveal?: boolean; hideBrand?: boolean }>()
@@ -17,7 +18,7 @@ const done = (i: number) => i < props.reached && i !== props.at
         <span data-brand="top" :class="hideBrand && 'invisible'"><LogoAnimated still :size="22" /></span>
         <div class="iq-rise ml-auto flex items-center gap-3" style="--d: 40ms">
           <slot name="top" />
-          <ThemeSwitch />
+          <ThemeSwitch v-if="canChange('mode')" />
         </div>
       </div>
       <div class="h-px lg:hidden">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../../components/Ico.vue'
+import { canChange } from '../../lib/customize'
 import ThemeSwitch from '../../components/ui/ThemeSwitch.vue'
 import type { MenuItem } from '../../components/ui/Menu.vue'
 import Bell from '../ui/Bell.vue'
@@ -126,7 +127,7 @@ onBeforeUnmount(() => {
           <span class="hidden xl:inline">{{ search ?? 'Search' }}</span>
           <span class="kbd kbd-combo ml-auto hidden xl:inline-flex">⌘K</span>
         </button>
-        <ThemeSwitch class="mx-1 hidden xl:flex" />
+        <ThemeSwitch v-if="canChange('mode')" class="mx-1 hidden xl:flex" />
         <Bell />
         <button v-if="back" class="btn h-8 px-2.5 text-ink-2 hover:text-ink" :title="back.n" @click="back.run()">
           <Ico :name="back.i" class="text-[15px]" /><span class="hidden xl:inline">{{ back.n }}</span>
@@ -219,7 +220,7 @@ onBeforeUnmount(() => {
             </button>
             <div class="flex h-10 items-center gap-3 px-2.5 text-[14px] font-medium text-ink-2">
               <span class="flex-1">Theme</span>
-              <ThemeSwitch />
+              <ThemeSwitch v-if="canChange('mode')" />
             </div>
           </div>
 

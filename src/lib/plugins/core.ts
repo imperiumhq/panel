@@ -4,6 +4,7 @@ import { canCreate, canImport } from '../app/policy'
 import { go, openServer } from '../app/route'
 import { signOut } from '../api/session'
 import { openCustomize } from '../app/ui'
+import { canChange, canCustomize } from '../customize'
 import { managePages, pagesFor } from '../features'
 import { pages as corePages, type CorePage } from '../nav'
 import { state } from '../runtime'
@@ -101,9 +102,9 @@ palette.add({
 palette.add({ id: 'import', items: () => (canImport.value ? [item({ id: 'p-import', group: 'Admin', label: 'Import from Pterodactyl', icon: 'swap', run: () => go('import') })] : []) })
 palette.add({
   id: 'actions',
-  items: () => [
-    { id: 'a-theme', group: 'Actions', label: tweaks.theme === 'dark' ? 'Switch to light' : 'Switch to dark', icon: tweaks.theme === 'dark' ? 'sun' : 'moon', run: () => (tweaks.theme = tweaks.theme === 'dark' ? 'light' : 'dark') },
-    { id: 'a-custom', group: 'Actions', label: 'Customize the panel', icon: 'palette', run: () => openCustomize() },
+  items: (): PaletteItem[] => [
+    ...(canChange('mode') ? [item({ id: 'a-theme', group: 'Actions', label: tweaks.theme === 'dark' ? 'Switch to light' : 'Switch to dark', icon: tweaks.theme === 'dark' ? 'sun' : 'moon', run: () => (tweaks.theme = tweaks.theme === 'dark' ? 'light' : 'dark') })] : []),
+    ...(canCustomize.value ? [item({ id: 'a-custom', group: 'Actions', label: 'Customize the panel', icon: 'palette', run: () => openCustomize() })] : []),
     { id: 'a-out', group: 'Actions', label: 'Sign out', icon: 'logout', run: () => signOut() },
   ],
 })

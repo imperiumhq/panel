@@ -28,6 +28,7 @@ import { go } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
 import { policy } from '../lib/app/policy'
 import { openCustomize, palette } from '../lib/app/ui'
+import { canChange, canCustomize } from '../lib/customize'
 import { ext } from '../lib/plugins/host'
 import { serverGroups } from '../lib/plugins/core'
 
@@ -47,7 +48,7 @@ const topUser = computed(() => ({
   items: [
     { label: 'Your account', icon: 'players', run: () => go('account/profile') },
     ...(policy.admin || policy.staff ? [{ label: 'Admin', icon: 'shield', run: () => go('admin') } as MenuItem] : []),
-    { label: 'Customize', icon: 'palette', kbd: '.', run: openCustomize },
+    ...(canCustomize.value ? [{ label: 'Customize', icon: 'palette', kbd: '.', run: openCustomize } as MenuItem] : []),
     { sep: true, label: '' },
     { label: 'Sign out', icon: 'logout', run: () => signOut() },
   ] as MenuItem[],
@@ -105,7 +106,7 @@ onBeforeUnmount(() => {
           <Ico name="right" class="text-[14px] text-ink-3/60" />
           <span class="font-medium">{{ title }}</span>
           <div class="ml-auto flex items-center gap-1">
-            <ThemeSwitch class="mr-1.5 hidden sm:flex" />
+            <ThemeSwitch v-if="canChange('mode')" class="mr-1.5 hidden sm:flex" />
             <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex"><Ico name="docs" class="text-[15px]" />Docs</button>
             <button class="icon-btn size-8" title="Notifications"><Ico name="bell" class="text-[17px]" /></button>
           </div>
