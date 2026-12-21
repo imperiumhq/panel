@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { currentId, serverById } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
-import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'
+import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Losses, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'
 import { user } from './session'
 
 const s = (id = currentId.value) => `/servers/${encodeURIComponent(id)}`
@@ -57,7 +57,7 @@ export const settingsApi = {
   putState: (key: StateKey, value: Record<string, unknown>, id?: string) => api.put<StateSaved>(`${s(id)}/game-state/${key}`, { value }),
   switchGame: (b: { template: string; keepFiles: boolean; backupFirst: boolean; version?: string }) => api.post<{ status: string; game: string; software: string; task?: string }>(`${s()}/game`, b),
   split: (b: { name: string; memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; template?: string }) => api.post<{ child: SplitChild; parent: SplitLimits }>(`${s()}/split`, b),
-  merge: (child: string) => api.del<{ parent: SplitLimits }>(`${s()}/split/${encodeURIComponent(child)}`),
+  merge: (child: string, locked = false) => api.del<{ parent: SplitLimits }>(`${s()}/split/${encodeURIComponent(child)}${locked ? '?locked=1' : ''}`),
   repos: () => api.get<{ items: Repo[]; limit: number }>(`${s()}/github`),
   addRepo: (b: Record<string, unknown>) => api.post<{ repo: GitRepo; secret: string }>(`${s()}/github`, b),
   editRepo: (id: string, b: Record<string, unknown>) => api.put<{ repo: GitRepo }>(`${s()}/github/${id}`, b),
@@ -65,7 +65,8 @@ export const settingsApi = {
   deploy: (id: string) => api.post<Deploy>(`${s()}/github/${id}/deploy`),
   newSecret: (id: string) => api.post<{ secret: string }>(`${s()}/github/${id}/secret`),
   deploys: (repo?: string) => api.get<{ items: Deploy[] }>(`${s()}/github/deploys`, { repo }),
-  remove: (id = currentId.value, force = false) => api.del<{ waiting?: unknown } | undefined>(`${s(id)}${force ? '?force=1' : ''}`),
+  losses: (id = currentId.value) => api.get<Losses>(`${s(id)}/losses`),
+  remove: (id: string, opts: { force?: boolean; locked?: boolean } = {}) => api.del<{ waiting?: unknown } | undefined>(`${s(id)}?${new URLSearchParams({ ...(opts.force ? { force: '1' } : {}), ...(opts.locked ? { locked: '1' } : {}) })}`),
   detail: (id = currentId.value) => api.get<Server>(s(id)),
 }
 

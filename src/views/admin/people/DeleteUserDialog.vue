@@ -38,7 +38,7 @@ async function remove() {
       </button>
       <Select v-if="choice === 'move'" v-model="to" class="ml-7 h-9 w-[calc(100%-28px)]" :options="people" searchable />
       <button type="button" role="radio" :aria-checked="choice === 'delete'" class="flex items-start gap-2.5 py-1 text-left text-[13px]" @click="choice = 'delete'">
-        <RadioDot :on="choice === 'delete'" class="mt-px" /><span>Delete them too<span class="block text-[12.5px] leading-[18px] text-ink-2">With their files and databases. This can not be undone.</span></span>
+        <RadioDot :on="choice === 'delete'" class="mt-px" /><span>Delete them too<span class="block text-[12.5px] leading-[18px] text-ink-2">With their files, databases and backups, also the locked ones. This can not be undone.</span></span>
       </button>
     </div>
   </TypeConfirm>

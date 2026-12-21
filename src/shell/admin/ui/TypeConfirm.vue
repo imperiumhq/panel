@@ -3,10 +3,10 @@ import { computed, ref } from 'vue'
 import Ico, { type IconRole } from '../../../components/Ico.vue'
 import Dialog from '../../ui/Dialog.vue'
 
-const props = withDefaults(defineProps<{ title: string; body?: string; word: string; action: string; danger?: boolean; icon?: IconRole }>(), { danger: true, icon: 'trash' })
+const props = withDefaults(defineProps<{ title: string; body?: string; word: string; action: string; danger?: boolean; hold?: boolean; icon?: IconRole }>(), { danger: true, icon: 'trash' })
 const emit = defineEmits<{ close: []; confirm: [] }>()
 const typed = ref('')
-const ok = computed(() => typed.value.trim() === props.word)
+const ok = computed(() => !props.hold && typed.value.trim() === props.word)
 </script>
 
 <template>

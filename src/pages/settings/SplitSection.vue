@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
+import Losses from '../../components/cross/Losses.vue'
 import Menu from '../../components/ui/Menu.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
@@ -10,7 +11,7 @@ import GamePicker from '../../components/cross/GamePicker.vue'
 import { current } from '../../lib/app/data'
 import { gameLabel, gameOf } from '../../lib/app/games'
 import { toast } from '../../lib/toast'
-import { can, detail, errorText, fail, fieldOf, loadDetail, settingsApi, templates, type SplitLimits } from '../../lib/api/settings'
+import { can, detail, errorText, fail, fieldOf, isOwner, loadDetail, settingsApi, templates, type SplitLimits } from '../../lib/api/settings'
 import { onBack } from '../../lib/api/health'
 import type { TemplateChoice } from '../../lib/api/contract'
 import { loadServers } from '../../lib/api/sync'
@@ -104,6 +105,9 @@ const asking = ref(false)
 const creating = ref(false)
 const merging = ref<Child | null>(null)
 const mergeBusy = ref(false)
+const agreed = ref(false)
+const looked = ref(false)
+watch(merging, () => (agreed.value = looked.value = false))
 
 async function createLive() {
   creating.value = true
@@ -145,7 +149,7 @@ async function merge() {
   if (!k || mergeBusy.value) return
   mergeBusy.value = true
   try {
-    const res = await settingsApi.merge(k.id)
+    const res = await settingsApi.merge(k.id, isOwner() && agreed.value)
     limits.value = res.parent
     liveKids.value = liveKids.value.filter((x) => x !== k)
     merging.value = null
@@ -256,9 +260,10 @@ async function merge() {
     </Modal>
 
     <Modal v-if="merging" :title="`Delete ${merging.name}?`" :body="`Its files are removed and its resources go back to ${srv.name}. This cannot be undone.`" @close="!mergeBusy && (merging = null)">
+      <Losses v-if="isOwner()" v-model="agreed" :load="async () => [await settingsApi.losses(merging!.id)]" @ready="looked = true" />
       <template #foot>
         <button class="btn btn-quiet h-8" :disabled="mergeBusy" @click="merging = null">Cancel</button>
-        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="mergeBusy" @click="merge"><Ico name="trash" class="text-[14px]" />{{ mergeBusy ? 'Deleting…' : 'Delete server' }}</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="mergeBusy || (isOwner() && !(looked && agreed))" @click="merge"><Ico name="trash" class="text-[14px]" />{{ mergeBusy ? 'Deleting…' : 'Delete server' }}</button>
       </template>
     </Modal>
   </div>

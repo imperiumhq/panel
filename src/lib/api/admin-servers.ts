@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import { api, ApiError, message } from './client'
-import type { Activity, Page, ServerTask } from './contract'
+import type { Activity, Losses, Page, ServerTask } from './contract'
 import { poke, putServer, run, type ApiServer, type ApiTemplateVar, type ServerChange } from './admin'
 import type { Port } from '../admin/ports'
 import type { Signal } from '../admin/server-notes'
@@ -20,7 +20,7 @@ export type ServerDetail = ApiServer & {
   nodeSays: NodeSays | null
   task: ServerTask | null
   tasks: ServerTask[]
-  move: { stage: 'stopping' | 'packing' | 'sending' | 'done' | 'failed'; bytes: number } | null
+  move: { stage: 'stopping' | 'packing' | 'sending' | 'done' | 'failed'; bytes: number; pct?: number } | null
   splits: { id: string; name: string }[]
   transfers: Move[]
 }
@@ -50,7 +50,12 @@ export const serversApi = {
   reinstall: (id: string) => api.post<{ task: string }>(at(id, '/reinstall')),
   installed: (id: string) => api.post<{ status: null }>(at(id, '/installed')),
   send: (id: string) => api.post<Sent>(at(id, '/sync')),
-  remove: (id: string, force = false) => api.del<{ deleted: number; waiting: number }>(`${at(id)}${force ? '?force=1' : ''}`),
+  losses: async (ids: string[]) => {
+    const out: Losses[] = []
+    for (let i = 0; i < ids.length; i += 50) out.push(...(await api.get<{ items: Losses[] }>('/admin/servers/losses', { ids: ids.slice(i, i + 50).join(',') })).items)
+    return out
+  },
+  remove: (id: string, opts: { force?: boolean; locked?: boolean } = {}) => api.del<{ deleted: number; waiting: number }>(`${at(id)}?${new URLSearchParams({ ...(opts.force ? { force: '1' } : {}), ...(opts.locked ? { locked: '1' } : {}) })}`),
   move: (id: string, node: string, allocation?: string) => api.post<{ to: { id: string; name: string }; allocation: { ip: string; port: number } }>(at(id, '/transfer'), { node, allocation }),
   variables: (id: string) => api.get<{ variables: ServerVariable[] }>(at(id, '/variables')),
   saveVariables: (id: string, variables: Record<string, string>) => api.put<{ variables: ServerVariable[]; synced: boolean }>(at(id, '/variables'), { variables }),
