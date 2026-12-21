@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
-import { palette } from '../../lib/app/ui'
+import { palette, paletteText } from '../../lib/app/ui'
 import { CORE, palette as registry, type PaletteItem } from '../../lib/plugins/registry'
 import '../../lib/plugins/core'
 import { root } from '../../lib/app/route'
@@ -10,7 +10,7 @@ import { find, grouped } from '../../lib/admin/find'
 
 type Item = PaletteItem
 
-const q = ref('')
+const q = paletteText
 const active = ref(0)
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
