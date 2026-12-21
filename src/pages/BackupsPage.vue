@@ -24,6 +24,7 @@ const server = currentId.value
 const backups = computed(() => all.filter((b) => !b.making))
 const asked = ref(false)
 const running = computed(() => asked.value || all.some((b) => b.making))
+const pct = computed(() => all.find((b) => b.making)?.pct ?? null)
 const restoring = ref<{ id: number; step: number } | null>(null)
 const confirm = ref<Backup | null>(null)
 const wipe = ref(false)
@@ -66,7 +67,7 @@ schedulesApi
 onBack(() => lb.loadBackups(server))
 const kept = computed(() => `${backups.value.length}${limits.backups ? ` of ${limits.backups}` : ''}`)
 
-const poll = setInterval(() => document.visibilityState === 'visible' && lb.moving() && !restoring.value && lb.refreshBackups(server), 4000)
+const poll = setInterval(() => document.visibilityState === 'visible' && (asked.value || lb.moving()) && !restoring.value && lb.refreshBackups(server), 4000)
 
 async function make(name: string, lock: boolean) {
   asked.value = true
@@ -197,7 +198,8 @@ onBeforeUnmount(() => clearInterval(poll))
             <span class="size-4 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
             <div class="min-w-0 flex-1">
               <div class="text-[13px] font-medium">Backing up the server</div>
-              <div class="text-[12.5px] leading-[18px] text-ink-2">The server keeps running. Big servers take a few minutes, and you can leave this page.</div>
+              <span v-if="pct !== null" class="well-fill my-1.5 block h-1.5 overflow-hidden rounded-full"><span class="block h-full rounded-full bg-accent transition-[width] duration-150" :style="{ width: `${pct}%` }" /></span>
+              <div class="num text-[12.5px] leading-[18px] text-ink-2">{{ pct === null ? '' : `${pct}% packed. ` }}The server keeps running. Big servers take a few minutes, and you can leave this page.</div>
             </div>
           </div>
         </Transition>
