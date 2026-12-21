@@ -55,7 +55,7 @@ Without mail set up, the API prints verify, reset and invite links to its consol
 pnpm build
 ```
 
-This type-checks with `vue-tsc` and builds. It has to pass before you open a pull request.
+This type-checks with `vue-tsc` and builds. It has to pass before you open a pull request. `pnpm typecheck` runs only the first half, which is the quick way to find a wrong type or an import of a file that is not there.
 
 ## The API contract
 
