@@ -80,7 +80,7 @@ function create(name = 'Manual backup', lock = false) {
   make(name, lock).then((b) => b && toast({ title: 'Backup finished', body: b.upload ? `${size(b.size)}. It goes to ${b.upload.storage} next.` : `${size(b.size)}, stored on the node.` }))
 }
 
-const steps = ['Putting files back']
+const putting = computed(() => !!restoring.value || backups.some((b) => b.busy))
 
 function restore() {
   const b = confirm.value
@@ -133,7 +133,7 @@ onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
     <div class="flex min-w-0 flex-col gap-4">
       <Panel title="Backups" flush>
         <template #actions>
-          <button class="btn btn-primary" :disabled="!!running || !!restoring" @click="openStart">
+          <button class="btn btn-primary" :disabled="!!running || putting" @click="openStart">
             <Ico name="plus" class="text-[15px]" />{{ running ? 'Backing up' : 'Back up now' }}
           </button>
         </template>
@@ -258,7 +258,7 @@ onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
         <div v-for="(g, gi) in groups" :key="g.name">
           <div class="border-b border-line px-4 pb-1.5 text-[12px] font-medium text-ink-3" :class="gi ? 'pt-4' : 'pt-2.5'">{{ g.name }}</div>
           <TransitionGroup name="row" tag="div" class="divide-y divide-line border-b border-line">
-            <div v-for="b in g.items" :key="b.id" class="group flex min-h-[60px] items-center gap-4 px-4 py-2.5" :class="restoring?.id === b.id && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
+            <div v-for="b in g.items" :key="b.id" class="group flex min-h-[60px] items-center gap-4 px-4 py-2.5" :class="(restoring?.id === b.id || b.busy) && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
               <Ico :name="b.offsite ? 'cloud' : 'server'" class="text-[17px] text-ink-3" />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 text-[13px] font-medium">
@@ -270,15 +270,19 @@ onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
                   <Ico name="warning" class="mt-px text-[13px]" :class="b.upload.state === 'failed' ? 'text-bad' : 'text-warn'" />
                   <span class="min-w-0 break-words">{{ b.upload.error }} <button v-if="b.upload.state === 'failed'" type="button" class="font-medium text-ink underline underline-offset-2" @click="send(b)">Try again</button></span>
                 </div>
+                <div v-if="b.restoreError" class="mt-1 flex items-start gap-1.5 text-[12px] leading-[17px] text-ink-2">
+                  <Ico name="warning" class="mt-px text-[13px] text-bad" />
+                  <span class="min-w-0 break-words">The last restore did not finish. {{ b.restoreError }}</span>
+                </div>
               </div>
-              <div v-if="restoring?.id === b.id" class="flex items-center gap-2.5 text-[12.5px] text-ink-2">
+              <div v-if="restoring?.id === b.id || b.busy" class="flex items-center gap-2.5 text-[12.5px] text-ink-2">
                 <span class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-                {{ steps[restoring.step] }}
+                Putting files back
               </div>
               <template v-else>
                 <span class="num w-20 text-right text-[12.5px] text-ink-2">{{ size(b.size) }}</span>
                 <div class="flex w-[124px] items-center justify-end gap-1">
-                  <button class="btn btn-quiet h-8 opacity-0 transition-opacity group-hover:opacity-100" :disabled="!!restoring || !!running" @click="((confirm = b), (wipe = false), (safety = true))">Restore</button>
+                  <button class="btn btn-quiet h-8 opacity-0 transition-opacity group-hover:opacity-100" :disabled="putting || !!running" @click="((confirm = b), (wipe = false), (safety = true))">Restore</button>
                   <Menu :items="items(b)" />
                 </div>
               </template>
@@ -300,7 +304,7 @@ onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
       </div>
     </Panel>
 
-    <Modal v-if="confirm" :title="`Restore the backup from ${ago(confirm.ago)}?`" :body="`${confirm.name}, ${size(confirm.size)}. The server stops while files are put back.`" @close="confirm = null">
+    <Modal v-if="confirm" :title="`Restore the backup from ${ago(confirm.ago)}?`" :body="`${confirm.name}, ${size(confirm.size)}. Stop the server first. It stays off while files are put back.`" @close="confirm = null">
       <div class="divide-y divide-line rounded-[var(--r-inner)] shadow-[0_0_0_1px_var(--color-line)]">
         <label class="flex cursor-pointer items-center gap-4 px-3.5 py-3">
           <span class="min-w-0 flex-1">

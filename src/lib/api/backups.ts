@@ -20,6 +20,7 @@ export const toRow = (b: Backup): Row => ({
   offsite: !!b.offsite,
   upload: b.upload ?? null,
   busy: b.restore?.state === 'running',
+  restoreError: b.restore?.state === 'failed' ? (b.restore.error ?? 'It stopped without a reason.') : undefined,
   locked: b.locked,
 })
 
