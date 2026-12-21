@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
+import LimitsCard from './LimitsCard.vue'
 import Head from '../../components/ui/Head.vue'
 import Modal from '../../shell/ui/Dialog.vue'
 import Select from '../../components/ui/Select.vue'
@@ -175,6 +176,7 @@ async function cancelChange() {
         </Card>
       </div>
     </Loaded>
+    <LimitsCard />
 
     <Modal v-if="changing" title="Change your email" body="We will send a link to the new address. Your email only changes once you click it." @close="changing = false">
       <form class="grid gap-4" @submit.prevent="sendChange">

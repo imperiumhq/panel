@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import Brand from '../../shell/ui/Brand.vue'
 import Card from '../../shell/ui/Card.vue'
 import Spin from '../../shell/ui/Spin.vue'
@@ -8,6 +8,7 @@ import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
 import { message } from '../../lib/api/client'
+import { loadMethods, methods } from '../../lib/api/methods'
 import { hashQuery } from '../../lib/api/session'
 import { accountApi, loadConnections } from '../../lib/api/account'
 
@@ -23,7 +24,10 @@ const linkErrors: Record<string, string> = {
   oauth_already_linked: 'You already connected an account from there. Disconnect it first.',
 }
 
+const shown = computed(() => connections.filter((c) => c.as || methods.value?.oauth.includes(c.id)))
+
 onMounted(() => {
+  loadMethods()
   loadConnections()
     .catch((e) => toast({ title: 'Could not load your connections', body: message(e), tone: 'bad' }))
     .finally(() => (loaded.value = true))
@@ -56,7 +60,7 @@ function connect(c: (typeof connections)[number]) {
 </script>
 
 <template>
-  <Loaded :until="loaded">
+  <Loaded :until="loaded && !!methods">
     <template #skeleton>
       <Card title="Sign-in accounts" body="Sign in with any account connected here. Your admin decides which ones are offered." flush>
         <ul class="divide-y divide-line">
@@ -69,14 +73,12 @@ function connect(c: (typeof connections)[number]) {
             <Bone class="h-8" :class="i === 3 ? 'w-[76px]' : 'w-[88px]'" />
           </li>
         </ul>
-        <template #foot>
-          <span class="text-[12.5px] leading-[18px] text-ink-3">Discord also links your roles if your community uses the Discord bot.</span>
-        </template>
       </Card>
     </template>
-    <Card title="Sign-in accounts" body="Sign in with any account connected here. Your admin decides which ones are offered." flush>
-      <ul class="divide-y divide-line">
-        <li v-for="c in connections" :key="c.id" class="flex items-center gap-3.5 px-5 py-3.5">
+    <Card title="Sign-in accounts" body="Sign in with any account connected here." flush>
+      <p v-if="!shown.length" class="px-5 py-5 text-[13px] leading-[19px] text-ink-2">This panel does not offer Discord, GitHub or Google. An admin can turn them on under Settings, Sign-in.</p>
+      <ul v-else class="divide-y divide-line">
+        <li v-for="c in shown" :key="c.id" class="flex items-center gap-3.5 px-5 py-3.5">
           <Brand :name="c.id" :size="20" />
           <div class="min-w-0 flex-1">
             <div class="text-[13.5px] font-medium">{{ c.name }}</div>
@@ -86,9 +88,6 @@ function connect(c: (typeof connections)[number]) {
           <button v-else class="btn btn-quiet" :disabled="busy === c.id" @click="connect(c)"><Spin v-if="busy === c.id" />Connect</button>
         </li>
       </ul>
-      <template #foot>
-        <span class="text-[12.5px] leading-[18px] text-ink-3">Discord also links your roles if your community uses the Discord bot.</span>
-      </template>
     </Card>
   </Loaded>
 </template>
