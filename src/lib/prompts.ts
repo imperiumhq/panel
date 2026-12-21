@@ -34,11 +34,15 @@ const rules: Rule[] = [
 
 const kinds: PromptKind[] = ['license', 'eula', 'java', 'gslt', 'steamDisk', 'pidLimit', 'hytale']
 const liveRules = ref<Rule[] | null>(null)
+const waiting: LogLine[] = []
+let asking = false
 let rulesFor = ''
 
 async function loadRules(id: string) {
   rulesFor = id
   liveRules.value = null
+  waiting.length = 0
+  asking = true
   try {
     const list = await promptsApi.list(id)
     if (rulesFor !== id) return
@@ -47,6 +51,11 @@ async function loadRules(id: string) {
       .map((r) => ({ kind: r.id as PromptKind, games: 'any' as const, match: r.patterns.flatMap((p) => { try { return [new RegExp(p, r.flags)] } catch { return [] } }), whileRunning: r.whileRunning }))
   } catch {
     if (rulesFor === id) liveRules.value = null
+  } finally {
+    if (rulesFor === id) {
+      asking = false
+      check(waiting.splice(0))
+    }
   }
 }
 
@@ -83,6 +92,7 @@ function fits(r: Rule) {
 function check(fresh: LogLine[]) {
   if (!promptSettings.enabled) return
   if (prompt.open) return
+  if (asking) return void waiting.splice(0, waiting.length, ...[...waiting, ...fresh].slice(-500))
   for (const l of fresh) {
     const list = liveRules.value ?? rules
     const hit = list.find((r) => fits(r) && !dismissed.has(keyOf(r.kind)) && (r.whileRunning || state.power !== 'running') && r.match.some((m) => m.test(l.text)))
