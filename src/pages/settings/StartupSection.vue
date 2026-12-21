@@ -4,16 +4,20 @@ import Ico from '../../components/Ico.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Bone from '../../components/skel/Bone.vue'
 import Loaded from '../../components/skel/Loaded.vue'
+import Rows from '../../components/skel/Rows.vue'
+import Empty from '../../components/ui/Empty.vue'
 import Seg from '../../components/ui/Seg.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
-import { current, power } from '../../lib/runtime'
+import { current } from '../../lib/runtime'
+import { live, onBack, restartNow } from '../../lib/api/health'
+import { ruleOf, ruleProblem, type Rule } from '../../lib/rules'
 import { copy } from '../../lib/server'
 import { toast } from '../../lib/toast'
 import { current as srvNow } from '../../lib/app/data'
 import { can, errorText, fail, fieldOf, loadDetail, settingsApi, type StartupVar } from '../../lib/api/settings'
 
-type Variable = { key: string; label: string; desc: string; value: string; rule: 'number' | 'text' | 'bool'; min?: number; max?: number; editable: boolean }
+type Variable = { key: string; label: string; desc: string; value: string; rule: Rule; editable: boolean }
 
 const variables = reactive<Variable[]>([])
 const startup = reactive({ image: '', memory: 0, cpu: 0 })
@@ -27,22 +31,9 @@ const liveImages = ref<{ value: string; label: string; hint: string }[]>([])
 const required = reactive<Record<string, boolean>>({})
 const serverErr = reactive<Record<string, string>>({})
 const saving = ref(false)
-let quiet = true
-
-function ruleOf(v: StartupVar): Pick<Variable, 'rule' | 'min' | 'max'> {
-  const r = v.rules
-  if (/(^|\|)boolean(\||$)/.test(r) && ['true', 'false'].includes(v.value)) return { rule: 'bool' }
-  if (/(^|\|)(integer|numeric)(\||$)/.test(r)) {
-    const between = r.match(/between:(-?\d+),(-?\d+)/)
-    const min = r.match(/(^|\|)min:(-?\d+)/)
-    const max = r.match(/(^|\|)max:(-?\d+)/)
-    return { rule: 'number', min: between ? Number(between[1]) : min ? Number(min[2]) : undefined, max: between ? Number(between[2]) : max ? Number(max[2]) : undefined }
-  }
-  return { rule: 'text' }
-}
 
 function adopt(list: StartupVar[]) {
-  variables.splice(0, variables.length, ...list.map((v) => ({ key: v.env, label: v.name, desc: v.description, value: v.value, editable: v.editable, ...ruleOf(v) })))
+  variables.splice(0, variables.length, ...list.map((v) => ({ key: v.env, label: v.name, desc: v.description, value: v.value, editable: v.editable, rule: ruleOf(v.rules, v.value) })))
   for (const k of Object.keys(draft)) delete draft[k]
   for (const v of list) {
     draft[v.env] = v.value
@@ -50,36 +41,27 @@ function adopt(list: StartupVar[]) {
   }
 }
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try {
     const [r, srv] = await Promise.all([settingsApi.startup(), loadDetail()])
     adopt(r.variables)
     liveTemplate.value = r.startup
     liveImages.value = r.images.map((i) => ({ value: i.image, label: i.label, hint: i.image }))
+    if (r.image && !r.images.some((i) => i.image === r.image)) liveImages.value.unshift({ value: r.image, label: r.image.split('/').at(-1)!, hint: 'Set by an admin' })
     startup.image = r.image
     startup.memory = r.memoryMiB
     if (srv) startup.cpu = srv.limits.cpuPct
+    ready.value = true
   } catch (e) {
     loadError.value = errorText(e)
-  } finally {
-    ready.value = true
-    setTimeout(() => (quiet = false))
   }
-})
-
-function error(v: Variable) {
-  if (serverErr[v.key]) return serverErr[v.key]
-  const val = (draft[v.key] ?? '').trim()
-  if (!val && required[v.key]) return 'This one is needed.'
-  if (!val) return ''
-  if (v.rule === 'number') {
-    if (!/^\d+$/.test(val)) return 'Whole numbers only.'
-    const n = Number(val)
-    if (v.min !== undefined && n < v.min) return `At least ${v.min}.`
-    if (v.max !== undefined && n > v.max) return `At most ${v.max}.`
-  }
-  return ''
 }
+onMounted(load)
+onBack(() => !ready.value && load())
+
+const error = (v: Variable) => serverErr[v.key] || (writable(v) ? ruleProblem(v.rule, draft[v.key] ?? '', !!required[v.key]) : '')
+const writable = (v: Variable) => v.editable && can('startup.write')
 
 watch(draft, () => Object.keys(serverErr).forEach((k) => delete serverErr[k]))
 
@@ -112,7 +94,7 @@ async function saveLive() {
   try {
     const r = await settingsApi.variables(Object.fromEntries(changed.value.map((v) => [v.key, draft[v.key] ?? ''])))
     adopt(r.variables)
-    toast({ title: 'Startup saved', body: 'It takes effect on the next restart.', action: { label: 'Restart', run: () => power('restart') } })
+    toast({ title: 'Startup saved', body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It takes effect on the next restart.', action: r.synced === false ? undefined : restartNow() })
   } catch (e) {
     const f = fieldOf(e).replace(/^variables\./, '')
     if (f && f in draft) serverErr[f] = errorText(e)
@@ -131,129 +113,40 @@ function reset() {
   variables.forEach((v) => (draft[v.key] = v.value))
 }
 
-let lastImage = startup.image
-watch(
-  () => startup.image,
-  async (img) => {
-    if (quiet || img === lastImage) return void (lastImage = img)
-    const before = lastImage
-    try {
-      await settingsApi.image(img)
-      lastImage = img
-    } catch (e) {
-      fail(e, 'Could not change the image')
-      quiet = true
-      startup.image = before
-      setTimeout(() => (quiet = false))
-      return
-    }
-    toast({ title: `Switched to ${imageLabel.value}`, body: 'Restart to use it.', action: { label: 'Restart', run: () => power('restart') } })
-  },
-)
+const swapping = ref(false)
+async function setImage(img: string | undefined) {
+  if (!img || img === startup.image || swapping.value) return
+  const before = startup.image
+  startup.image = img
+  swapping.value = true
+  try {
+    const r = await settingsApi.image(img)
+    toast({ title: `Switched to ${imageLabel.value}`, body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It is used from the next restart.', action: r.synced === false ? undefined : restartNow() })
+  } catch (e) {
+    startup.image = before
+    fail(e, 'Could not change the image')
+  } finally {
+    swapping.value = false
+  }
+}
 
-const memUsed = computed(() => current.value.mem * 1024)
-const cpuUsed = computed(() => current.value.cpu)
+const memUsed = computed(() => (live() ? current.value.mem * 1024 : 0))
+const cpuUsed = computed(() => (live() ? current.value.cpu : 0))
 const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the template offers. Restart to use it.' : ''))
 </script>
 
 <template>
-  <Loaded :until="ready">
+  <Loaded :until="ready || !!loadError">
     <template #skeleton>
       <div class="flex flex-col gap-4">
-        <Panel flush>
-          <template #head>
-            <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Startup command</h2>
-            <span class="text-[12.5px] text-ink-3">Set by the template</span>
-          </template>
-          <template #actions>
-            <Seg
-              :model-value="view"
-              :options="[
-                { id: 'template', label: 'With variables' },
-                { id: 'resolved', label: 'As it runs' },
-              ]"
-            />
-          </template>
-          <div class="p-4">
-            <div class="overflow-hidden rounded-[var(--r-inner)] bg-ground shadow-[0_0_0_1px_var(--color-line)]">
-              <div class="flex h-10 items-center gap-2 border-b border-line pl-3.5 pr-1.5">
-                <Bone class="size-3.5" />
-                <Bone class="h-2.5 w-16" />
-                <Bone class="h-2.5 w-20" />
-                <button class="btn btn-quiet ml-auto h-7 px-2.5 text-[12px]" disabled><Ico name="copy" class="text-[13px]" />Copy</button>
-              </div>
-              <p class="relative px-3.5 py-3 font-mono text-[12.5px] leading-[22px] [overflow-wrap:anywhere]">
-                <span class="invisible">$ {{ template }}</span>
-                <span class="absolute inset-x-3.5 top-3 flex h-[22px] items-center"><Bone class="h-2.5 w-3/5" /></span>
-              </p>
-            </div>
-          </div>
-        </Panel>
-
-        <div class="grid grid-cols-1 items-start gap-4 @[1000px]:grid-cols-[minmax(0,1fr)_380px]">
-          <Panel flush>
-            <template #head>
-              <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Variables</h2>
-              <span class="text-[12.5px] text-ink-3">Hover one in the command to find it here</span>
-            </template>
-            <div class="divide-y divide-line">
-              <div v-for="v in variables" :key="v.key" class="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 px-4 py-3.5">
-                <div class="relative min-w-0">
-                  <div class="invisible">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[13px] font-medium">{{ v.label }}</span>
-                      <span class="font-mono text-[11.5px]">{{ v.key }}</span>
-                    </div>
-                    <p class="mt-0.5 text-[12px] leading-[17px]">{{ v.desc }}</p>
-                  </div>
-                  <div class="absolute inset-x-0 top-0">
-                    <div class="flex h-[1lh] items-center gap-2 text-[13px]"><Bone class="h-2.5 w-24" /><Bone class="h-2 w-28 max-w-[40%]" /></div>
-                    <div class="mt-0.5 flex h-[17px] items-center"><Bone class="h-2 w-4/5" /></div>
-                  </div>
-                </div>
-                <div v-if="v.rule === 'bool'" class="flex h-8 items-center justify-end gap-2.5"><Bone class="h-2.5 w-16" /><Bone class="h-5 w-[34px] !rounded-full" /></div>
-                <div v-else class="field flex items-center"><Bone class="h-2.5 w-24" /></div>
-              </div>
-            </div>
-            <template #foot>
-              <span class="pl-2 text-[12px] text-ink-3">Applies on the next restart</span>
-              <button class="btn btn-quiet ml-auto h-8" disabled>Discard</button>
-              <button class="btn btn-primary h-8" disabled>Save</button>
-            </template>
-          </Panel>
-
-          <div class="grid items-start gap-4 @[640px]:grid-cols-2 @[1000px]:grid-cols-1">
-            <div class="flex flex-col gap-4">
-              <Panel title="Java" flush>
-                <div class="p-4">
-                  <div class="field flex w-full items-center"><Bone class="h-2.5 w-20" /></div>
-                  <p class="mt-2 text-[12px] leading-[17px] text-ink-3">Minecraft 1.21.4 needs Java 21 or newer.</p>
-                </div>
-              </Panel>
-
-              <Panel title="Limits" flush>
-                <template #actions><button class="btn h-7 px-2 text-[12px] text-ink-3" disabled>Change plan</button></template>
-                <div class="divide-y divide-line text-[13px]">
-                  <div v-for="k in ['Memory', 'CPU']" :key="k" class="px-4 py-3">
-                    <div class="flex items-baseline justify-between">
-                      <span class="flex items-center gap-2 text-ink-2"><Ico :name="k === 'Memory' ? 'memory' : 'cpu'" class="text-[14px] text-ink-3" />{{ k }}</span>
-                      <span class="flex h-[1lh] items-center"><Bone class="h-2.5 w-24" /></span>
-                    </div>
-                    <Bone class="mt-2 h-1.5 w-full" />
-                  </div>
-                  <div class="flex items-center justify-between px-4 py-3">
-                    <span class="text-ink-2">Java gets</span>
-                    <span class="flex h-[1lh] items-center"><Bone class="h-2.5 w-20" /></span>
-                  </div>
-                </div>
-              </Panel>
-            </div>
-          </div>
-        </div>
+        <Panel title="Startup command" flush><div class="p-4"><Bone class="h-[88px] w-full !rounded-[var(--r-inner)]" /></div></Panel>
+        <Panel title="Variables" flush><Rows :n="5" tall /></Panel>
       </div>
     </template>
-  <div class="flex flex-col gap-4">
-    <p v-if="loadError" class="flex items-center gap-2 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ loadError }}</p>
+  <Panel v-if="!ready" flush>
+    <Empty title="Can't load the startup settings" :body="loadError"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
+  </Panel>
+  <div v-else class="flex flex-col gap-4">
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Startup command</h2>
@@ -295,8 +188,9 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
           <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Variables</h2>
           <span class="text-[12.5px] text-ink-3">Hover one in the command to find it here</span>
         </template>
+        <p v-if="!variables.length" class="px-4 py-3.5 text-[13px] text-ink-2">This template has nothing to set.</p>
         <div class="divide-y divide-line">
-          <div v-for="v in variables" :key="v.key" class="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 px-4 py-3.5 transition-colors" :class="hot === v.key && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
+          <div v-for="v in variables" :key="v.key" class="grid items-start gap-2 px-4 py-3.5 transition-colors @[560px]:grid-cols-[minmax(0,1fr)_240px] @[560px]:gap-6" :class="hot === v.key && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <span class="text-[13px] font-medium">{{ v.label }}</span>
@@ -305,18 +199,19 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
               <p class="mt-0.5 text-[12px] leading-[17px] text-ink-3">{{ v.desc }}</p>
             </div>
             <div>
-              <div v-if="v.rule === 'bool'" class="flex h-8 items-center justify-end gap-2.5 text-[12.5px] text-ink-2">
-                {{ draft[v.key] === 'true' ? 'Accepted' : 'Not accepted' }}
-                <Toggle :model-value="draft[v.key] === 'true'" @update:model-value="(on: boolean) => (draft[v.key] = String(on))" />
+              <div v-if="v.rule.kind === 'bool'" class="flex h-8 items-center gap-2.5 text-[12.5px] text-ink-2 @[560px]:justify-end">
+                {{ draft[v.key] === v.rule.on ? 'On' : 'Off' }}
+                <Toggle :model-value="draft[v.key] === v.rule.on" :disabled="!writable(v)" :aria-label="v.label" @update:model-value="(on: boolean) => v.rule.kind === 'bool' && (draft[v.key] = on ? v.rule.on : v.rule.off)" />
               </div>
-              <label v-else-if="!v.editable || !can('startup.write')" class="field field-wrap cursor-not-allowed text-ink-3" :title="'You can\'t change this one'">
-                <input :value="draft[v.key]" disabled class="font-mono text-[12.5px]" />
+              <label v-else-if="!writable(v)" class="field field-wrap cursor-not-allowed text-ink-2" title="You can't change this one">
+                <input :value="draft[v.key]" disabled :aria-label="v.label" class="font-mono text-[12.5px]" />
                 <Ico name="lock" class="text-[13px]" />
               </label>
               <template v-else>
-                <label class="field field-wrap" :class="error(v) && '!shadow-[0_0_0_1px_var(--color-bad)]'">
-                  <input v-model="draft[v.key]" spellcheck="false" class="font-mono text-[12.5px]" :class="v.rule === 'number' && 'num'" />
-                  <span v-if="v.rule === 'number' && (v.min !== undefined || v.max !== undefined)" class="num font-mono text-[11.5px] text-ink-3">{{ v.min ?? '' }}–{{ v.max ?? '' }}</span>
+                <Select v-if="v.rule.kind === 'pick'" v-model="draft[v.key]" class="w-full" mono :options="v.rule.options.map((o) => ({ value: o, label: o }))" />
+                <label v-else class="field field-wrap" :class="error(v) && '!shadow-[0_0_0_1px_var(--color-bad)]'">
+                  <input v-model="draft[v.key]" spellcheck="false" autocomplete="off" :aria-label="v.label" :aria-invalid="!!error(v)" class="font-mono text-[12.5px]" :class="v.rule.kind === 'number' && 'num'" />
+                  <span v-if="v.rule.kind === 'number' && (v.rule.min !== undefined || v.rule.max !== undefined)" class="num font-mono text-[11.5px] text-ink-2">{{ v.rule.min ?? '' }} to {{ v.rule.max ?? 'any' }}</span>
                 </label>
                 <div v-if="error(v)" class="mt-1 text-[12px] text-bad">{{ error(v) }}</div>
               </template>
@@ -326,7 +221,7 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
         <template #foot>
           <span class="pl-2 text-[12px] text-ink-3">{{ changed.length ? `${changed.length} not saved yet` : 'Applies on the next restart' }}</span>
           <button class="btn btn-quiet ml-auto h-8" :disabled="!changed.length" @click="reset">Discard</button>
-          <button class="btn btn-primary h-8" :disabled="!changed.length || invalid || saving" @click="save">Save</button>
+          <button class="btn btn-primary h-8" :disabled="!changed.length || invalid || saving || !can('startup.write')" @click="save">{{ saving ? 'Saving' : 'Save' }}</button>
         </template>
       </Panel>
 
@@ -334,7 +229,7 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
         <div class="flex flex-col gap-4">
           <Panel :title="isJava ? 'Java' : 'Image'" flush>
             <div class="p-4">
-              <Select v-model="startup.image" class="w-full" :menu-width="320" :options="imageOptions" :class="!can('startup.image') && 'pointer-events-none opacity-50'" />
+              <Select :model-value="startup.image" class="w-full" :menu-width="320" :options="imageOptions" :disabled="!can('startup.image') || swapping || imageOptions.length < 2" @update:model-value="setImage" />
               <p v-if="hint" class="mt-2 text-[12px] leading-[17px] text-ink-3">{{ hint }}</p>
             </div>
           </Panel>
@@ -344,9 +239,9 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
               <div class="px-4 py-3">
                 <div class="flex items-baseline justify-between">
                   <span class="flex items-center gap-2 text-ink-2"><Ico name="memory" class="text-[14px] text-ink-3" />Memory</span>
-                  <span class="num"><span class="font-medium">{{ (memUsed / 1024).toFixed(1) }}</span> <span class="text-ink-3">of {{ startup.memory / 1024 }} GiB</span></span>
+                  <span class="num"><span class="font-medium">{{ (memUsed / 1024).toFixed(1) }}</span> <span class="text-ink-2">{{ startup.memory ? `of ${+(startup.memory / 1024).toFixed(1)} GiB` : 'GiB, no limit' }}</span></span>
                 </div>
-                <div class="mt-2 flex h-1.5 gap-[2px]"><i v-for="i in 32" :key="i" class="flex-1 rounded-[1px]" :class="i / 32 <= memUsed / startup.memory ? 'bg-accent' : 'well-fill'" /></div>
+                <div v-if="startup.memory" class="mt-2 flex h-1.5 gap-[2px]"><i v-for="i in 32" :key="i" class="flex-1 rounded-[1px]" :class="i / 32 <= memUsed / startup.memory ? 'bg-accent' : 'well-fill'" /></div>
               </div>
               <div class="px-4 py-3">
                 <div class="flex items-baseline justify-between">
@@ -354,7 +249,7 @@ const hint = computed(() => (liveImages.value.length > 1 ? 'Pick the runtime the
                   <span v-if="!startup.cpu" class="num font-medium">No limit</span>
                   <span v-else class="num"><span class="font-medium">{{ Math.round(cpuUsed) }}%</span> <span class="text-ink-3">of {{ startup.cpu }}%, {{ startup.cpu / 100 }} cores</span></span>
                 </div>
-                <div class="mt-2 flex h-1.5 gap-[2px]"><i v-for="i in 32" :key="i" class="flex-1 rounded-[1px]" :class="i / 32 <= cpuUsed / startup.cpu ? 'bg-accent' : 'well-fill'" /></div>
+                <div v-if="startup.cpu" class="mt-2 flex h-1.5 gap-[2px]"><i v-for="i in 32" :key="i" class="flex-1 rounded-[1px]" :class="i / 32 <= cpuUsed / startup.cpu ? 'bg-accent' : 'well-fill'" /></div>
               </div>
             </div>
           </Panel>

@@ -23,10 +23,10 @@ export type ImportRun = { id: string; url: string | null; profile: string | null
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
 
 export const settingsApi = {
-  rename: (b: { name?: string; description?: string; icon?: string | null }) => api.patch<{ name: string; description: string; icon: string | null }>(`${s()}/settings`, b),
+  rename: (b: { name?: string; description?: string; icon?: string | null; crashRestart?: boolean }) => api.patch<{ name: string; description: string; icon: string | null; crashRestart?: boolean; synced?: boolean }>(`${s()}/settings`, b),
   startup: () => api.get<Startup>(`${s()}/startup`),
-  variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[] }>(`${s()}/startup/variables`, { variables }),
-  image: (image: string) => api.put<{ image: string; label: string }>(`${s()}/startup/image`, { image }),
+  variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[]; synced?: boolean }>(`${s()}/startup/variables`, { variables }),
+  image: (image: string) => api.put<{ image: string; label: string; synced?: boolean }>(`${s()}/startup/image`, { image }),
   reinstall: () => api.post<{ status: string; task?: string }>(`${s()}/reinstall`),
   network: () => api.get<Network>(`${s()}/network`),
   addPort: (b: { port?: number; note?: string; variable?: string }) => api.post<Allocation>(`${s()}/network/ports`, b),
