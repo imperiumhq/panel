@@ -10,7 +10,8 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { locations, nodes, type AdminNode } from '../../../lib/admin/data'
-import { addPorts, createNode, enrolToken, errorFor, locationIdOf, refreshNode, updateNode } from '../../../lib/api/admin'
+import { size } from '../../../lib/admin/server-form'
+import { addPorts, createNode, enrolToken, errorFor, locationIdOf, refreshNode, updateNode, type ApiNode } from '../../../lib/api/admin'
 
 const name = ref('')
 const location = ref(locations[0]?.id ?? '')
@@ -19,8 +20,8 @@ const made = ref<AdminNode | null>(null)
 const liveCmd = ref('')
 const making = ref(false)
 const ipAddr = ref('')
-const memGb = ref(16)
-const diskGb = ref(200)
+const memGb = ref<number | ''>('')
+const diskGb = ref<number | ''>('')
 const ipOk = computed(() => /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ipAddr.value.trim()))
 let poll: ReturnType<typeof setInterval> | undefined
 let gone = false
@@ -29,7 +30,7 @@ const from = ref(25565)
 const to = ref(25600)
 
 const phase = ref<'wait' | 'ok'>('wait')
-const left = ref(15 * 60)
+const left = ref(60 * 60)
 const token = ref('')
 let tick: ReturnType<typeof setInterval> | undefined
 
@@ -37,16 +38,25 @@ const cmd = computed(() => liveCmd.value)
 const clock = computed(() => `${Math.floor(left.value / 60)}:${String(left.value % 60).padStart(2, '0')}`)
 const fqdnOk = computed(() => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(fqdn.value.trim()))
 const portsOk = computed(() => from.value >= 1024 && to.value <= 65535 && to.value >= from.value)
-const ready = computed(() => !!made.value && portsOk.value && ipOk.value && memGb.value > 0 && diskGb.value > 0)
+const ready = computed(() => !!made.value && portsOk.value && ipOk.value && Number(memGb.value) > 0 && Number(diskGb.value) > 0)
+
+const found = ref<ApiNode['reported']>(null)
+function prefill(d: ApiNode) {
+  found.value = { memoryMiB: d.host?.memory?.totalMiB ?? d.reported?.memoryMiB ?? null, diskMiB: d.host?.disk?.totalMiB ?? d.reported?.diskMiB ?? null, cpuThreads: d.host?.cpu?.threads ?? d.reported?.cpuThreads ?? null }
+  const { memoryMiB, diskMiB } = found.value
+  if (memGb.value === '' && memoryMiB) memGb.value = Math.max(1, Math.floor(memoryMiB / 1024))
+  if (diskGb.value === '' && diskMiB) diskGb.value = Math.max(1, Math.floor(diskMiB / 1024))
+}
 
 const specs = computed(() => {
   const n = made.value
   if (!n) return []
+  const r = found.value
   return [
-    { k: 'CPU', v: n.cpuModel || '–', s: n.cores ? `${n.cores} threads` : '' },
-    { k: 'Memory', v: n.memory ? `${n.memory} GB` : '–', s: 'Set below' },
-    { k: 'Disk', v: n.disk ? `${n.disk} GB` : '–', s: 'Set below' },
-    { k: 'System', v: n.os || '–', s: n.daemon ? `daemon ${n.daemon}` : '' },
+    { k: 'Processor', v: r?.cpuThreads || n.cores ? `${r?.cpuThreads || n.cores} threads` : 'Not known', s: n.cpuModel },
+    { k: 'Memory', v: r?.memoryMiB ? size(r.memoryMiB) : 'Not known', s: '' },
+    { k: 'Disk', v: r?.diskMiB ? size(r.diskMiB) : 'Not known', s: '' },
+    { k: 'Daemon', v: n.daemon || 'Not known', s: n.os },
   ]
 })
 async function token1(id: string) {
@@ -72,6 +82,7 @@ async function makeNode() {
         const d = await refreshNode(n.id)
         if (d?.linked) {
           phase.value = 'ok'
+          prefill(d)
           made.value = nodes.find((x) => x.id === n.id) ?? n
           clearInterval(poll)
         }
@@ -90,7 +101,7 @@ async function add() {
   const n = made.value!
   making.value = true
   const ports = await addPorts(n, ipAddr.value.trim(), [{ from: from.value, to: to.value }], '')
-  const ok = ports && (await updateNode(n, { public: open.value, memoryMiB: Math.round(memGb.value * 1024), diskMiB: Math.round(diskGb.value * 1024) }))
+  const ok = ports && (await updateNode(n, { public: open.value, memoryMiB: Math.round(Number(memGb.value) * 1024), diskMiB: Math.round(Number(diskGb.value) * 1024) }))
   making.value = false
   if (!ok) return
   toast({ title: `${n.name} is set up`, body: phase.value === 'ok' ? (open.value ? 'New servers can be placed on it now.' : 'It is hidden until you open it for new servers.') : 'Servers can be placed once the daemon connects.' })
@@ -120,7 +131,7 @@ onBeforeUnmount(() => {
         <div class="grid gap-4 px-5 pb-5 pt-4 sm:grid-cols-2">
           <Field label="Name" :error="errorFor('name')"><input v-model="name" class="field h-9" :disabled="!!made" /></Field>
           <Field label="Location">
-            <Select v-model="location" class="h-9" :options="locations.map((l) => ({ value: l.id, label: l.name, hint: `${l.country} · ${l.note}` }))" />
+            <Select v-model="location" class="h-9" :options="[{ value: '', label: 'No location' }, ...locations.map((l) => ({ value: l.id, label: l.name, hint: [l.country, l.note].filter(Boolean).join(', ') || undefined }))]" />
           </Field>
           <Field class="sm:col-span-2" label="Address" :error="fqdn && !fqdnOk ? 'Use a domain name that points at the machine.' : errorFor('fqdn')" hint="A domain name that points at the machine. People use it for SFTP and game addresses. It needs no certificate: consoles and files go through the panel.">
             <input v-model="fqdn" class="field h-9 font-mono text-[12.5px]" spellcheck="false" :disabled="!!made" />
@@ -140,7 +151,7 @@ onBeforeUnmount(() => {
             <span class="text-[12.5px] text-ink-2">Adds the node to the panel and makes a one-time token.</span>
           </div>
           <Cmd v-else :text="cmd" />
-          <div v-if="made" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-3">
+          <div v-if="made" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2">
             <span>Ubuntu, Debian, Rocky, Alma and Fedora. Needs root and an IP the panel can reach.</span>
             <button class="ml-auto font-medium text-ink-2 hover:text-ink" @click="fresh">Make a new token</button>
           </div>
@@ -155,7 +166,7 @@ onBeforeUnmount(() => {
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block text-[13.5px] font-medium">Waiting for the machine to connect</span>
-                <span class="block text-[12.5px] text-ink-3">This updates by itself. Usually under a minute after you run the command.</span>
+                <span class="block text-[12.5px] text-ink-2">This updates by itself. Usually under a minute after you run the command.</span>
               </span>
             </div>
             <div v-else key="ok">
@@ -166,9 +177,9 @@ onBeforeUnmount(() => {
               </div>
               <dl class="grid grid-cols-2 border-t border-line sm:grid-cols-4">
                 <div v-for="(s, i) in specs" :key="s.k" class="spec border-line px-5 py-3" :class="[i % 2 === 0 && 'border-r', i < 2 && 'max-sm:border-b', i === 1 && 'sm:border-r', i === 2 && 'sm:border-r']" :style="{ '--i': i }">
-                  <dt class="text-[12px] text-ink-3">{{ s.k }}</dt>
+                  <dt class="text-[12px] text-ink-2">{{ s.k }}</dt>
                   <dd class="mt-0.5 truncate text-[13px] font-medium">{{ s.v }}</dd>
-                  <dd class="truncate text-[11.5px] text-ink-3">{{ s.s }}</dd>
+                  <dd class="truncate text-[11.5px] text-ink-2">{{ s.s }}</dd>
                 </div>
               </dl>
             </div>
@@ -179,7 +190,7 @@ onBeforeUnmount(() => {
       <li class="sheet transition-opacity duration-300" :class="!made && 'pointer-events-none opacity-50'">
         <header class="flex items-center gap-3 px-5 pt-[18px]">
           <span class="step">3</span>
-          <h2 class="text-[14.5px] font-semibold tracking-[-0.015em]">Ports and backups</h2>
+          <h2 class="text-[14.5px] font-semibold tracking-[-0.015em]">Ports and room</h2>
         </header>
         <div class="grid gap-4 px-5 pb-5 pt-4">
           <Field label="Ports for servers" :error="!portsOk ? 'Pick a range between 1024 and 65535.' : ''" :hint="portsOk ? `${to - from + 1} ports. You can add more ranges later.` : ''">
@@ -191,15 +202,15 @@ onBeforeUnmount(() => {
           </Field>
           <div class="grid gap-4 sm:grid-cols-3">
             <Field label="IP the ports listen on" :error="ipAddr && !ipOk ? 'Use an IP address like 203.0.113.10.' : errorFor('ip')"><input v-model="ipAddr" class="field h-9 font-mono text-[12.5px]" placeholder="203.0.113.10" spellcheck="false" /></Field>
-            <Field label="Memory for servers"><label class="field field-wrap h-9"><input v-model.number="memGb" type="number" min="1" class="num" /><span class="text-[12px] text-ink-2">GB</span></label></Field>
-            <Field label="Disk for servers"><label class="field field-wrap h-9"><input v-model.number="diskGb" type="number" min="1" class="num" /><span class="text-[12px] text-ink-2">GB</span></label></Field>
+            <Field label="Memory for servers" :hint="phase === 'ok' ? '' : 'Filled in when it connects'"><label class="field field-wrap h-9"><input v-model.number="memGb" type="number" min="1" class="num" /><span class="text-[12px] text-ink-2">GB</span></label></Field>
+            <Field label="Disk for servers" :hint="phase === 'ok' ? '' : 'Filled in when it connects'"><label class="field field-wrap h-9"><input v-model.number="diskGb" type="number" min="1" class="num" /><span class="text-[12px] text-ink-2">GB</span></label></Field>
           </div>
           <label class="flex cursor-pointer items-center gap-4 rounded-[var(--r-inner)] px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
             <span class="min-w-0 flex-1">
               <span class="block text-[13px] font-medium">Take new servers straight away</span>
-              <span class="block text-[12px] text-ink-3">Off keeps it hidden until you are ready</span>
+              <span class="block text-[12px] text-ink-2">Off keeps it hidden until you are ready</span>
             </span>
-            <Toggle v-model="open" />
+            <Toggle v-model="open" aria-label="Take new servers straight away" />
           </label>
         </div>
         <footer class="foot flex items-center gap-2 px-5 py-3">

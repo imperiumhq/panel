@@ -13,15 +13,32 @@ import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import Usage from '../../../shell/admin/ui/Usage.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
-import { diskPct, locationOf, locations, memPct, nodes, portCount, portsUsed, serversOn, type AdminNode } from '../../../lib/admin/data'
-import { beat, health, nodeDot, nodeText } from '../../../lib/admin/ui'
-import { updateNode } from '../../../lib/api/admin'
+import { locationOf, locations, nodes, portCount, portsUsed, type AdminNode } from '../../../lib/admin/data'
+import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
+import { size } from '../../../lib/admin/server-form'
+import { adminState, loadNodes, updateNode } from '../../../lib/api/admin'
+import { message } from '../../../lib/api/client'
 
 const view = ref<'all' | 'attention'>('all')
 const where = ref('all')
 const q = ref('')
 
-const attention = computed(() => nodes.filter((n) => health(n) !== 'good'))
+const memory = (n: AdminNode) => (n.host?.memory?.totalMiB ? { pct: Math.round((n.host.memory.usedMiB / n.host.memory.totalMiB) * 100), text: `${size(n.host.memory.usedMiB)} of ${size(n.host.memory.totalMiB)}` } : null)
+const disk = (n: AdminNode) => (n.host?.disk?.totalMiB ? { pct: Math.round((n.host.disk.usedMiB / n.host.disk.totalMiB) * 100), text: `${size(n.host.disk.usedMiB)} of ${size(n.host.disk.totalMiB)}` } : null)
+const why = (n: AdminNode) => (n.status !== 'online' ? nodeText[n.status] : n.runtimeDown ? 'Docker is not running' : (disk(n)?.pct ?? 0) >= 90 ? 'Disk almost full' : (memory(n)?.pct ?? 0) >= 95 ? 'Memory almost full' : n.waiting ? `${n.waiting} ${n.waiting === 1 ? 'change' : 'changes'} waiting` : '')
+const attention = computed(() => nodes.filter(why))
+const again = ref(false)
+async function retry() {
+  again.value = true
+  try {
+    await loadNodes()
+    adminState.error = ''
+  } catch (e) {
+    toast({ title: 'Nodes did not load', body: message(e), tone: 'bad' })
+  } finally {
+    again.value = false
+  }
+}
 const shown = computed(() => {
   const t = q.value.trim().toLowerCase()
   return (view.value === 'all' ? nodes : attention.value).filter((n) => (where.value === 'all' || n.location === where.value) && (!t || `${n.name} ${n.fqdn} ${n.ip}`.toLowerCase().includes(t)))
@@ -42,7 +59,7 @@ function items(n: AdminNode): MenuItem[] {
 
 <template>
   <div>
-    <PageHead title="Nodes" body="The machines your servers run on. Each one runs the Imperium daemon and reports in every few seconds.">
+    <PageHead title="Nodes" body="The machines your servers run on. The panel asks each one every minute how it is doing.">
       <button class="btn btn-primary" @click="go('admin/nodes/new')"><Ico name="plus" class="text-[15px]" />Add node</button>
     </PageHead>
 
@@ -61,10 +78,11 @@ function items(n: AdminNode): MenuItem[] {
           </label>
         </template>
 
-        <div class="hidden items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3 lg:grid" :style="{ gridTemplateColumns: cols }">
-          <span>Node</span><span>Location</span><span>Memory</span><span>Disk</span><span>Servers</span><span>Daemon</span><span />
+        <div class="hidden items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-2 lg:grid" :style="{ gridTemplateColumns: cols }">
+          <span>Node</span><span>Location</span><span>Memory in use</span><span>Disk in use</span><span>Servers</span><span>Daemon</span><span />
         </div>
-        <Empty v-if="!shown.length" :title="q ? `No node matches “${q}”` : !nodes.length ? 'No nodes yet' : 'Every node is healthy'" :body="q ? 'Try the name, the address or the IP.' : !nodes.length ? 'Add a node to start running servers.' : 'Nodes that are offline or in maintenance show up here.'" />
+        <Empty v-if="!nodes.length && adminState.error" title="Can't load the nodes" :body="adminState.error"><button class="btn btn-quiet" :disabled="again" @click="retry"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
+        <Empty v-else-if="!shown.length" :title="q ? `No node matches ${q}` : !nodes.length ? 'No nodes yet' : 'Every node is fine'" :body="q ? 'Try the name, the address or the IP.' : !nodes.length ? 'Add a node to start running servers.' : 'Nodes that are offline, full or in maintenance show up here.'" />
         <div
           v-for="n in shown"
           :key="n.id"
@@ -75,34 +93,34 @@ function items(n: AdminNode): MenuItem[] {
           <div class="flex min-w-0 items-center gap-3">
             <StateIcon :tone="nodeDot[n.status]" />
             <div class="min-w-0">
-              <div class="flex items-center gap-2 text-[13px] font-medium"><span class="truncate">{{ n.name }}</span><span v-if="n.status !== 'online'" class="shrink-0 text-[12px] font-normal" :class="n.status === 'offline' ? 'text-bad' : 'text-warn'">{{ nodeText[n.status] }}</span></div>
-              <div class="truncate font-mono text-[11.5px] text-ink-3">{{ n.fqdn }}</div>
+              <div class="flex items-center gap-2 text-[13px] font-medium"><span class="truncate">{{ n.name }}</span><span v-if="why(n)" class="shrink-0 text-[12px] font-normal" :class="n.status === 'offline' || n.runtimeDown ? 'text-bad' : 'text-ink-2'">{{ why(n) }}</span></div>
+              <div class="truncate font-mono text-[11.5px] text-ink-2">{{ n.fqdn }}</div>
             </div>
           </div>
           <div class="min-w-0 text-[12.5px] max-lg:hidden">
             <div class="truncate text-ink-2">{{ locationOf(n.location)?.name }}</div>
-            <div class="num text-[11.5px] text-ink-3">{{ n.status === 'unlinked' ? 'Never connected' : n.status === 'offline' ? `Last seen ${beat(n.heartbeat)}` : `Seen ${beat(n.heartbeat)}` }}</div>
+            <div class="num text-[11.5px] text-ink-2">{{ n.status === 'unlinked' ? 'Never connected' : n.status === 'offline' ? `Last seen ${beat(n.heartbeat)}` : `Seen ${beat(n.heartbeat)}` }}</div>
           </div>
-          <Usage class="max-lg:hidden" :value="memPct(n)" :text="`${Math.round(n.mem)} / ${n.memory} GB`" />
-          <Usage class="max-lg:hidden" :value="diskPct(n)" :text="`${diskPct(n)}% of ${n.disk >= 1000 ? (n.disk / 1000).toFixed(1) + ' TB' : n.disk + ' GB'}`" />
+          <Usage class="max-lg:hidden" :value="memory(n)?.pct ?? 0" :text="memory(n)?.text ?? 'Not known'" />
+          <Usage class="max-lg:hidden" :value="disk(n)?.pct ?? 0" :text="disk(n)?.text ?? 'Not known'" />
           <div class="num text-[12.5px] max-lg:hidden">
-            <div class="text-ink-2">{{ serversOn(n.id).length }}</div>
-            <div class="text-[11.5px] text-ink-3">{{ portsUsed(n) }}/{{ portCount(n) }} ports</div>
+            <div class="text-ink-2">{{ n.serverCount ?? 0 }}</div>
+            <div class="text-[11.5px] text-ink-2">{{ portsUsed(n) }}/{{ portCount(n) }} ports</div>
           </div>
           <div class="text-[12.5px] max-lg:hidden">
-            <div class="num font-mono text-[12px] text-ink-2">{{ n.daemon || '–' }}</div>
+            <div class="num font-mono text-[12px] text-ink-2">{{ n.daemon || 'None' }}</div>
           </div>
           <div class="flex items-center justify-end gap-3" @click.stop>
-            <span class="num text-[12px] text-ink-3 lg:hidden">{{ serversOn(n.id).length }} servers</span>
+            <span class="num text-[12px] text-ink-2 lg:hidden">{{ n.serverCount ?? 0 }} servers</span>
             <Menu :items="items(n)" />
           </div>
           <div class="col-span-2 grid grid-cols-2 gap-4 lg:hidden">
-            <Usage label="Memory" :value="memPct(n)" :text="`${memPct(n)}%`" />
-            <Usage label="Disk" :value="diskPct(n)" :text="`${diskPct(n)}%`" />
+            <Usage label="Memory" :value="memory(n)?.pct ?? 0" :text="memory(n) ? `${memory(n)!.pct}%` : 'Not known'" />
+            <Usage label="Disk" :value="disk(n)?.pct ?? 0" :text="disk(n) ? `${disk(n)!.pct}%` : 'Not known'" />
           </div>
         </div>
         <template #foot>
-          <span class="num pl-2 text-[12px] text-ink-3">{{ nodes.reduce((a, n) => a + n.cores, 0) }} cores, {{ nodes.reduce((a, n) => a + n.memory, 0) }} GB of memory across {{ nodes.length }} nodes</span>
+          <span class="num pl-2 text-[12px] text-ink-2">{{ nodes.length }} {{ nodes.length === 1 ? 'node' : 'nodes' }}, {{ size(nodes.reduce((a, n) => a + n.mem * 1024, 0)) }} of {{ size(nodes.reduce((a, n) => a + n.memory * 1024, 0)) }} memory handed out to servers</span>
         </template>
       </Panel>
     </Loaded>
