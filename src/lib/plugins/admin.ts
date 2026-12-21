@@ -14,6 +14,7 @@ export const permissionInfo: Record<Permission, { label: string; body: string; i
   'servers.power': { label: 'Start and stop servers', body: 'Start, stop and restart servers.', icon: 'play', risky: true },
   'console.read': { label: 'Read the console', body: 'See live console output.', icon: 'console' },
   'console.write': { label: 'Send console commands', body: 'Run commands on servers.', icon: 'terminal', risky: true },
+  'game.rcon': { label: 'Remote admin (RCON)', body: 'Run admin commands inside the game over RCON. The panel signs in with the server password for it, so this is full control of the game.', icon: 'warning', risky: true },
   'servers.startup': { label: 'Startup settings', body: 'Read the startup command and change the variables people can edit.', icon: 'settings', risky: true },
   'servers.startup.admin': { label: 'Locked startup variables', body: 'Read and change startup variables that are hidden or locked for owners.', icon: 'shield', risky: true },
   'servers.reinstall': { label: 'Reinstall servers', body: 'Run the install script again on a server.', icon: 'server', risky: true },

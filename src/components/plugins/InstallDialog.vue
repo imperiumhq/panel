@@ -32,7 +32,7 @@ const fromApprove = (p: AdminPlugin): InstallResult => ({
   plugin: p,
   update: true,
   addedPermissions: p.enabledAt ? p.requested.filter((x) => !p.permissions.includes(x)) : [],
-  review: { permissions: p.requested, network: p.network, signature: p.signature, unverified: p.signature !== 'verified', verification: p.verification },
+  review: { permissions: p.requested, network: p.network, images: p.images ?? [], signature: p.signature, unverified: p.signature !== 'verified', verification: p.verification },
 })
 const review = ref<InstallResult | null>(props.approve ? fromApprove(props.approve) : null)
 
@@ -220,6 +220,11 @@ const info = (p: Permission) => permissionInfo[p]
           </li>
         </ul>
         <p v-else class="mt-1 text-[12.5px] text-ink-2">Nothing beyond showing up in the panel.</p>
+        <div v-if="review.review.images?.length" class="mt-3 text-[12.5px] leading-[18px] text-ink-2">
+          <span>Shows pictures from</span>
+          <span class="ml-1 inline-flex flex-wrap gap-x-3 font-mono text-[12px] text-ink"><span v-for="d in review.review.images" :key="d">{{ d }}</span></span>
+          <span class="block">The panel fetches them for the plugin, so those sites never see your visitors.</span>
+        </div>
         <p class="mt-3 text-[12.5px] leading-[18px] text-ink-2">Its panel code runs in a sandbox and always acts as the person using it, so it never sees more than they can.</p>
       </template>
       <p v-else class="mt-4 text-[12.5px] leading-[18px] text-ink-2">Themes never run code. They only change colours, fonts, corners and the logo.</p>
