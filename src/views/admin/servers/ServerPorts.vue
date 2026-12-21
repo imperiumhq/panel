@@ -16,6 +16,7 @@ import { message } from '../../../lib/api/client'
 import { go } from '../../../lib/app/route'
 
 const props = defineProps<{ server: ServerDetail }>()
+const may = canAdmin('admin.servers.edit')
 const emit = defineEmits<{ changed: [] }>()
 
 const items = ref<ServerPort[]>([])
@@ -96,8 +97,8 @@ function menu(p: ServerPort): MenuItem[] {
     <Panel v-else flush>
       <template #head><h2 class="h2">Ports</h2><span class="num text-[12.5px] text-ink-2">{{ free.length === 1000 ? 'Over 1000' : free.length }} free on {{ server.node.name }}</span></template>
       <template #actions>
-        <button v-if="canAdmin('admin.nodes')" class="btn h-8 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go(`admin/nodes/${server.node.id}/ports`)">Ports of the node<Ico name="right" class="text-[13px]" /></button>
-        <button class="btn btn-primary" :disabled="!free.length" @click="open()"><Ico name="plus" class="text-[15px]" />Add port</button>
+        <button v-if="canAdmin('admin.nodes.read')" class="btn h-8 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go(`admin/nodes/${server.node.id}/ports`)">Ports of the node<Ico name="right" class="text-[13px]" /></button>
+        <button v-if="may" class="btn btn-primary" :disabled="!free.length" @click="open()"><Ico name="plus" class="text-[15px]" />Add port</button>
       </template>
       <Empty v-if="!items.length" title="This server has no port" body="Nobody can join it and it may not start. Give it one." />
       <template v-else>
@@ -106,10 +107,10 @@ function menu(p: ServerPort): MenuItem[] {
           <div class="min-w-0"><div class="truncate font-mono">{{ text(p) }}</div><div v-if="p.primary" class="text-[12px] text-ink-2">Main port, players connect here</div><div v-else-if="p.alias" class="truncate text-[12px] text-ink-2">{{ p.ip }}</div></div>
           <span class="truncate font-mono text-[12px] text-ink-2 max-md:hidden">{{ p.primary ? 'SERVER_PORT' : p.variable || 'None' }}</span>
           <span class="truncate text-ink-2 max-md:hidden">{{ p.note || 'None' }}</span>
-          <span class="flex justify-end"><Menu :items="menu(p)" /></span>
+          <span class="flex justify-end"><Menu v-if="may" :items="menu(p)" /></span>
         </div>
       </template>
-      <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">You can add more ports here than the owner's limit allows.</span></template>
+      <template v-if="may" #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">You can add more ports here than the owner's limit allows.</span></template>
     </Panel>
 
     <Modal v-if="form" :title="form === 'add' ? 'Add a port' : `Edit port ${form.port}`" @close="!busy && (form = null)">

@@ -73,8 +73,8 @@ const facts = computed(() => [
   { k: 'ID', v: s.value.id, copy: s.value.id },
   { k: 'Full ID', v: s.value.uuid, copy: s.value.uuid },
   { k: 'Address', v: s.value.address || 'No port', copy: s.value.address },
-  { k: 'Node', v: s.value.node.name, to: canAdmin('admin.nodes') ? `admin/nodes/${s.value.node.id}` : '' },
-  { k: 'Template', v: s.value.template.name, to: canAdmin('admin.templates') ? `admin/templates/${s.value.template.id}` : '' },
+  { k: 'Node', v: s.value.node.name, to: canAdmin('admin.nodes.read') ? `admin/nodes/${s.value.node.id}` : '' },
+  { k: 'Template', v: s.value.template.name, to: canAdmin('admin.templates.read') ? `admin/templates/${s.value.template.id}` : '' },
   { k: 'Made', v: days((Date.now() - Date.parse(s.value.createdAt)) / 864e5) },
   { k: 'Installed', v: s.value.installedAt ? days((Date.now() - Date.parse(s.value.installedAt)) / 864e5) : 'Not yet' },
 ])
@@ -107,11 +107,11 @@ const deleting = ref(false)
         <div class="flex items-baseline justify-between gap-3 border-t border-line px-4 py-3 text-[12.5px]"><span class="text-ink-2">Players online</span><span class="num font-medium">{{ players }}</span></div>
       </Panel>
 
-      <Panel title="Details" flush>
+      <Panel title="Details" flush :lock="!canAdmin('admin.servers.edit')">
         <form class="divide-y divide-line" @submit.prevent="save">
           <Row label="Name"><input v-model="d.name" class="field h-9 w-full" maxlength="64" autocomplete="off" /><p v-if="errorFor('name')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('name') }}</p></Row>
           <Row label="Description"><textarea v-model="d.description" rows="2" maxlength="500" class="field block h-auto w-full resize-none py-2 leading-[19px]" /></Row>
-          <Row label="Owner"><OwnerPick v-model="d.owner" /><p v-if="!d.owner || errorFor('ownerId')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('ownerId') || 'A server needs an owner.' }}</p></Row>
+          <Row label="Owner"><OwnerPick v-if="canAdmin('admin.servers')" v-model="d.owner" /><span v-else class="flex h-9 items-center text-[13px]">{{ s.owner.username }}</span><p v-if="!d.owner || errorFor('ownerId')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('ownerId') || 'A server needs an owner.' }}</p></Row>
           <Row label="External ID"><input v-model="d.externalId" class="field h-9 w-full font-mono text-[12.5px]" maxlength="191" spellcheck="false" autocomplete="off" /><p class="mt-1.5 text-[12px]" :class="errorFor('externalId') ? 'text-bad' : 'text-ink-2'">{{ errorFor('externalId') || 'Links it to an order in your billing system. Optional.' }}</p></Row>
           <button class="hidden" />
         </form>
@@ -137,7 +137,7 @@ const deleting = ref(false)
         </dl>
       </Panel>
 
-      <Panel flush>
+      <Panel v-if="canAdmin('admin.servers.delete')" flush>
         <div class="divide-y divide-line">
           <div class="flex items-center gap-3 px-4 py-3.5">
             <div class="min-w-0 flex-1"><div class="text-[13px] font-medium">Reinstall</div><div class="text-[12px] leading-[17px] text-ink-2">Stops it and runs the install script again</div></div>

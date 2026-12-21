@@ -34,10 +34,6 @@ const { server: s, error, gone, load } = useServer(id)
 
 const views = { overview: ServerOverview, limits: ServerLimits, startup: ServerStartup, ports: ServerPorts, databases: ServerDatabases, mounts: ServerMounts, move: ServerMove, activity: ServerActivity }
 type T = keyof typeof views
-const current = computed<T>({
-  get: () => (Object.hasOwn(views, tab.value) ? (tab.value as T) : 'overview'),
-  set: (t) => go(`admin/servers/${id}${t === 'overview' ? '' : `/${t}`}`),
-})
 const tabs: { id: T; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'limits', label: 'Limits' },
@@ -45,13 +41,19 @@ const tabs: { id: T; label: string }[] = [
   { id: 'ports', label: 'Ports' },
   { id: 'databases', label: 'Databases' },
   { id: 'mounts', label: 'Mounts' },
-  { id: 'move', label: 'Move' },
+  ...(canAdmin('admin.servers.edit') ? [{ id: 'move' as const, label: 'Move' }] : []),
   { id: 'activity', label: 'Activity' },
 ]
+const current = computed<T>({
+  get: () => tabs.find((t) => t.id === tab.value)?.id ?? 'overview',
+  set: (t) => go(`admin/servers/${id}${t === 'overview' ? '' : `/${t}`}`),
+})
 
 const status = computed(() => (s.value ? statusFrom(s.value.status, s.value.live?.power) : 'unknown'))
-const signals = computed(() => (s.value ? signalsFor(s.value.status, s.value.live?.power ?? 'unknown') : []))
+const signals = computed(() => (s.value && canAdmin('admin.servers.power') ? signalsFor(s.value.status, s.value.live?.power ?? 'unknown') : []))
 const full = computed(() => canAdmin('admin'))
+const may = { power: canAdmin('admin.servers.power'), edit: canAdmin('admin.servers.edit'), suspend: canAdmin('admin.servers.suspend'), remove: canAdmin('admin.servers.delete') }
+const mayAct: Record<NoteAct, boolean> = { unsuspend: may.suspend, again: may.remove, installed: may.edit, send: may.edit, start: may.power, restart: may.power, console: full.value }
 
 const busy = ref(false)
 async function act(what: string, work: () => Promise<unknown>) {
@@ -112,19 +114,21 @@ const acts: Record<NoteAct, () => unknown> = {
           </template>
           <template #body>
             {{ softwareName(s.game, s.software) }} {{ s.version }} on {{ s.node.name }}, owned by
-            <button v-if="canAdmin('admin.users')" class="font-medium text-ink hover:underline" @click="go(`admin/users/${s.owner.id}`)">{{ s.owner.username }}</button>
+            <button v-if="canAdmin('admin.users.read')" class="font-medium text-ink hover:underline" @click="go(`admin/users/${s.owner.id}`)">{{ s.owner.username }}</button>
             <span v-else class="font-medium text-ink">{{ s.owner.username }}</span>
           </template>
           <button v-if="signals.length" class="btn btn-quiet" :disabled="busy" @click="power(signals[0]!)"><Ico :name="icon[signals[0]!]" class="text-[14px]" />{{ verb[signals[0]!] }}</button>
           <Menu v-if="more.length" :items="more">
             <template #default="{ toggle, open }"><button class="btn btn-quiet px-2" aria-label="More power actions" title="More power actions" aria-haspopup="menu" :aria-expanded="open" :disabled="busy" @click.stop="toggle"><Ico name="down" class="text-[14px]" /></button></template>
           </Menu>
+          <template v-if="may.suspend">
           <button v-if="s.status === 'suspended'" class="btn btn-quiet" :disabled="busy" @click="unsuspend"><Ico name="play" class="text-[14px]" />Unsuspend</button>
           <button v-else class="btn btn-quiet" :disabled="busy || s.status === 'transferring'" @click="suspending = true"><Ico name="ban" class="text-[14px]" />Suspend</button>
+          </template>
           <button v-if="full" class="btn btn-primary" @click="openServer('console', s.id)"><Ico name="console" class="text-[15px]" />Open console</button>
         </PageHead>
 
-        <ServerNotes :server="s" :lost="error" :busy="busy" :console="full" @act="(a) => acts[a]()" />
+        <ServerNotes :server="s" :lost="error" :busy="busy" :may="mayAct" @act="(a) => acts[a]()" />
 
         <Tabs v-model="current" :options="tabs" />
         <div class="mt-5">

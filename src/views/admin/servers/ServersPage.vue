@@ -76,6 +76,9 @@ const gameOpts = computed(() => [{ value: 'all', label: 'Any game' }, ...choices
 })])
 const templateOpts = computed(() => [{ value: 'all', label: 'Any template' }, ...choices(f.game === 'all' ? servers : servers.filter((s) => s.game === f.game), (s) => s.template ?? '', (s) => s.templateName ?? '')])
 
+const may = { power: canAdmin('admin.servers.power'), edit: canAdmin('admin.servers.edit'), suspend: canAdmin('admin.servers.suspend'), remove: canAdmin('admin.servers.delete') }
+const picks = Object.values(may).some(Boolean)
+
 const doing = ref<{ what: string; done: number; of: number } | null>(null)
 async function many(list: AdminServer[], what: string, work: (s: AdminServer) => Promise<unknown>, title: (n: number) => string, body?: string) {
   if (doing.value || !list.length) return
@@ -139,14 +142,21 @@ function ask(signal: Signal) {
 
 const moving = ref<AdminServer[] | null>(null)
 const held = computed(() => selected.value.filter((s) => s.status === 'suspended'))
-const bulk = computed<{ label: string; icon: IconRole; off?: boolean; run: () => void }[]>(() => [
-  { label: 'Start', icon: 'play', off: !canDo('start').length, run: () => ask('start') },
-  { label: 'Restart', icon: 'restart', off: !canDo('restart').length, run: () => ask('restart') },
-  { label: 'Stop', icon: 'stop', off: !canDo('stop').length, run: () => ask('stop') },
+type Bulk = { label: string; icon: IconRole; off?: boolean; run: () => void }
+const holdOrLift = computed<Bulk>(() =>
   held.value.length === selected.value.length ? { label: 'Unsuspend', icon: 'play', run: () => void unsuspend(held.value) } : { label: 'Suspend', icon: 'ban', run: () => (suspending.value = selected.value.filter((s) => s.status !== 'suspended')) },
-  { label: 'Move', icon: 'swap', run: () => (moving.value = [...selected.value]) },
-  { label: 'Reinstall', icon: 'wrench', run: () => (reinstalling.value = [...selected.value]) },
-  { label: 'Delete', icon: 'trash', run: () => (deleting.value = [...selected.value]) },
+)
+const bulk = computed<Bulk[]>(() => [
+  ...(may.power
+    ? ([
+        { label: 'Start', icon: 'play', off: !canDo('start').length, run: () => ask('start') },
+        { label: 'Restart', icon: 'restart', off: !canDo('restart').length, run: () => ask('restart') },
+        { label: 'Stop', icon: 'stop', off: !canDo('stop').length, run: () => ask('stop') },
+      ] as Bulk[])
+    : []),
+  ...(may.suspend ? [holdOrLift.value] : []),
+  ...(may.edit ? [{ label: 'Move', icon: 'swap', run: () => (moving.value = [...selected.value]) } as Bulk] : []),
+  ...(may.remove ? ([{ label: 'Reinstall', icon: 'wrench', run: () => (reinstalling.value = [...selected.value]) }, { label: 'Delete', icon: 'trash', run: () => (deleting.value = [...selected.value]) }] as Bulk[]) : []),
 ])
 
 function items(s: AdminServer): MenuItem[] {
@@ -154,10 +164,10 @@ function items(s: AdminServer): MenuItem[] {
     { label: 'Open', icon: 'arrowright', run: () => go(`admin/servers/${s.id}`) },
     ...(canAdmin('admin') ? [{ label: 'Open its console', icon: 'console', run: () => openServer('console', s.id) } as MenuItem] : []),
     { sep: true, label: '' },
-    ...signals(s).filter((x) => x !== 'kill').map((x) => ({ label: verb[x].label, icon: verb[x].icon, run: () => void power(x, [s]) })),
-    s.status === 'suspended' ? { label: 'Unsuspend', icon: 'play', run: () => void unsuspend([s]) } : { label: 'Suspend', icon: 'ban', run: () => (suspending.value = [s]) },
-    { label: 'Move to another node', icon: 'swap', run: () => go(`admin/servers/${s.id}/move`) },
-    { label: 'Reinstall', icon: 'wrench', run: () => (reinstalling.value = [s]) },
+    ...signals(s).filter((x) => may.power && x !== 'kill').map((x) => ({ label: verb[x].label, icon: verb[x].icon, run: () => void power(x, [s]) })),
+    ...(may.suspend ? [s.status === 'suspended' ? ({ label: 'Unsuspend', icon: 'play', run: () => void unsuspend([s]) } as MenuItem) : ({ label: 'Suspend', icon: 'ban', run: () => (suspending.value = [s]) } as MenuItem)] : []),
+    ...(may.edit ? [{ label: 'Move to another node', icon: 'swap', run: () => go(`admin/servers/${s.id}/move`) } as MenuItem] : []),
+    ...(may.remove ? [{ label: 'Reinstall', icon: 'wrench', run: () => (reinstalling.value = [s]) } as MenuItem] : []),
   ]
 }
 
@@ -176,13 +186,13 @@ async function retry() {
 
 const live = (s: AdminServer) => !['offline', 'unknown', 'suspended', 'failed', 'crashed', 'installing', 'moving'].includes(s.status)
 const used = (s: AdminServer) => (live(s) ? `${gb(s.memUsed)}${s.memory ? ` of ${gb(s.memory)}` : ''}` : s.memory ? gb(s.memory) : 'No limit')
-const cols = '28px minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.8fr) 116px minmax(0,0.95fr) 56px 32px'
+const cols = `${picks ? '28px ' : ''}minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.8fr) 116px minmax(0,0.95fr) 56px 32px`
 </script>
 
 <template>
   <div>
     <PageHead title="Servers" body="Every server on the panel, whoever owns it.">
-      <button class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
+      <button v-if="canAdmin('admin.servers.create')" class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
     <MoveQueue />
@@ -208,7 +218,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.8fr) 116px minmax(
 
         <div class="relative">
           <div class="ahead h-9 items-center gap-4 border-b border-line px-4 text-[12px] text-ink-2" :style="{ '--cols': cols }">
-            <Check :model-value="allOn" :indeterminate="selected.length > 0" aria-label="Select all" @update:model-value="setAll" />
+            <Check v-if="picks" :model-value="allOn" :indeterminate="selected.length > 0" aria-label="Select all" @update:model-value="setAll" />
             <button v-for="h in heads" :key="h.key" class="flex min-w-0 items-center gap-1 text-left hover:text-ink" :class="sort.key === h.key && 'text-ink'" :aria-label="`Sort by ${h.label.toLowerCase()}`" @click="by(h.key)">
               {{ h.label }}<Ico v-if="sort.key === h.key" name="down" class="text-[12px]" :class="!sort.down && 'rotate-180'" />
             </button>
@@ -239,7 +249,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.8fr) 116px minmax(
             :style="{ '--cols': cols }"
             @click="go(`admin/servers/${s.id}`)"
           >
-            <span class="max-md:hidden" @click.stop><Check v-model="picked[s.id]" :aria-label="`Select ${s.name}`" /></span>
+            <span v-if="picks" class="max-md:hidden" @click.stop><Check v-model="picked[s.id]" :aria-label="`Select ${s.name}`" /></span>
             <span class="flex min-w-0 items-center gap-3">
               <ServerIcon :game="s.game" :loader="s.software" :size="26" />
               <span class="min-w-0">

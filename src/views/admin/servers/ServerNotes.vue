@@ -6,7 +6,7 @@ import type { ServerDetail } from '../../../lib/api/admin-servers'
 import { moveSteps } from '../../../lib/admin/move'
 import { notesOf, type Note, type NoteAct } from '../../../lib/admin/server-notes'
 
-const props = defineProps<{ server: ServerDetail; lost?: string; busy?: boolean; console?: boolean }>()
+const props = defineProps<{ server: ServerDetail; lost?: string; busy?: boolean; may: Record<NoteAct, boolean> }>()
 const emit = defineEmits<{ act: [a: NoteAct] }>()
 
 const label: Record<NoteAct, string> = { unsuspend: 'Unsuspend', again: 'Install again', installed: 'Mark as installed', send: 'Send now', restart: 'Restart', start: 'Start again', console: 'Open the console' }
@@ -36,7 +36,7 @@ const notes = computed<Note[]>(() => {
           </ul>
         </div>
         <div v-if="n.acts.length" class="flex flex-wrap items-center gap-2">
-          <template v-for="a in n.acts" :key="a"><button v-if="a !== 'console' || console" class="btn btn-quiet h-8" :disabled="busy" @click="emit('act', a)">{{ label[a] }}</button></template>
+          <template v-for="a in n.acts" :key="a"><button v-if="may[a]" class="btn btn-quiet h-8" :disabled="busy" @click="emit('act', a)">{{ label[a] }}</button></template>
         </div>
       </div>
     </div>

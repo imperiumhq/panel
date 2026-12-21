@@ -139,9 +139,9 @@ const dropVars = () => vars.value.forEach((x) => (v[x.env] = x.value))
       <Empty title="Can't load the startup" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
     </Panel>
     <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Panel flush>
+      <Panel flush :lock="!canAdmin('admin.servers.edit')">
         <template #head><h2 class="h2">Startup</h2></template>
-        <template v-if="canAdmin('admin.templates')" #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go(`admin/templates/${d.template}`)">Open the template<Ico name="right" class="text-[13px]" /></button></template>
+        <template v-if="canAdmin('admin.templates.read')" #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go(`admin/templates/${d.template}`)">Open the template<Ico name="right" class="text-[13px]" /></button></template>
         <div class="divide-y divide-line">
           <Row label="Template">
             <Select v-model="d.template" class="h-9 w-full" searchable :options="templateOptions" />
@@ -167,15 +167,17 @@ const dropVars = () => vars.value.forEach((x) => (v[x.env] = x.value))
         </template>
       </Panel>
 
-      <Panel flush>
+      <Panel flush :lock="!canAdmin('admin.servers.edit')">
         <template #head><h2 class="h2">Variables</h2></template>
         <p v-if="switched" class="px-5 py-4 text-[13px] leading-[19px] text-ink-2">Save the new template first. Variables both templates have keep their value, the others start with the template's.</p>
         <p v-else-if="!vars.length" class="px-5 py-4 text-[13px] text-ink-2">This template has no variables.</p>
         <div v-else class="grid gap-x-6 gap-y-5 px-5 py-5 sm:grid-cols-2">
           <div v-for="x in vars" :key="x.env" class="min-w-0">
             <div class="mb-1.5 flex items-baseline justify-between gap-3"><span class="min-w-0 truncate text-[12.5px] font-medium">{{ x.name || x.env }}</span><span class="shrink-0 font-mono text-[11.5px] text-ink-2">{{ x.env }}</span></div>
-            <VarField :model-value="v[x.env] ?? ''" :rules="x.rules" :first="x.default" :label="x.name || x.env" @update:model-value="(n: string) => (v[x.env] = n)" />
-            <p v-if="problems[x.env] || errorFor(`variables.${x.env}`)" class="mt-1.5 text-[12px] leading-[17px] text-bad">{{ problems[x.env] || errorFor(`variables.${x.env}`) }}</p>
+            <div v-if="x.hidden" class="field flex h-9 items-center gap-2 text-ink-2"><Ico name="lock" class="text-[13px]" />Hidden</div>
+            <VarField v-else :model-value="v[x.env] ?? ''" :rules="x.rules" :first="x.default" :label="x.name || x.env" @update:model-value="(n: string) => (v[x.env] = n)" />
+            <p v-if="x.hidden" class="mt-1.5 text-[12px] leading-[17px] text-ink-2">It may hold a secret. Only people who can change servers see it.</p>
+            <p v-else-if="problems[x.env] || errorFor(`variables.${x.env}`)" class="mt-1.5 text-[12px] leading-[17px] text-bad">{{ problems[x.env] || errorFor(`variables.${x.env}`) }}</p>
             <p v-if="x.description" class="mt-1.5 text-[12px] leading-[17px] text-ink-2">{{ x.description }}</p>
             <p v-if="!x.viewable || !x.editable" class="mt-1 text-[12px] leading-[17px] text-ink-2">{{ x.viewable ? 'The owner sees it but can not change it.' : 'The owner does not see it.' }}</p>
           </div>

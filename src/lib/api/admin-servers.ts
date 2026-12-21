@@ -32,7 +32,7 @@ export type FreePort = Pick<Port, 'id' | 'ip' | 'alias' | 'port'> & { note: stri
 export type ServerPort = { id: string; ip: string; alias: string | null; port: number; note: string; variable: string | null; primary: boolean }
 export type ServerMount = { id: string; name: string; description: string; target: string; readOnly: boolean; userMountable: boolean; picked: boolean; always: boolean }
 export type ServerDatabase = { id: string; name: string; username: string; host: string; port: number; hostName: string; hostId: string; remote: string; state: 'unknown' | 'creating' | 'ready' | 'missing' | 'conflict'; ready: boolean; message: string | null; sizeBytes: number | null; maxConnections: number; createdAt: string }
-export type ServerVariable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable: boolean }
+export type ServerVariable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable: boolean; hidden?: boolean }
 type Sent = { synced: boolean; error?: string | null }
 
 const at = (id: string, rest = '') => `/admin/servers/${encodeURIComponent(id)}${rest}`

@@ -17,6 +17,7 @@ import { size } from '../../../lib/data'
 import { toast } from '../../../lib/toast'
 
 const props = defineProps<{ server: ServerDetail }>()
+const may = canAdmin('admin.servers.edit')
 const list = ref<ServerDatabase[]>([])
 const hosts = ref<ApiDbHost[]>([])
 const ready = ref(false)
@@ -24,7 +25,7 @@ const error = ref('')
 async function load() {
   error.value = ''
   try {
-    const [d, h] = await Promise.all([serversApi.databases(props.server.id), canAdmin('admin.resources') ? adminApi.dbHosts().catch(() => []) : []])
+    const [d, h] = await Promise.all([serversApi.databases(props.server.id), canAdmin('admin.resources.read') ? adminApi.dbHosts().catch(() => []) : []])
     list.value = d
     hosts.value = h
     ready.value = true
@@ -89,8 +90,8 @@ async function remove(force: boolean) {
 }
 function menu(x: ServerDatabase): MenuItem[] {
   return [
-    ...(x.ready ? ([{ label: 'Edit', icon: 'edit', run: () => open(x) }, { label: 'New password', icon: 'key', run: () => (asking.value = { what: 'rotate', x }) }, { sep: true, label: '' }] as MenuItem[]) : []),
-    { label: 'Delete', icon: 'trash', danger: true, run: () => (asking.value = { what: 'delete', x }) },
+    ...(x.ready && may ? ([{ label: 'Edit', icon: 'edit', run: () => open(x) }, { label: 'New password', icon: 'key', run: () => (asking.value = { what: 'rotate', x }) }, { sep: true, label: '' }] as MenuItem[]) : []),
+    ...(canAdmin('admin.servers.delete') ? [{ label: 'Delete', icon: 'trash', danger: true, run: () => (asking.value = { what: 'delete', x }) } as MenuItem] : []),
   ]
 }
 </script>
@@ -103,8 +104,8 @@ function menu(x: ServerDatabase): MenuItem[] {
     </Panel>
     <Panel v-else flush>
       <template #head><h2 class="h2">Databases</h2><span class="num text-[12.5px] text-ink-2">{{ list.length }}, the owner can make {{ server.limits.databases }}</span></template>
-      <template #actions><button class="btn btn-primary" @click="open()"><Ico name="plus" class="text-[15px]" />New database</button></template>
-      <Empty v-if="!list.length" title="No databases" body="You can make one here, also when the owner's limit is used up." />
+      <template v-if="may" #actions><button class="btn btn-primary" @click="open()"><Ico name="plus" class="text-[15px]" />New database</button></template>
+      <Empty v-if="!list.length" title="No databases" :body="may ? 'You can make one here, also when the owner\'s limit is used up.' : 'The owner has not made one.'" />
       <template v-else>
         <div class="ahead items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-2" :style="{ '--cols': cols }"><span>Name</span><span>Address</span><span>User</span><span>Connections from</span><span /></div>
         <div v-for="x in list" :key="x.id" class="arow items-center gap-x-5 border-b border-line px-4 py-3 text-[12.5px] last:border-b-0" :style="{ '--cols': cols }">

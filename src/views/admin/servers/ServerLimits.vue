@@ -5,7 +5,7 @@ import Panel from '../../../components/ui/Panel.vue'
 import Toggle from '../../../components/ui/Toggle.vue'
 import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
-import { errorFor } from '../../../lib/api/admin'
+import { canAdmin, errorFor } from '../../../lib/api/admin'
 import { changeServer, serversApi, type NodeOption, type ServerDetail } from '../../../lib/api/admin-servers'
 import { draftOf, limitChanges, limitProblems, room, roomText, size } from '../../../lib/admin/server-form'
 
@@ -55,7 +55,7 @@ async function save() {
 
 <template>
   <form class="grid grid-cols-[minmax(0,1fr)] gap-4" novalidate @submit.prevent="save">
-    <Panel flush>
+    <Panel flush :lock="!canAdmin('admin.servers.edit')">
       <template #head><h2 class="h2">Resources</h2></template>
       <template #actions><span v-if="spare" class="num pr-2 text-[12.5px] text-ink-2">Room on {{ s.node.name }}: {{ roomText(spare.memory) }} memory, {{ roomText(spare.disk) }} disk</span></template>
       <div class="grid grid-cols-2 gap-4 px-5 py-5 md:grid-cols-3">
@@ -73,7 +73,7 @@ async function save() {
       </div>
     </Panel>
 
-    <Panel flush>
+    <Panel flush :lock="!canAdmin('admin.servers.edit')">
       <template #head><h2 class="h2">What the owner can make</h2></template>
       <div class="grid grid-cols-2 gap-4 px-5 py-5 md:grid-cols-3">
         <Field label="Databases" :error="err('databases', 'limits.databases')"><input v-model.number="d.databases" type="number" min="0" class="field num h-9 w-full" /></Field>

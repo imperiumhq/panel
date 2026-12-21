@@ -55,9 +55,9 @@ async function save() {
     <Panel v-if="!ready" title="Mounts" flush>
       <Empty title="Can't load the mounts" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
     </Panel>
-    <Panel v-else flush>
+    <Panel v-else flush :lock="!canAdmin('admin.servers.edit')">
       <template #head><h2 class="h2">Mounts</h2></template>
-      <template v-if="canAdmin('admin.resources')" #actions><button class="btn h-8 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/mounts')">All mounts<Ico name="right" class="text-[13px]" /></button></template>
+      <template v-if="canAdmin('admin.resources.read')" #actions><button class="btn h-8 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/mounts')">All mounts<Ico name="right" class="text-[13px]" /></button></template>
       <Empty v-if="!items.length" :title="`No mounts on ${server.node.name}`" body="A mount is a folder of the node that servers can use. Add one under Mounts and pick this node." />
       <div v-else class="divide-y divide-line">
         <div v-for="m in items" :key="m.id" class="px-4 py-3.5">
