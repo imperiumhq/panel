@@ -1,5 +1,5 @@
 import { api, ApiError } from '../api/client'
-import type { AdminItem, DefaultBody, Policy, PolicyBody, PolicyResult, EnableBody, InstallResult, InstallUrl, Permission, PluginsResponse, RpcMethod, RpcMethods, SettingsBody, TrustBody } from './sdk/protocol'
+import type { AdminItem, DefaultBody, Policy, PolicyBody, PolicyResult, EnableBody, InstallResult, InstallUrl, Permission, PluginsResponse, RpcMethod, RpcMethods, ServerPlugins, SettingsBody, TrustBody } from './sdk/protocol'
 
 const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? ''
 const enc = encodeURIComponent
@@ -8,6 +8,7 @@ export const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${ba
 
 export const pluginsApi = {
   list: () => api.get<PluginsResponse>('/plugins', undefined, { quiet401: true }),
+  serverPlugins: (server: string) => api.get<ServerPlugins>(`/servers/${enc(server)}/plugins`),
   rpc: <M extends RpcMethod>(id: string, method: M, params: RpcMethods[M]['params'], signal?: AbortSignal) =>
     api.post<{ result: RpcMethods[M]['result'] }>(`/plugins/${enc(id)}/rpc`, { method, params }, { signal }).then((r) => r.result),
   installUrl: (b: InstallUrl) => api.post<InstallResult>('/admin/plugins', b),

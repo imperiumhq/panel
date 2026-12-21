@@ -108,6 +108,31 @@ const area = (v: unknown): Area => {
 }
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
+export const scope = reactive({ server: null as string | null, game: null as string | null, plugins: null as string[] | null })
+
+const scopedInfo = (id: string) => {
+  const info = ext.runtimes[id]?.info
+  return !!info && (!!info.games?.length || !!info.match)
+}
+
+export function inServerScope(id: string) {
+  if (!scopedInfo(id)) return true
+  return scope.server === currentId.value && !!scope.plugins?.includes(id)
+}
+
+let scopeSeq = 0
+
+async function loadScope(server: string) {
+  const seq = ++scopeSeq
+  try {
+    const r = await pluginsApi.serverPlugins(server)
+    if (seq !== scopeSeq) return
+    Object.assign(scope, { server, game: r.game, plugins: r.plugins })
+  } catch {
+    if (seq === scopeSeq) Object.assign(scope, { server, game: null, plugins: [] })
+  }
+}
+
 const serverRef = (): ServerRef | null => {
   if (root.value !== null) return null
   const s = current()
@@ -119,6 +144,8 @@ export const pageParams = reactive<Record<string, Record<string, string>>>({})
 export function contextFor(plugin: string, where: Where): RenderContext {
   return { plugin, area: where.area, server: where.area === 'server' ? serverRef() : null, target: where.target, params: { ...(pageParams[pluginKey(plugin, where.target)] ?? {}) } }
 }
+
+const scopedTo = (owner: string, a: Area) => (a === 'server' ? () => inServerScope(owner) : undefined)
 
 type Handler = (fn: Fn) => (arg: unknown) => Promise<void>
 type Mounter = (where: Where) => Mount | null
@@ -136,7 +163,7 @@ function registerDef(rt: Runtime, method: Method, raw: unknown, mount: Mounter, 
     const href = opt(d.href, 400)
     if (!target && !href) throw new PluginError('invalid', 'A sidebar item needs a page or an https link.')
     if (href && !/^https:\/\//.test(href)) throw new PluginError('invalid', 'Sidebar links must use https.')
-    return sidebar.add({ id: pluginKey(owner, id), label: text(d.label, 40, 'label'), icon: icon(d.icon), area: a, group: opt(d.group, 32) ?? '', before, after, page: target ? pluginKey(owner, target) : undefined, href: target ? undefined : href }, owner)
+    return sidebar.add({ id: pluginKey(owner, id), label: text(d.label, 40, 'label'), icon: icon(d.icon), area: a, group: opt(d.group, 32) ?? '', before, after, page: target ? pluginKey(owner, target) : undefined, href: target ? undefined : href, visible: scopedTo(owner, a) }, owner)
   }
   if (method === 'pages.add') {
     const a = area(d.area)
@@ -144,7 +171,7 @@ function registerDef(rt: Runtime, method: Method, raw: unknown, mount: Mounter, 
     const id = localId(d.id)
     const m = mount({ mode: 'page', target: id, area: a })
     if (!m) throw new PluginError('invalid', 'A page needs a render function.')
-    return pages.add({ id: pluginKey(owner, id), area: a, title: text(d.title, 60, 'title'), icon: icon(d.icon), mount: m }, owner)
+    return pages.add({ id: pluginKey(owner, id), area: a, title: text(d.title, 60, 'title'), icon: icon(d.icon), mount: m, visible: scopedTo(owner, a) }, owner)
   }
   if (method === 'widgets.add') {
     if (!widgetSlots.includes(d.slot as never)) throw new PluginError('invalid', `slot must be one of ${widgetSlots.join(', ')}.`)
@@ -154,7 +181,7 @@ function registerDef(rt: Runtime, method: Method, raw: unknown, mount: Mounter, 
     const id = localId(d.id)
     const m = mount({ mode: 'widget', target: id, area: a })
     if (!m) throw new PluginError('invalid', 'A widget needs a render function.')
-    return widgets.add({ id: pluginKey(owner, id), slot, title: opt(d.title, 60), size: d.size === 'half' ? 'half' : 'full', before, after, label: opt(d.title, 60), mount: m }, owner)
+    return widgets.add({ id: pluginKey(owner, id), slot, title: opt(d.title, 60), size: d.size === 'half' ? 'half' : 'full', before, after, label: opt(d.title, 60), mount: m, visible: scopedTo(owner, a) }, owner)
   }
   if (method === 'actions.add') {
     if (!actionSlots.includes(d.where as never)) throw new PluginError('invalid', `where must be one of ${actionSlots.join(', ')}.`)
@@ -162,7 +189,7 @@ function registerDef(rt: Runtime, method: Method, raw: unknown, mount: Mounter, 
     if (!isFn(d.run)) throw new PluginError('invalid', 'An action needs a run function.')
     const run = handler(d.run)
     return actions.add(
-      { id: pluginKey(owner, localId(d.id)), where: 'player.menu', label: text(d.label, 40, 'label'), icon: icon(d.icon), danger: d.danger === true, before: before ?? (after ? undefined : 'ban'), after, run: (ctx: ActionContext) => run(ctx) },
+      { id: pluginKey(owner, localId(d.id)), where: 'player.menu', label: text(d.label, 40, 'label'), icon: icon(d.icon), danger: d.danger === true, before: before ?? (after ? undefined : 'ban'), after, run: (ctx: ActionContext) => run(ctx), visible: scopedTo(owner, 'server') },
       owner,
     )
   }
@@ -181,7 +208,7 @@ function registerDef(rt: Runtime, method: Method, raw: unknown, mount: Mounter, 
     need(rt, areaPermission[a])
     const id = localId(d.id)
     const m = mount({ mode: 'settings', target: id, area: a }) ?? { kind: 'inline' }
-    return settings.add({ id: pluginKey(owner, id), area: a, title: text(d.title, 40, 'title'), icon: icon(d.icon), before, after, label: opt(d.title, 40), mount: m }, owner)
+    return settings.add({ id: pluginKey(owner, id), area: a, title: text(d.title, 40, 'title'), icon: icon(d.icon), before, after, label: opt(d.title, 40), mount: m, visible: scopedTo(owner, a) }, owner)
   }
   throw new PluginError('invalid', 'Unknown registration.')
 }
@@ -340,9 +367,12 @@ export function unsubscribe(ch: Channel) {
   subs.delete(ch)
 }
 
+const SERVER_EVENTS = new Set(['console.line', 'server.started', 'server.stopped', 'player.joined', 'player.left'])
+
 function emit(name: string, data: unknown, server?: string) {
   for (const [ch, s] of subs) {
     if (!s.events.has(name)) continue
+    if (SERVER_EVENTS.has(name) && !inServerScope(s.plugin)) continue
     if (name === 'console.line' && server && s.server && s.server !== server) continue
     try {
       ch.emit(name, data)
@@ -571,6 +601,14 @@ export function startPlugins() {
       if (id === was) return
       for (const k of Object.keys(ext.runtimes)) stop(k)
       if (id) void reload()
+    },
+    { immediate: true },
+  )
+
+  watch(
+    [() => currentId.value, () => root.value === null, () => Object.values(ext.runtimes).some((rt) => scopedInfo(rt.info.id))],
+    ([id, onServer, any]) => {
+      if (id && onServer && any && scope.server !== id) void loadScope(id)
     },
     { immediate: true },
   )
