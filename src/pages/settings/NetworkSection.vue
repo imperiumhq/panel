@@ -59,7 +59,7 @@ function adopt(n: Network) {
   subdomain.name = n.subdomain?.name ?? ''
   subdomain.zone = n.subdomain?.zone ?? n.zones[0] ?? ''
   net.subRecords = n.subdomain?.records ?? []
-  net.subState = n.subdomain?.error ? 'failed' : ''
+  net.subState = n.subdomain?.error ? 'failed' : (n.subdomain?.state ?? '')
   net.subNote = n.subdomain?.error ?? ''
   name.value = subdomain.name
   if (!n.subdomain && via.value === 'sub') via.value = 'ip'
@@ -399,6 +399,7 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
               <template v-else-if="check === 'bad'"><Ico name="warning" class="text-[14px] text-bad" />Letters, numbers and dashes, at least 3 long.</template>
               <template v-else-if="!subdomain.name"><Ico name="info" class="text-[14px]" />Pick a name to get one.</template>
               <template v-else-if="net.subState === 'failed'"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 break-words">It does not work yet. {{ net.subNote }}</span></template>
+              <template v-else-if="net.subState === 'waiting'"><Ico name="clock" class="text-[14px] text-warn" />Being set up. It works in a few minutes.</template>
               <template v-else><Ico name="check" class="text-[14px] text-good" /><span>Points at port <span class="num font-mono">{{ primary.port }}</span></span></template>
             </div>
             <div v-if="check === 'idle' && net.subRecords.length" class="mt-3 grid grid-cols-[56px_minmax(0,1fr)] gap-y-1 font-mono text-[12px] text-ink-2">

@@ -2,16 +2,16 @@ import { reactive } from 'vue'
 import { currentId, serverById, servers } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
-import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server, type TemplateChoice } from './contract'
+import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'
 import { user } from './session'
 
 const s = (id = currentId.value) => `/servers/${encodeURIComponent(id)}`
 
 export type StartupVar = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean }
 export type Startup = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: StartupVar[] }
-export type Network = { primary: Allocation | null; allocations: Allocation[]; limit: number; used: number; subdomain: { name: string; zone: string; address: string; records: DnsRecord[]; error?: string | null } | null; zones: string[]; domains: CustomDomain[]; domainLimit: number }
-export type Db = { id: string; name: string; username: string; host: string; port: number; hostName: string; remote: string; password: string | null }
-export type Dbs = { items: Db[]; limit: number; used: number; prefix: string; canViewPassword: boolean }
+export type Network = { primary: Allocation | null; allocations: Allocation[]; limit: number; used: number; subdomain: { name: string; zone: string; address: string; records: DnsRecord[]; state?: string; error?: string | null } | null; zones: string[]; domains: CustomDomain[]; domainLimit: number }
+export type Db = { id: string; name: string; username: string; host: string; port: number; hostName: string; remote: string; password: string | null; ready?: boolean; message?: string | null; sizeBytes?: number | null }
+export type Dbs = { items: Db[]; limit: number; used: number; prefix: string; canViewPassword: boolean; available?: boolean }
 export type People = { owner: { id: string; username: string; email: string } | null; members: Member[]; invites: Invite[] }
 export type Secret = { key: string; label: string; set: boolean; updatedAt: string | null; variable: string | null }
 export type SecretKey = 'gslt' | 'cfx_license' | 'rcon_password' | 'rustmaps_key' | 'companion_token' | 'steam_web_key' | 'curseforge_key'
@@ -23,7 +23,7 @@ export type ImportRun = { id: string; url: string | null; profile: string | null
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
 
 export const settingsApi = {
-  rename: (b: { name?: string; description?: string; icon?: string | null; crashRestart?: boolean }) => api.patch<{ name: string; description: string; icon: string | null; crashRestart?: boolean; synced?: boolean }>(`${s()}/settings`, b),
+  rename: (b: { name?: string; description?: string; icon?: string | null; crashRestart?: boolean }) => api.patch<{ name: string; description: string; icon: string | null; crashRestart?: boolean; synced?: boolean; serverIcon?: { written: boolean; reason: string | null } | null }>(`${s()}/settings`, b),
   startup: () => api.get<Startup>(`${s()}/startup`),
   variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[]; synced?: boolean }>(`${s()}/startup/variables`, { variables }),
   image: (image: string) => api.put<{ image: string; label: string; synced?: boolean }>(`${s()}/startup/image`, { image }),
@@ -44,7 +44,7 @@ export const settingsApi = {
   invite: (email: string, perms: string[]) => api.post<{ member?: Member; invite?: Invite }>(`${s()}/people`, { email, permissions: perms }),
   editMember: (id: string, perms: string[]) => api.put<{ member: Member }>(`${s()}/people/${id}`, { permissions: perms }),
   removeMember: (ref: string) => api.del<void>(`${s()}/people/${encodeURIComponent(ref)}`),
-  sftp: () => api.get<{ host: string; port: number; username: string }>(`${s()}/sftp`),
+  sftp: () => api.get<SftpDetails>(`${s()}/sftp`),
   secrets: () => api.get<{ items: Secret[] }>(`${s()}/secrets`),
   setSecret: (key: SecretKey, value: string) => api.put<Secret>(`${s()}/secrets/${key}`, { value }),
   clearSecret: (key: SecretKey) => api.del<void>(`${s()}/secrets/${key}`),
