@@ -9,6 +9,7 @@ const jobs = computed(() => jobsOn(props.server))
 
 const doing: Record<JobKind, (n: string) => string> = {
   upload: (n) => `Uploading ${n}`,
+  copy: (n) => `Copying ${n}`,
   archive: (n) => `Archiving ${n}`,
   unpack: (n) => `Unpacking ${n}`,
   pull: (n) => `Downloading ${n}`,
@@ -16,6 +17,7 @@ const doing: Record<JobKind, (n: string) => string> = {
 }
 const broke: Record<JobKind, (n: string) => string> = {
   upload: (n) => `${n} did not upload`,
+  copy: (n) => `${n} was not copied`,
   archive: () => 'The archive was not made',
   unpack: (n) => `${n} was not unpacked`,
   pull: (n) => `${n} was not downloaded`,

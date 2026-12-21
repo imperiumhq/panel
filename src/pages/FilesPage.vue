@@ -242,7 +242,7 @@ async function carry() {
   carrying.value = false
   moving.value = null
   selected.value = new Set()
-  if (!ok) return
+  if (!ok || ok === 'later') return
   if (!m.copy) for (const n of m.names) movePath(server, joined(...m.from, n), joined(...m.to, n))
   const one = m.names.length === 1 ? m.names[0] : `${m.names.length} items`
   toast({ title: `${m.copy ? 'Copied' : 'Moved'} ${one}`, body: `To ${lf.dirPath(m.to)}`, action: { label: 'Open folder', run: () => (path.value = m.to) } })
@@ -322,7 +322,7 @@ function rowItems(e: Entry): MenuItem[] {
   if (w) {
     out.push({ label: 'Rename', icon: 'edit', kbd: 'F2', run: () => askRename(e) })
     out.push({ label: 'Move', icon: 'move', run: () => askMove(false, [e.name]) })
-    if (!e.dir && !e.link) out.push({ label: 'Copy', icon: 'copy', run: () => askMove(true, [e.name]) })
+    if (!e.link) out.push({ label: 'Copy', icon: 'copy', run: () => askMove(true, [e.name]) })
   }
   if (mayPack.value) {
     if (!e.dir && isArchive(e.name)) out.push({ label: 'Unpack here', icon: 'archive', run: () => (unpacking.value = { at: path.value, name: e.name }) })
@@ -340,7 +340,7 @@ function copyPath(e: Entry) {
 
 const moreItems = computed<MenuItem[]>(() => [
   ...(mayWrite.value ? [{ label: 'Move', icon: 'move' as const, run: () => askMove(false, names.value) }] : []),
-  ...(mayWrite.value && picks.value.every((e) => !e.dir && !e.link) ? [{ label: 'Copy', icon: 'copy' as const, run: () => askMove(true, names.value) }] : []),
+  ...(mayWrite.value && picks.value.every((e) => !e.link) ? [{ label: 'Copy', icon: 'copy' as const, run: () => askMove(true, names.value) }] : []),
   ...(mayWrite.value && picks.value.every((e) => !e.link) ? [{ label: 'Permissions', icon: 'lock' as const, run: () => askMode(picks.value) }] : []),
   { label: 'Clear the selection', icon: 'close', run: () => (selected.value = new Set()) },
 ])

@@ -154,7 +154,7 @@ function items(r: Res): MenuItem[] {
       </Loaded>
     </Panel>
 
-    <Modal v-if="removing" :title="`Delete ${removing.name}?`" body="Its folder goes to the trash and it no longer starts with the server. You can put it back until you empty the trash." @close="removing = null">
+    <Modal v-if="removing" :title="`Delete ${removing.name}?`" body="Its folder goes to the trash and it no longer starts with the server. It waits there for a few days, so you can put it back." @close="removing = null">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="removing = null">Cancel</button>
         <button class="btn ml-auto h-8 !bg-bad !text-white" @click="remove"><Ico name="trash" class="text-[14px]" />Delete</button>

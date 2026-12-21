@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { size } from '../data'
+import { sendParts, waitMs, type Step } from '../parts'
 import { batches, bundleName, joined, nameOf, partsOf, type Sending } from '../paths'
 import { saveLink } from '../save'
 import { toast } from '../toast'
@@ -17,13 +18,18 @@ export type Trashed = { id: string; path: string; bytes: number; directory: bool
 type Started<T> = T | { task: string; state: 'running' }
 
 export const toolsApi = {
-  copy: (id: string, location: string) => api.post<{ path: string | null }>(`${s(id)}/copy`, { location }),
+  copy: (id: string, location: string) => api.post<Started<{ path: string | null }>>(`${s(id)}/copy`, { location }),
   chmod: (id: string, root: string, files: { file: string; mode: string }[]) => api.post<{ ok: boolean }>(`${s(id)}/chmod`, { root, files }),
   search: (id: string, root: string, query: string, content: boolean) => api.get<Found[]>(`${s(id)}/search`, { root, query, content: content ? 1 : 0, limit: 200 }),
   sizes: (id: string, root: string) => api.get<{ path: string; bytes: number }[]>(`${s(id)}/sizes`, { root }),
   trash: (id: string) => api.get<Trashed[]>(`${s(id)}/trash`),
   restore: (id: string, item: string) => api.post<{ path: string | null }>(`${s(id)}/trash/${encodeURIComponent(item)}/restore`),
   empty: (id: string) => api.del<{ removed: number }>(`${s(id)}/trash`),
+  forget: (id: string, item: string) => api.del<void>(`${s(id)}/trash/${encodeURIComponent(item)}`),
+  partsStart: (id: string, path: string, size: number) => api.post<{ id: string; offset: number; part: number; done: boolean }>(`${s(id)}/uploads`, { path, size }),
+  partsLook: (id: string, upload: string) => api.get<{ offset: number; size: number; part: number }>(`${s(id)}/uploads/${upload}`),
+  partsPut: (id: string, upload: string, offset: number, piece: Blob) => api.put<Step>(`${s(id)}/uploads/${upload}`, piece, { query: { offset } }),
+  partsStop: (id: string, upload: string) => api.del<void>(`${s(id)}/uploads/${upload}`),
   erase: (id: string, root: string, files: string[]) => api.post<{ ok: boolean }>(`${s(id)}/delete`, { root, files, trash: false }),
   compress: (id: string, root: string, files: string[], format: string, name?: string) => api.post<Started<{ path: string | null }>>(`${s(id)}/compress`, { root, files, format, name }),
   unpack: (id: string, root: string, file: string) => api.post<Started<{ entries: number | null }>>(`${s(id)}/decompress`, { root, file }),
@@ -31,15 +37,15 @@ export const toolsApi = {
   task: (id: string, task: string) => api.get<FileTask>(`${s(id)}/tasks/${task}`, { wait: 15 }),
 }
 
-export type JobKind = 'upload' | 'archive' | 'unpack' | 'pull' | 'bundle'
-export type Job = { id: number; server: string; kind: JobKind; name: string; at: string[]; done: number; total: number; state: 'running' | 'failed'; error: string; stop?: () => void }
+export type JobKind = 'upload' | 'copy' | 'archive' | 'unpack' | 'pull' | 'bundle'
+export type Job = { id: number; server: string; kind: JobKind; name: string; at: string[]; done: number; total: number; state: 'running' | 'failed'; error: string; to?: string[]; stop?: () => void }
 
 const jobs = reactive<Job[]>([])
 export const jobsOn = (server: string) => jobs.filter((j) => j.server === server)
 
 let n = 0
-function begin(server: string, kind: JobKind, name: string, at: string[]): Job {
-  jobs.push({ id: ++n, server, kind, name, at, done: 0, total: 0, state: 'running', error: '' })
+function begin(server: string, kind: JobKind, name: string, at: string[], to?: string[]): Job {
+  jobs.push({ id: ++n, server, kind, name, at, to, done: 0, total: 0, state: 'running', error: '' })
   return jobs.at(-1)!
 }
 
@@ -56,7 +62,7 @@ function failed(j: Job, e: unknown) {
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const says = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: message(e), tone: 'bad' }, 5200)
 
-type Kept = { server: string; task: string; kind: JobKind; name: string; at: string[] }
+type Kept = { server: string; task: string; kind: JobKind; name: string; at: string[]; to?: string[] }
 type Sweep = { server: string; at: string[]; name: string; after: number }
 
 const KEPT = 'panel-concept:file-jobs'
@@ -103,11 +109,15 @@ async function finish(j: Job, start: Promise<Started<NonNullable<FileTask['resul
     else {
       const first = await start
       if ('task' in first) {
-        write(KEPT, [...read<Kept>(KEPT), { server: j.server, task: first.task, kind: j.kind, name: j.name, at: j.at }])
+        write(KEPT, [...read<Kept>(KEPT), { server: j.server, task: first.task, kind: j.kind, name: j.name, at: j.at, to: j.to }])
         r = await follow(j.server, first.task)
       } else r = first
     }
     if (j.kind === 'bundle') await hand(j)
+    else if (j.kind === 'copy') {
+      await putCopy(j.server, r?.path ?? null, j.name, j.at, j.to ?? j.at)
+      toast({ title: `Copied ${j.name}`, body: `To ${dirPath(j.to ?? j.at)}` })
+    }
     else {
       await loadFolder(j.server, j.at)
       if (j.kind === 'archive') toast({ title: `Made ${nameOf(r?.path ?? j.name)}` })
@@ -117,6 +127,17 @@ async function finish(j: Job, start: Promise<Started<NonNullable<FileTask['resul
     dropJob(j)
   } catch (e) {
     failed(j, e)
+  }
+}
+
+async function putCopy(server: string, made: string | null, name: string, from: string[], to: string[]) {
+  const same = from.join('/') === to.join('/')
+  try {
+    if (same) return
+    if (!made) throw new ApiError(502, 'daemon_error', 'The node did not say where the copy is.')
+    await filesApi.rename(server, '/', [{ from: joined(made), to: joined(...to, name) }])
+  } finally {
+    await Promise.all([loadFolder(server, from), ...(same ? [] : [loadFolder(server, to)])])
   }
 }
 
@@ -170,6 +191,60 @@ function post(url: URL, form: FormData, onBytes: (n: number) => void, hook: (sto
   })
 }
 
+const BIG = 32 * 1024 * 1024
+const HALF = 'panel-concept:file-parts'
+type Half = { server: string; path: string; size: number; modified: number; id: string }
+
+const passing = (e: unknown) => e instanceof ApiError && (e.status === 0 || nodeDown(e) || ([502, 503, 504].includes(e.status) && e.code !== 'daemon_error' && e.code !== 'not_supported') || (e.status === 409 && /still being saved/.test(e.message)))
+
+async function inParts(server: string, path: string, file: File, onBytes: (n: number) => void, stopped: () => boolean): Promise<'done' | 'stopped' | 'whole'> {
+  const mine = (h: Half) => h.server === server && h.path === path && h.size === file.size && h.modified === file.lastModified
+  const drop = () => write(HALF, read<Half>(HALF).filter((h) => !mine(h)))
+  const look = async (id: string) => {
+    try {
+      return await toolsApi.partsLook(server, id)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'upload_gone') return null
+      throw e
+    }
+  }
+  const half = read<Half>(HALF).find(mine)
+  const before = half ? await look(half.id) : null
+  let at = half && before ? { id: half.id, offset: before.offset, part: before.part } : null
+  if (!at) {
+    drop()
+    try {
+      at = await toolsApi.partsStart(server, `/${path}`, file.size)
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'not_supported' || (e.status === 404 && e.code === 'not_found'))) return 'whole'
+      throw e
+    }
+    write(HALF, [...read<Half>(HALF), { server, path, size: file.size, modified: file.lastModified, id: at.id }])
+  }
+  const { id, offset, part } = at
+  const end = await sendParts({
+    size: file.size,
+    part,
+    offset,
+    put: (from, to) => toolsApi.partsPut(server, id, from, file.slice(from, to)),
+    look: async () => (await look(id))?.offset ?? null,
+    passing,
+    pause: (misses) => wait(waitMs(misses)),
+    stopped,
+    onBytes,
+  })
+  drop()
+  if (end === 'stopped') {
+    await toolsApi.partsStop(server, id).catch(() => {})
+    return 'stopped'
+  }
+  if (end === 'unsure') {
+    const { items } = await filesApi.list(server, dirPath(partsOf(path).slice(0, -1)))
+    if (!items.some((x) => x.name === file.name && x.size === file.size)) throw new ApiError(502, 'upload_gone', `The node lost track of ${file.name} at the very end. Send it again.`)
+  }
+  return 'done'
+}
+
 export async function upload(server: string, at: string[], list: Sending[]) {
   if (!list.length) return
   const j = begin(server, 'upload', list.length === 1 ? list[0]!.file.name : `${list.length} files`, at)
@@ -182,7 +257,18 @@ export async function upload(server: string, at: string[], list: Sending[]) {
   }
   let sent = 0
   try {
-    for (const b of batches(list)) {
+    const small: Sending[] = []
+    let parts = true
+    for (const x of list) {
+      if (stopped) break
+      const started = x.file.size > BIG && parts ? await inParts(server, joined(...at, x.dir, x.file.name), x.file, (n) => (j.done = sent + n), () => stopped) : 'whole'
+      if (started === 'done') j.done = sent += x.file.size
+      if (started === 'whole') {
+        if (x.file.size > BIG) parts = false
+        small.push(x)
+      }
+    }
+    for (const b of batches(small)) {
       if (stopped) break
       const { url } = await filesApi.uploadUrl(server, `/${joined(...at, b.dir)}`)
       if (stopped) break
@@ -242,24 +328,22 @@ export async function moveTo(server: string, from: string[], names: string[], to
   }
 }
 
-export async function copyTo(server: string, from: string[], names: string[], to: string[]) {
-  const same = from.join('/') === to.join('/')
+export async function copyTo(server: string, from: string[], names: string[], to: string[]): Promise<boolean | 'later'> {
   let done = 0
+  let later = false
   try {
     for (const x of names) {
-      const { path } = await toolsApi.copy(server, `/${joined(...from, x)}`)
-      if (!same) {
-        if (!path) throw new ApiError(502, 'daemon_error', 'The node did not say where the copy is.')
-        await filesApi.rename(server, '/', [{ from: joined(path), to: joined(...to, x) }])
-      }
+      const r = await toolsApi.copy(server, `/${joined(...from, x)}`)
+      if ('task' in r) {
+        later = true
+        void finish(begin(server, 'copy', x, from, to), Promise.resolve(r))
+      } else await putCopy(server, r.path, x, from, to)
       done++
     }
-    return true
+    return later ? 'later' : true
   } catch (e) {
     says(e, `Could not copy ${names[done]}`)
     return false
-  } finally {
-    await Promise.all([loadFolder(server, from), ...(same ? [] : [loadFolder(server, to)])])
   }
 }
 
@@ -295,5 +379,5 @@ export async function putBack(server: string, paths: string[]) {
   }
 }
 
-for (const k of read<Kept>(KEPT)) void finish(begin(k.server, k.kind, k.name, k.at), k.task)
+for (const k of read<Kept>(KEPT)) void finish(begin(k.server, k.kind, k.name, k.at, k.to), k.task)
 void sweep()

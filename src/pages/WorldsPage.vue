@@ -113,7 +113,7 @@ async function wipe() {
   }
   busy.value = ''
   wiping.value = null
-  if (ok) toast({ title: x.how === 'reset' ? `${x.world.name} starts fresh` : `Moved ${x.world.name} to the trash`, body: 'The old one is in the trash in Files until you empty it.', tone: 'info' }, 6000)
+  if (ok) toast({ title: x.how === 'reset' ? `${x.world.name} starts fresh` : `Moved ${x.world.name} to the trash`, body: 'The old one waits in the trash in Files for a few days.', tone: 'info' }, 6000)
   await load()
 }
 
@@ -234,7 +234,7 @@ function items(w: World): MenuItem[] {
       </template>
     </Modal>
 
-    <Modal v-if="wiping" :title="wiping.how === 'reset' ? `Start ${wiping.world.name} fresh?` : `Delete ${wiping.world.name}?`" :body="`${wiping.how === 'reset' ? 'The server makes a new world with this name when it starts.' : 'Its nether and end go with it.'} The old files go to the trash, so you can put them back until you empty it.`" @close="!busy && (wiping = null)">
+    <Modal v-if="wiping" :title="wiping.how === 'reset' ? `Start ${wiping.world.name} fresh?` : `Delete ${wiping.world.name}?`" :body="`${wiping.how === 'reset' ? 'The server makes a new world with this name when it starts.' : 'Its nether and end go with it.'} The old files go to the trash, where they wait for a few days in case you want them back.`" @close="!busy && (wiping = null)">
       <template #foot>
         <button class="btn btn-quiet h-8" :disabled="!!busy" @click="wiping = null">Cancel</button>
         <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="!!busy" @click="wipe"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Working' : wiping.how === 'reset' ? 'Start fresh' : 'Delete' }}</button>

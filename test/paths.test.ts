@@ -10,8 +10,8 @@ test('paths are joined and split without empty parts', () => {
 })
 
 test('archives are the ones the node can open', () => {
-  for (const n of ['a.zip', 'a.tar.gz', 'a.TGZ', 'a.7z', 'a.tar.zst']) assert.ok(isArchive(n), n)
-  for (const n of ['a.gz', 'a.rar', 'a.jar', 'zip']) assert.ok(!isArchive(n), n)
+  for (const n of ['a.zip', 'a.tar.gz', 'a.TGZ', 'a.7z', 'a.tar.zst', 'latest.log.gz']) assert.ok(isArchive(n), n)
+  for (const n of ['a.rar', 'a.jar', 'zip']) assert.ok(!isArchive(n), n)
   assert.ok(isBinary('icon.PNG'))
   assert.ok(!isBinary('server.properties'))
 })

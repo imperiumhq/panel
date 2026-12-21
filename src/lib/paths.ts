@@ -5,7 +5,7 @@ export const partsOf = (path: string) => path.split('/').filter(Boolean)
 export const joined = (...parts: string[]) => parts.flatMap(partsOf).join('/')
 export const parentOf = (path: string) => partsOf(path).slice(0, -1).join('/')
 
-const archives = /\.(zip|tar|tar\.gz|tgz|tar\.zst|tar\.xz|txz|tar\.bz2|tbz2|7z)$/i
+const archives = /\.(zip|tar|tar\.gz|tgz|tar\.zst|tar\.xz|txz|tar\.bz2|tbz2|7z|gz)$/i
 export const isArchive = (name: string) => archives.test(name)
 
 const binaries = /\.(jar|db|sqlite3?|dat|dat_old|zip|gz|tgz|zst|xz|txz|bz2|tbz2|7z|rar|tar|mca|mcr|nbt|schem|schematic|litematic|class|exe|dll|so|bin|png|jpe?g|gif|webp|ico|bmp|ogg|mp3|wav|mp4|webm|pdf|ttf|otf|woff2?|pak|vpk|bsp|gma|sav|map|unity3d|ytd|yft|ydr|ymap|ytyp|ybn|rpf)$/i

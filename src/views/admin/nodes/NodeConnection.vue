@@ -41,7 +41,7 @@ const allowed = computed({ get: () => passwords.value === 'allowed', set: (on: b
 </script>
 
 <template>
-  <Panel v-if="c && words" title="Connection to the panel" flush>
+  <Panel v-if="c && words" title="Connection to the panel" flush :lock="!canAdmin('admin.nodes.edit')">
     <div class="divide-y divide-line">
       <Row label="Traffic">
         <div class="flex items-start gap-2.5 text-[13px] leading-[19px]">

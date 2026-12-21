@@ -157,10 +157,18 @@ export type Backup = {
   error: string | null
   createdAt: Time
   completedAt: Time | null
+  making: { pct: number | null } | null
   source: 'manual' | 'schedule'
   offsite: boolean
   upload: BackupUpload | null
   restore: { state: 'running' | 'done' | 'failed'; error: string | null } | null
+}
+export type Losses = {
+  server: { id: Id; name: string }
+  splits: { id: Id; name: string }[]
+  databases: number
+  addresses: string[]
+  backups: { count: number; locked: number; nodes: { name: string; count: number; bytes: number }[]; storages: { name: string; count: number; bytes: number }[] }
 }
 export type StorageTest = { ok: boolean; node: string | null; checks: { name: 'multipart' | 'write' | 'read' | 'delete'; ok: boolean; error: string | null }[]; message: string }
 export type ScheduleStep = { action: 'command' | 'power' | 'backup' | 'delete_files' | 'wait' | 'announce'; payload: string; delaySecs: number; continueOnFailure: boolean }
@@ -183,7 +191,7 @@ export type VersionChange = { software: string; version: string; build: string |
 export type GamePlayer = { id: Id; gameId: string; name: string; online: boolean; ping: number | null; sessionSecs: number | null; playtimeSecs: number; identifiers: Record<string, string>; watched: boolean; banned: boolean; firstSeen: Time; lastSeen: Time }
 export type ActionField = { key: string; label: string; type: 'text' | 'number' | 'toggle' | 'select' | 'player' | 'destination'; required?: boolean; placeholder?: string; min?: number; max?: number; options?: { value: string; label: string }[] }
 export type PlayerProvider = { id: string; actions: { id: GameAction; inputs: ActionField[] }[] }
-export type FileTask = { id: string; kind: 'pull' | 'compress' | 'decompress'; state: 'running' | 'done' | 'failed'; result: { path?: string | null; bytes?: number | null; verified?: boolean; entries?: number | null } | null; error: string | null }
+export type FileTask = { id: string; kind: 'pull' | 'copy' | 'compress' | 'decompress'; state: 'running' | 'done' | 'failed'; result: { path?: string | null; bytes?: number | null; verified?: boolean; entries?: number | null } | null; error: string | null }
 export type GameAction = 'message' | 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'unban' | 'teleport' | 'heal' | 'freeze' | 'unfreeze' | 'kill' | 'strip' | 'revive' | 'slay' | 'respawn' | 'op' | 'deop' | 'whitelist_add' | 'whitelist_remove' | 'note'
 export type Ban = { id: Id; playerId: Id | null; identifier: string; name: string; reason: string; by: string | null; at: Time; until: Time | null; liftedAt?: Time | null }
 export type PlayerLists = { ops: { uuid: string; name: string; level: number }[]; whitelist: { uuid: string; name: string }[] }
