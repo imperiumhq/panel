@@ -46,9 +46,9 @@ async function remove() {
 
 <template>
   <div>
-    <PageHead title="Integrations" body="Services the panel can use once you give it a key. Modrinth, Hangar and the Steam Workshop work without one." />
+    <PageHead title="Integrations" body="Keys for services that scripts use through the panel. Modrinth, Hangar and the Steam Workshop work without one." />
     <Panel flush>
-      <Row label="CurseForge" hint="Lets the API install and update CurseForge mods and plugins. Searching CurseForge from the panel is not there yet. Get a key at console.curseforge.com.">
+      <Row label="CurseForge" hint="Only for CurseForge mods that scripts install through the API. To search CurseForge in the panel, add the Minecraft tools plugin, which has its own key.">
         <div v-if="saved && !replacing" class="flex flex-wrap items-center gap-2 text-[13px]">
           <Ico name="lock" class="text-[13px] text-ink-3" /><span class="min-w-0 flex-1 text-ink-2">Key saved. Nobody can read it back.</span>
           <template v-if="may">

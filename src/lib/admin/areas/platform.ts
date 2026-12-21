@@ -1,10 +1,11 @@
+import { rawSettings } from '../../api/admin'
 import { updates } from '../updates'
 import type { AdminPage } from './types'
 
 export const platformPages: AdminPage[] = [
   { id: 'settings', n: 'Settings', i: 'settings', group: 'platform', perm: 'admin.settings.read', page: () => import('../../../views/admin/platform/SettingsPage.vue') },
   { id: 'domains', n: 'Domains', i: 'network', group: 'platform', perm: 'admin.settings.read', page: () => import('../../../views/admin/platform/DomainsPage.vue') },
-  { id: 'integrations', n: 'Integrations', i: 'plugins', group: 'platform', perm: 'admin.settings.read', page: () => import('../../../views/admin/platform/IntegrationsPage.vue') },
+  { id: 'integrations', n: 'Integrations', i: 'plugins', group: 'platform', perm: 'admin.settings.read', visible: () => !!rawSettings.value?.integrations.curseforgeKey.set, page: () => import('../../../views/admin/platform/IntegrationsPage.vue') },
   { id: 'api', n: 'API keys', i: 'key', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/ApiKeysPage.vue') },
   { id: 'announcements', n: 'Announcements', i: 'megaphone', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/AnnouncementsPage.vue') },
   { id: 'webhooks', n: 'Webhooks', i: 'link', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/WebhooksPage.vue'), open: () => () => import('../../../views/admin/platform/WebhookPage.vue') },

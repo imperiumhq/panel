@@ -21,7 +21,6 @@ import type { ServerTask } from '../lib/api/contract'
 import { contentApi, type PackResult } from '../lib/api/content'
 import { filesApi } from '../lib/api/server'
 
-const source = ref<'Modrinth' | 'CurseForge'>('Modrinth')
 const query = ref('')
 const packs = ref<Pack[]>([])
 const live = ref(true)
@@ -169,47 +168,39 @@ async function update() {
         <template #head>
           <label class="field field-wrap h-9 min-w-[220px] flex-1 text-ink-3">
             <Ico name="search" class="text-[15px]" />
-            <input v-model="query" :disabled="source === 'CurseForge'" placeholder="Search modpacks that run on a server" class="text-[13px] text-ink placeholder:text-ink-3" />
+            <input v-model="query" placeholder="Search modpacks that run on a server" class="text-[13px] text-ink placeholder:text-ink-3" />
             <span v-if="searching" class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
             <button v-else-if="query" class="shrink-0 text-ink-3 hover:text-ink" aria-label="Clear" @click="query = ''"><Ico name="close" class="text-[14px]" /></button>
           </label>
         </template>
-        <template #actions>
-          <Seg v-model="source" :options="[{ id: 'Modrinth', label: 'Modrinth' }, { id: 'CurseForge', label: 'CurseForge' }]" />
-        </template>
 
-        <div v-if="source === 'CurseForge'" class="px-4 py-10 text-center">
-          <p class="text-[13.5px] font-medium">CurseForge needs an API key</p>
-          <p class="mx-auto mt-1 max-w-[380px] text-[12.5px] leading-[19px] text-ink-2">CurseForge only lets panels download packs with a key. An admin can add one under Admin, then Integrations. Packs whose authors block third-party downloads still can't be installed.</p>
-        </div>
-        <template v-else>
-          <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so search is not available.</p>
-          <div v-if="!packs.length && !searching" class="px-4 py-10 text-center text-[13px] text-ink-2">No server modpacks match “{{ query }}”.</div>
-          <div class="divide-y divide-line">
-            <button
-              v-for="p in packs"
-              :key="p.id"
-              class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors"
-              :class="pick?.id === p.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_3%,transparent)]'"
-              :aria-pressed="pick?.id === p.id"
-              @click="choose(p)"
-            >
-              <AddonIcon :src="p.icon" :seed="p.id" :size="44" />
-              <span class="min-w-0 flex-1">
-                <span class="flex items-baseline gap-2">
-                  <span class="truncate text-[13.5px] font-medium">{{ p.name }}</span>
-                  <span class="shrink-0 text-[12px] text-ink-3">by {{ p.author }}</span>
-                </span>
-                <span class="block truncate text-[12.5px] text-ink-2">{{ p.desc }}</span>
-                <span class="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
-                  <span class="flex items-center gap-1"><Ico name="download" class="text-[12px]" />{{ compact(p.downloads) }}</span>
-                  <span>{{ p.loaders.join(', ') || 'Any loader' }}</span>
-                  <span v-if="p.games.length">{{ p.games[p.games.length - 1] }}</span>
-                </span>
+        <p v-if="!live" class="border-b border-line px-4 py-2.5 text-[12.5px] text-ink-2">Modrinth can't be reached right now, so search is not available.</p>
+        <div v-if="!packs.length && !searching" class="px-4 py-10 text-center text-[13px] text-ink-2">No server modpacks match “{{ query }}”.</div>
+        <div class="divide-y divide-line">
+          <button
+            v-for="p in packs"
+            :key="p.id"
+            class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors"
+            :class="pick?.id === p.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_3%,transparent)]'"
+            :aria-pressed="pick?.id === p.id"
+            @click="choose(p)"
+          >
+            <AddonIcon :src="p.icon" :seed="p.id" :size="44" />
+            <span class="min-w-0 flex-1">
+              <span class="flex items-baseline gap-2">
+                <span class="truncate text-[13.5px] font-medium">{{ p.name }}</span>
+                <span class="shrink-0 text-[12px] text-ink-3">by {{ p.author }}</span>
               </span>
-            </button>
-          </div>
-        </template>
+              <span class="block truncate text-[12.5px] text-ink-2">{{ p.desc }}</span>
+              <span class="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
+                <span class="flex items-center gap-1"><Ico name="download" class="text-[12px]" />{{ compact(p.downloads) }}</span>
+                <span>{{ p.loaders.join(', ') || 'Any loader' }}</span>
+                <span v-if="p.games.length">{{ p.games[p.games.length - 1] }}</span>
+              </span>
+            </span>
+          </button>
+        </div>
+        <template #foot><span class="pl-2 text-[12.5px] leading-[18px] text-ink-2">These packs come from Modrinth. For CurseForge packs, an admin can add the Minecraft tools plugin.</span></template>
       </Panel>
     </div>
 
