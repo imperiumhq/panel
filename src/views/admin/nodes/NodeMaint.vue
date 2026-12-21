@@ -4,11 +4,13 @@ import Ico from '../../../components/Ico.vue'
 import Modal from '../../../components/ui/Modal.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Cmd from '../../../shell/ui/Cmd.vue'
+import Note from '../../../shell/ui/Note.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { go } from '../../../lib/app/route'
 import { adminApi, deleteNode, enrolToken, run, type ApiNodeDetail } from '../../../lib/api/admin'
 import { nodeOf } from '../../../lib/admin/data'
+import { commandWarning } from '../../../lib/admin/node-connection'
 import { toast } from '../../../lib/toast'
 
 const props = defineProps<{ node: ApiNodeDetail }>()
@@ -26,6 +28,7 @@ async function maintenance(on: boolean) {
 }
 
 const command = ref('')
+const open = ref(false)
 const expires = ref('')
 const asking = ref(false)
 const making = ref(false)
@@ -37,6 +40,7 @@ async function reset() {
   making.value = false
   if (!r) return
   command.value = r.command
+  open.value = !!r.panelOpen
   expires.value = new Date(r.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
@@ -85,7 +89,7 @@ async function remove(force = false) {
             </div>
           </div>
           <button class="btn btn-quiet justify-self-start" :disabled="making" @click="node.linked ? (asking = true) : reset()"><Spin v-if="making" />Make a token</button>
-          <div v-if="command" class="grid min-w-0 gap-1.5 sm:col-span-2 sm:pl-7"><Cmd :text="command" /><span class="text-[12px] text-ink-2">Works once, until {{ expires }}. Run it as root on the machine.</span></div>
+          <div v-if="command" class="grid min-w-0 gap-1.5 sm:col-span-2 sm:pl-7"><Cmd :text="command" /><span class="text-[12px] text-ink-2">Works once, until {{ expires }}. Run it as root on the machine.</span><Note v-if="open" tone="warn" :title="commandWarning.title" :body="commandWarning.body" /></div>
         </section>
 
         <section class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">

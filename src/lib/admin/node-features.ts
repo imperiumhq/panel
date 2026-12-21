@@ -11,5 +11,6 @@ export const abilities: Ability[] = [
   { id: 'schedule-timezone', name: 'Schedules in local time', on: 'Schedules follow their own time zone, also when the clocks change.', off: 'The panel turns schedule times into UTC and sends them again when the clocks change.' },
   { id: 'remote-import', name: 'Import over SFTP and FTP', on: 'Files can be copied over from another host.', off: 'Files can not be copied from another host.' },
   { id: 'backup-upload', name: 'Backup storage', on: 'It sends backups to backup storage.', off: 'Backups stay on this machine.' },
+  { id: 'tls', name: 'Encryption', on: 'It has a certificate of its own, so the panel can encrypt what it sends.', off: 'It can not encrypt its connection to the panel by itself.' },
   { id: 'self-update', name: 'Updates from the panel', on: 'You can update it under Updates.', off: 'You have to update it on the machine.' },
 ]

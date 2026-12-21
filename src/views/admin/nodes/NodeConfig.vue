@@ -6,6 +6,7 @@ import Toggle from '../../../components/ui/Toggle.vue'
 import Check from '../../../shell/ui/Check.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
+import NodeConnection from './NodeConnection.vue'
 import { toast } from '../../../lib/toast'
 import { adminApi, errorFor, run, type ApiLocation, type ApiNodeDetail } from '../../../lib/api/admin'
 import type { NodeChange } from '../../../lib/api/admin-nodes'
@@ -99,7 +100,7 @@ async function save() {
         <Row label="Location"><Select v-model="d.location" class="h-9 w-full" :options="locationOptions" /></Row>
         <Row label="Address"><input v-model="d.fqdn" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /><p class="mt-1.5 text-[12px] leading-[17px]" :class="bad.fqdn || errorFor('fqdn') ? 'text-bad' : 'text-ink-2'">{{ bad.fqdn || errorFor('fqdn') || 'People use it for SFTP, and subdomains can point at it.' }}</p></Row>
         <Row label="SFTP port"><input v-model.number="d.sftp" type="number" min="1" max="65535" class="field num h-9 w-40" :placeholder="String(node.sftp?.port ?? 2022)" /><p class="mt-1.5 text-[12px] leading-[17px]" :class="bad.sftp || errorFor('sftpPort') ? 'text-bad' : 'text-ink-2'">{{ bad.sftp || errorFor('sftpPort') || 'What the panel shows people. Empty shows the port the node uses. It does not change the port on the node.' }}</p></Row>
-        <Row label="Daemon address"><input v-model="d.apiUrl" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" placeholder="https://node1.example.com:8090" /><p class="mt-1.5 text-[12px] leading-[17px]" :class="errorFor('apiUrl') ? 'text-bad' : 'text-ink-2'">{{ errorFor('apiUrl') || 'Where the panel reaches the node. The node fills it in when it connects.' }}</p></Row>
+        <Row label="Daemon address"><input v-model="d.apiUrl" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" placeholder="https://node1.example.com:8090" /><p class="mt-1.5 text-[12px] leading-[17px]" :class="errorFor('apiUrl') ? 'text-bad' : 'text-ink-2'">{{ errorFor('apiUrl') || (node.connection?.state === 'encrypted' ? 'Where the panel reaches the node. At a new address it still has to show the same certificate.' : 'Where the panel reaches the node. The node fills it in when it connects.') }}</p></Row>
       </div>
     </Panel>
     <Panel title="Room for servers" flush>
@@ -130,5 +131,6 @@ async function save() {
         <button class="btn btn-primary h-8" :disabled="!count || saving || wrong"><Spin v-if="saving" />Save</button>
       </template>
     </Panel>
+    <NodeConnection :node="node" @changed="emit('changed')" />
   </form>
 </template>

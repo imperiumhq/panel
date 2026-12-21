@@ -19,6 +19,7 @@ import { canAdmin, run } from '../../../lib/api/admin'
 import { nodesApi, useNode } from '../../../lib/api/admin-nodes'
 import { goWith, sub, tab } from '../../../lib/admin/nav'
 import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
+import { connectionWords, passwordWords } from '../../../lib/admin/node-connection'
 import { toast } from '../../../lib/toast'
 
 const id = sub.value
@@ -40,7 +41,7 @@ const tabs = computed<{ id: T; label: string; count?: number }[]>(() => [
 ])
 const seen = computed(() => (node.value?.lastSeenAt ? beat(Math.max(0, Math.round((Date.now() - Date.parse(node.value.lastSeenAt)) / 1000))) : ''))
 
-type Note = { id: string; tone: 'bad' | 'warn'; title: string; body: string; act?: { label: string; run: () => void } }
+type Note = { id: string; tone: 'bad' | 'warn' | 'good'; title: string; body: string; act?: { label: string; run: () => void } }
 const sending = ref(false)
 async function send() {
   if (sending.value) return
@@ -61,7 +62,11 @@ const notes = computed<Note[]>(() => {
   if (n.online && n.containerRuntime === false) out.push({ id: 'docker', tone: 'bad', title: 'Docker is not running on it', body: 'No server on it can start until Docker is back.' })
   if (n.host?.disk && n.host.disk.totalMiB > 0 && n.host.disk.usedMiB / n.host.disk.totalMiB >= 0.9) out.push({ id: 'disk', tone: 'bad', title: 'Its disk is almost full', body: 'Servers, installs and backups fail when it is full. Delete old backups or move servers away.' })
   if (n.waiting) out.push({ id: 'waiting', tone: 'warn', title: n.waiting === 1 ? '1 change is waiting for it' : `${n.waiting} changes are waiting for it`, body: 'They are saved in the panel and go out as soon as the node takes them.', act: { label: sending.value ? 'Sending' : 'Send now', run: send } })
-  if (n.insecure) out.push({ id: 'http', tone: 'warn', title: 'The panel talks to it without encryption', body: `${n.apiUrl} is a public address over http, so others on the way can read it. Put https in front of it, or use a private network.`, act: { label: 'Configuration', run: () => (current.value = 'configuration') } })
+  const settings = { label: 'Configuration', run: () => (current.value = 'configuration') }
+  const link = n.connection && connectionWords(n.connection)
+  if (link && link.tone !== 'good') out.push({ id: 'connection', tone: link.tone, title: link.title, body: link.body, act: settings })
+  const passwords = n.sftp?.passwords ?? 'safe'
+  if (passwords !== 'safe') out.push({ id: 'passwords', tone: 'warn', title: passwordWords[passwords].title, body: passwordWords[passwords].body, act: settings })
   return out
 })
 </script>

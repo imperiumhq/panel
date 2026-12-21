@@ -4,12 +4,15 @@ import Ico from '../../components/Ico.vue'
 import Select from '../../components/ui/Select.vue'
 import Cmd from '../../shell/ui/Cmd.vue'
 import Field from '../../shell/ui/Field.vue'
+import Note from '../../shell/ui/Note.vue'
 import Spin from '../../shell/ui/Spin.vue'
+import { commandWarning } from '../../lib/admin/node-connection'
 import { adminApi, type ApiNode } from '../../lib/api/admin'
 import { attempt, draft, have, ipOk, linked, loadNodes, nodeIp, portsOk, problem, problemAt, target } from './draft'
 
 const p = draft.ports
 const cmd = ref('')
+const panelOpen = ref(false)
 const ends = ref(0)
 const now = ref(Date.now())
 const making = ref(false)
@@ -38,6 +41,7 @@ async function make() {
   making.value = false
   if (!r) return
   cmd.value = r.command
+  panelOpen.value = !!r.panelOpen
   ends.value = new Date(r.expiresAt).getTime()
 }
 
@@ -60,6 +64,7 @@ onBeforeUnmount(() => clearInterval(poll))
       </div>
       <div v-else class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         <Cmd :text="cmd" />
+        <Note v-if="panelOpen" tone="warn" :title="commandWarning.title" :body="commandWarning.body" />
         <div class="flex items-start gap-2.5 text-[13px] leading-[19px] text-ink" role="status">
           <template v-if="expired"><Ico name="warning" class="mt-0.5 text-[14px] text-warn" /><span>This command has expired. <button type="button" class="font-medium underline underline-offset-2" @click="make">Make a new one</button></span></template>
           <template v-else><Spin :size="14" class="mt-0.5 text-accent" /><span>Waiting for the machine to connect. The command works once, for another {{ left }} {{ left === 1 ? 'minute' : 'minutes' }}.</span></template>

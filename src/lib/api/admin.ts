@@ -20,6 +20,7 @@ import {
 } from '../admin/data'
 import type { AuditEntry } from '../admin/audit'
 import { mergeById, statusFrom, type LiveState } from '../admin/live'
+import type { NodeConnection, SftpPasswords } from '../admin/node-connection'
 import type { Port } from '../admin/ports'
 import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
@@ -53,7 +54,7 @@ export type ApiNode = {
   servers: number
   allocations: { total: number; used: number }
   sftpPort?: number | null
-  sftp?: { enabled: boolean; port: number; fingerprint: string | null } | null
+  sftp?: { enabled: boolean; port: number; fingerprint: string | null; passwords?: SftpPasswords | null } | null
   host?: NodeHost | null
   reported?: { memoryMiB: number | null; diskMiB: number | null; cpuThreads: number | null } | null
   containerRuntime?: boolean | null
@@ -61,6 +62,7 @@ export type ApiNode = {
   offlineSince?: string | null
   waiting?: number
   insecure?: boolean
+  connection?: NodeConnection | null
   createdAt: string
 }
 type Amount = { totalMiB: number; usedMiB: number } | null
@@ -182,7 +184,7 @@ export type ApiSettings = {
   captcha: { enabled: boolean; siteKey: string; secret: Secret }
   integrations: { curseforgeKey: Secret }
 }
-export type Enrol = { token: string; expiresAt: string; node: string | null; command: string }
+export type Enrol = { token: string; expiresAt: string; node: string | null; command: string; panelOpen?: boolean }
 
 const enc = encodeURIComponent
 

@@ -5,11 +5,13 @@ import Select from '../../../components/ui/Select.vue'
 import Toggle from '../../../components/ui/Toggle.vue'
 import Cmd from '../../../shell/ui/Cmd.vue'
 import Field from '../../../shell/ui/Field.vue'
+import Note from '../../../shell/ui/Note.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { locations, nodes, type AdminNode } from '../../../lib/admin/data'
+import { commandWarning } from '../../../lib/admin/node-connection'
 import { size } from '../../../lib/admin/server-form'
 import { addPorts, createNode, enrolToken, errorFor, locationIdOf, refreshNode, updateNode, type ApiNode } from '../../../lib/api/admin'
 
@@ -18,6 +20,7 @@ const location = ref(locations[0]?.id ?? '')
 const fqdn = ref('')
 const made = ref<AdminNode | null>(null)
 const liveCmd = ref('')
+const panelOpen = ref(false)
 const making = ref(false)
 const ipAddr = ref('')
 const memGb = ref<number | ''>('')
@@ -64,6 +67,7 @@ async function token1(id: string) {
   if (!r) return false
   token.value = r.token
   liveCmd.value = r.command
+  panelOpen.value = !!r.panelOpen
   left.value = Math.max(0, Math.round((new Date(r.expiresAt).getTime() - Date.now()) / 1000))
   return true
 }
@@ -151,6 +155,7 @@ onBeforeUnmount(() => {
             <span class="text-[12.5px] text-ink-2">Adds the node to the panel and makes a one-time token.</span>
           </div>
           <Cmd v-else :text="cmd" />
+          <Note v-if="made && panelOpen" tone="warn" :title="commandWarning.title" :body="commandWarning.body" />
           <div v-if="made" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2">
             <span>Ubuntu, Debian, Rocky, Alma and Fedora. Needs root and an IP the panel can reach.</span>
             <button class="ml-auto font-medium text-ink-2 hover:text-ink" @click="fresh">Make a new token</button>
