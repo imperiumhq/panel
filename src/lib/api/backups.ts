@@ -3,6 +3,7 @@ import { currentId } from '../app/data'
 import { backups, type Backup as Row } from '../data'
 import { toast } from '../toast'
 import { message, titleFor } from './client'
+import { samePanel } from './relay'
 import type { Backup } from './contract'
 import { backupsApi } from './server'
 
@@ -84,7 +85,7 @@ export async function lockBackup(b: Row, locked: boolean) {
 export async function downloadBackup(b: Row) {
   try {
     const { url } = await backupsApi.downloadUrl(currentId.value, String(b.id))
-    window.open(url, '_blank', 'noopener')
+    window.open(samePanel(url), '_blank', 'noopener')
   } catch (e) {
     fail(e, `Could not download ${b.name}`)
   }

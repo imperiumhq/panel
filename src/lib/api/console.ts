@@ -1,5 +1,6 @@
 import { logs, samples, state, totals, uptime, type Level, type PowerState } from '../runtime'
 import { message, nodeDown } from './client'
+import { samePanel } from './relay'
 import { serverApi } from './server'
 
 type Inbound = { event: string; args?: unknown[] }
@@ -97,7 +98,7 @@ async function open(id: string) {
     return
   }
   if (wanted !== id) return
-  const url = new URL(t.url, location.href)
+  const url = samePanel(t.url)
   url.searchParams.set('token', t.token)
   const ws = new WebSocket(url.toString())
   socket = ws

@@ -4,6 +4,7 @@ import { docs } from '../code'
 import type { Entry } from '../data'
 import { toast } from '../toast'
 import { message, titleFor } from './client'
+import { samePanel } from './relay'
 import { filesApi, type FileItem } from './server'
 
 export const files = reactive({ root: [] as Entry[], loading: false, error: '', server: '' })
@@ -94,7 +95,7 @@ export async function uploadFiles(p: string[], list: File[]) {
       const { url } = await filesApi.uploadUrl(currentId.value, dirPath(p))
       const form = new FormData()
       for (const f of list) form.append('files', f, f.name)
-      const res = await fetch(url, { method: 'POST', body: form })
+      const res = await fetch(samePanel(url), { method: 'POST', body: form })
       if (!res.ok) throw new Error('The node did not take the upload.')
     },
     list.length === 1 ? `Could not upload ${list[0]!.name}` : 'Could not upload those files',
@@ -105,7 +106,7 @@ export async function uploadFiles(p: string[], list: File[]) {
 export async function download(full: string) {
   try {
     const { url } = await filesApi.downloadUrl(currentId.value, `/${full}`)
-    window.open(url, '_blank', 'noopener')
+    window.open(samePanel(url), '_blank', 'noopener')
   } catch (e) {
     toast({ title: titleFor(e, `Could not download ${full.split('/').at(-1)}`), body: message(e), tone: 'bad' }, 5200)
   }
