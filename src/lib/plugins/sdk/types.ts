@@ -4,15 +4,19 @@ import type {
   ArchiveFormat,
   Area,
   ConfirmInput,
+  PromptInput,
   ConsoleLine,
   FetchInit,
   FetchResult,
   FileEntry,
+  GameQuery,
   ClientCapabilities,
   FileStat,
   PanelEvent,
   PlayerAction,
   PlayerInfo,
+  QueryProtocol,
+  RconResult,
   RenderContext,
   RpcMethod,
   RpcMethods,
@@ -67,6 +71,10 @@ export type Imperium = {
     reinstall(id?: string): Promise<void>
     settings: { get(id?: string): Promise<Record<string, string | number | boolean | null>>; set(values: Record<string, unknown>, id?: string): Promise<Record<string, string | number | boolean | null>> }
   }
+  game: {
+    query(opts?: { protocol?: QueryProtocol; port?: number }, server?: string): Promise<GameQuery>
+    rcon(command: string, server?: string): Promise<RconResult>
+  }
   console: {
     onLine(fn: (line: ConsoleLine) => void): Off
     send(command: string, server?: string): Promise<void>
@@ -107,7 +115,8 @@ export type Imperium = {
   fetch<T = unknown>(path: string, init?: FetchInit): Promise<T>
   request(path: string, init?: FetchInit): Promise<FetchResult>
   toast(t: ToastInput | string): void
-  dialog: { confirm(o: ConfirmInput): Promise<boolean> }
+  dialog: { confirm(o: ConfirmInput): Promise<boolean>; prompt(o: PromptInput): Promise<string | null> }
+  frame: { hide(): void; show(): void }
   theme: { tokens(): Tokens; onChange(fn: (t: Tokens) => void): Off }
   rpc<M extends RpcMethod>(method: M, params: RpcMethods[M]['params']): Promise<RpcMethods[M]['result']>
   vue?: VueBridge

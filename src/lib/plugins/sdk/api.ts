@@ -10,6 +10,7 @@ export type Transport = {
   tokens: () => Tokens | null
   onTokens: (f: (t: Tokens) => void) => Off
   server: () => string | null
+  visible?: (v: boolean) => void
 }
 
 const toBase64 = (b: Uint8Array) => {
@@ -74,6 +75,10 @@ export function build(t: Transport): Imperium {
         set: async (values, id) => t.call('server.settings.set', { server: await at(id), values }),
       },
     },
+    game: {
+      query: async (opts = {}, server) => t.call('game.query', { server: await at(server), ...opts }),
+      rcon: async (command, server) => t.call('game.rcon', { server: await at(server), command }),
+    },
     console: {
       onLine: (f) => t.on('console.line', f as (d: unknown) => void, async () => t.call('console.subscribe', { server: await at() })),
       send: async (command, server) => void (await t.call('console.send', { server: await at(server), command })),
@@ -132,6 +137,11 @@ export function build(t: Transport): Imperium {
     toast: (x) => void t.call('toast', typeof x === 'string' ? { text: x } : x).catch(() => {}),
     dialog: {
       confirm: (o) => t.call('dialog.confirm', o, limits.dialogTimeout),
+      prompt: (o) => t.call('dialog.prompt', o, limits.dialogTimeout),
+    },
+    frame: {
+      hide: () => t.visible?.(false),
+      show: () => t.visible?.(true),
     },
     theme: {
       tokens: () => {

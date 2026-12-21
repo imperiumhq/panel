@@ -197,12 +197,17 @@ export type FileStat = FileEntry
 export type ClientCapabilities = { protocol: number; permissions: Permission[]; trusted: boolean; games: string[] | null; match: Record<string, string> | null; methods: string[] }
 export type ArchiveFormat = 'zip' | 'tar' | 'tar.gz' | 'tar.zst' | 'tar.xz' | 'tar.bz2'
 export type Variable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable?: boolean }
-export type StartupInfo = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: Variable[] }
+export type InstallScript = { image: string | null; entrypoint: string | null; script: string | null; readOnly: true }
+export type StartupInfo = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: Variable[]; install: InstallScript }
+export type QueryProtocol = 'minecraft' | 'bedrock' | 'source' | 'cfx' | 'tcp'
+export type GameQuery = { protocol: QueryProtocol; port: number; online: boolean; name?: string | null; map?: string | null; version?: string | null; players?: number | null; max?: number | null; list?: { name: string; id?: string; ping?: number; time?: number }[]; ping?: number } & Record<string, unknown>
+export type RconResult = { output: string; truncated: boolean; protocol: 'source' | 'webrcon' | 'telnet' | 'battleye' }
 export type VariableValues = Record<string, string | number | boolean | null>
 export type FetchInit = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; query?: Record<string, string> }
 export type FetchResult = { status: number; ok: boolean; type: string; body: unknown }
 export type ToastInput = { text: string; body?: string; tone?: 'good' | 'bad' | 'info' }
 export type ConfirmInput = { title: string; body?: string; confirm?: string; danger?: boolean }
+export type PromptInput = { title: string; body?: string; label?: string; placeholder?: string; value?: string; confirm?: string; secret?: boolean; required?: boolean; minLength?: number; maxLength?: number; pattern?: string; patternHint?: string; multiline?: boolean }
 export type PanelEvent = 'server.started' | 'server.stopped' | 'player.joined' | 'player.left' | 'theme.changed' | 'nav.changed'
 export const panelEvents: readonly PanelEvent[] = ['server.started', 'server.stopped', 'player.joined', 'player.left', 'theme.changed', 'nav.changed']
 
@@ -225,6 +230,8 @@ export type RpcMethods = {
   'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
   'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
   'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number } }
+  'game.query': { params: { server: string; protocol?: QueryProtocol; port?: number }; result: GameQuery }
+  'game.rcon': { params: { server: string; command: string }; result: RconResult }
   'servers.startup.get': { params: { server: string }; result: StartupInfo }
   'servers.variables.get': { params: { server: string }; result: Variable[] }
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
@@ -268,6 +275,8 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'files.compress': 'files.write',
   'files.decompress': 'files.write',
   'files.pull': 'files.write',
+  'game.query': 'servers.read',
+  'game.rcon': 'game.rcon',
   'servers.startup.get': 'servers.startup',
   'servers.variables.get': 'servers.startup',
   'servers.variables.set': 'servers.startup',
@@ -303,13 +312,14 @@ export type LocalMethods = {
   'server.current': { params: Record<string, never>; result: ServerInfo | null }
   toast: { params: ToastInput; result: null }
   'dialog.confirm': { params: ConfirmInput; result: boolean }
+  'dialog.prompt': { params: PromptInput; result: string | null }
   'theme.tokens': { params: Record<string, never>; result: Tokens }
   fetch: { params: { path: string } & FetchInit; result: FetchResult }
   'console.subscribe': { params: { server: string }; result: null }
   'events.subscribe': { params: { names: PanelEvent[] }; result: null }
 }
 export type LocalMethod = keyof LocalMethods
-export const localMethods: readonly LocalMethod[] = ['sidebar.add', 'pages.add', 'widgets.add', 'actions.add', 'palette.add', 'settings.section', 'ui.remove', 'nav.go', 'nav.current', 'server.current', 'toast', 'dialog.confirm', 'theme.tokens', 'fetch', 'console.subscribe', 'events.subscribe']
+export const localMethods: readonly LocalMethod[] = ['sidebar.add', 'pages.add', 'widgets.add', 'actions.add', 'palette.add', 'settings.section', 'ui.remove', 'nav.go', 'nav.current', 'server.current', 'toast', 'dialog.confirm', 'dialog.prompt', 'theme.tokens', 'fetch', 'console.subscribe', 'events.subscribe']
 
 export const localPermission: Partial<Record<LocalMethod, Permission>> = { 'console.subscribe': 'console.read' }
 export const eventPermission: Partial<Record<PanelEvent, Permission>> = { 'server.started': 'servers.read', 'server.stopped': 'servers.read', 'player.joined': 'players.read', 'player.left': 'players.read' }
@@ -335,6 +345,7 @@ export type FrameMessage =
   | { imp: 1; t: 'ready' }
   | { imp: 1; t: 'call'; id: string; method: Method; params: unknown }
   | { imp: 1; t: 'size'; height: number }
+  | { imp: 1; t: 'visible'; visible: boolean }
   | { imp: 1; t: 'done'; id: string; ok: boolean; error?: WireError }
   | { imp: 1; t: 'fail'; message: string }
 
@@ -357,6 +368,8 @@ export const limits = {
   invokeTimeout: 10_000,
   readyTimeout: 8_000,
   pending: 256,
+  prompt: 2000,
+  pattern: 200,
 } as const
 
 const allMethods = new Set<string>([...rpcMethods, ...localMethods])
@@ -384,6 +397,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
       return { imp: 1, t: 'call', id: data.id as string, method: data.method as Method, params: data.params ?? {} }
     case 'size':
       return typeof data.height === 'number' && Number.isFinite(data.height) && data.height >= 0 ? { imp: 1, t: 'size', height: Math.min(limits.height, Math.ceil(data.height)) } : null
+    case 'visible':
+      return typeof data.visible === 'boolean' ? { imp: 1, t: 'visible', visible: data.visible } : null
     case 'done':
       if (!str(data.id, limits.id) || typeof data.ok !== 'boolean') return null
       return { imp: 1, t: 'done', id: data.id as string, ok: data.ok, error: readError(data.error) ?? undefined }
@@ -427,4 +442,54 @@ export function clientCapabilities(info: Pick<PluginInfo, 'permissions' | 'trust
   const ok = (p: Permission | null | undefined) => !p || info.permissions.includes(p)
   const methods = [...rpcMethods.filter((m) => ok(rpcPermission[m])), ...localMethods.filter((m) => ok(localPermission[m]))]
   return { protocol: PROTOCOL, permissions: [...info.permissions], trusted: info.trusted, games: info.games ?? null, match: info.match ?? null, methods }
+}
+
+const promptText = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+
+export function readPrompt(raw: unknown): PromptInput | string {
+  if (!obj(raw)) return 'The prompt needs a title.'
+  const d = raw
+  const count = (v: unknown, field: string, max: number): number | string | undefined => {
+    if (v === undefined || v === null) return undefined
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : `${field} must be a whole number from 0 to ${max}.`
+  }
+  if (typeof d.title !== 'string' || !d.title.trim() || d.title.length > 80) return 'title must be text up to 80 characters.'
+  const maxLength = count(d.maxLength, 'maxLength', limits.prompt) ?? limits.prompt
+  if (typeof maxLength === 'string') return maxLength
+  const minLength = count(d.minLength, 'minLength', maxLength)
+  if (typeof minLength === 'string') return minLength
+  let pattern: string | undefined
+  if (d.pattern !== undefined && d.pattern !== null) {
+    if (typeof d.pattern !== 'string' || !d.pattern || d.pattern.length > limits.pattern) return `pattern must be text up to ${limits.pattern} characters.`
+    try {
+      new RegExp(`^(?:${d.pattern})$`, 'u')
+    } catch {
+      return 'pattern is not a valid regular expression.'
+    }
+    pattern = d.pattern
+  }
+  return {
+    title: d.title.trim(),
+    body: promptText(d.body, 400),
+    label: promptText(d.label, 60),
+    placeholder: promptText(d.placeholder, 80),
+    value: typeof d.value === 'string' ? d.value.slice(0, maxLength) : undefined,
+    confirm: promptText(d.confirm, 24),
+    secret: d.secret === true,
+    required: d.required === true,
+    multiline: d.multiline === true && d.secret !== true,
+    minLength,
+    maxLength,
+    pattern,
+    patternHint: promptText(d.patternHint, 120),
+  }
+}
+
+export function promptProblem(o: PromptInput, v: string): string | null {
+  if (o.required && !v.trim()) return 'This is required.'
+  if (!v) return null
+  if (o.minLength && v.length < o.minLength) return `Use at least ${o.minLength} characters.`
+  if (o.maxLength !== undefined && v.length > o.maxLength) return `Use at most ${o.maxLength} characters.`
+  if (o.pattern && !new RegExp(`^(?:${o.pattern})$`, 'u').test(v)) return o.patternHint ?? 'This does not look right.'
+  return null
 }
