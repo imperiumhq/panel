@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue'
 import type { Doc } from '../docs'
 import { anyUnsaved, forgetAll, forNode, putDoc, sameText, wroteDoc } from '../docs'
+import { saveLink } from '../save'
 import { toast } from '../toast'
 import { ApiError, message, titleFor } from './client'
 import { samePanel } from './relay'
@@ -93,29 +94,12 @@ export const makeFolder = (server: string, p: string[], name: string) => attempt
 
 export const makeFile = (server: string, p: string[], name: string) => attempt(server, p, () => filesApi.write(server, `${p.length ? dirPath(p) : ''}/${name}`, ''), `Could not make ${name}`)
 
-export const archive = (server: string, p: string[], names: string[]) => attempt(server, p, () => filesApi.compress(server, dirPath(p), names), 'Could not make the archive')
-
 export const renameFile = (server: string, p: string[], from: string, to: string) => attempt(server, p, () => filesApi.rename(server, dirPath(p), [{ from, to }]), `Could not rename ${from}`)
-
-export async function uploadFiles(server: string, p: string[], list: File[]) {
-  return attempt(
-    server,
-    p,
-    async () => {
-      const { url } = await filesApi.uploadUrl(server, dirPath(p))
-      const form = new FormData()
-      for (const f of list) form.append('files', f, f.name)
-      const res = await fetch(samePanel(url), { method: 'POST', body: form })
-      if (!res.ok) throw new ApiError(res.status, 'upload', 'The node did not take the upload.')
-    },
-    list.length === 1 ? `Could not upload ${list[0]!.name}` : 'Could not upload those files',
-  )
-}
 
 export async function download(server: string, path: string) {
   try {
     const { url } = await filesApi.downloadUrl(server, `/${path}`)
-    window.open(samePanel(url), '_blank', 'noopener')
+    saveLink(samePanel(url))
   } catch (e) {
     fail(e, `Could not download ${nameOf(path)}`)
   }
