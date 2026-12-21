@@ -11,8 +11,9 @@ const map: Record<Note['kind'], [IconRole, string]> = {
   update: ['download', 'text-ink-2'],
   login: ['shield', 'text-warn'],
   node: ['server', 'text-ink-2'],
+  plugin: ['plugins', 'text-ink-2'],
 }
-const v = computed(() => map[props.kind])
+const v = computed(() => map[props.kind] ?? map.update)
 </script>
 
 <template>

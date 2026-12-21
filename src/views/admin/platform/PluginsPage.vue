@@ -10,7 +10,7 @@ import InstallDialog from '../../../components/plugins/InstallDialog.vue'
 import SettingsDialog from '../../../components/plugins/SettingsDialog.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
-import { ext } from '../../../lib/plugins/host'
+import { ext, reload } from '../../../lib/plugins/host'
 import { absolute } from '../../../lib/plugins/http'
 import { act, blockedBy, installed, installedThemes, lastChecked, permissionInfo, pluginActions, verificationText } from '../../../lib/plugins/admin'
 import Dialog from '../../../shell/ui/Dialog.vue'
@@ -97,9 +97,13 @@ async function remove(p: Row) {
   await pluginActions.remove(p.id, p.name)
 }
 
+const reading = ref('')
+const logs = computed(() => rows.value.find((p) => p.id === reading.value))
+
 function menu(p: Row): MenuItem[] {
   return [
     { label: 'Settings', icon: 'sliders', run: () => (editing.value = p) },
+    { label: 'Logs', icon: 'scroll', run: () => (reading.value = p.id) },
     { label: 'Update', icon: 'update', run: () => (installing.value = { update: p.id }) },
     p.trusted ? { label: 'Run in sandbox', icon: 'lock', run: () => void trust(p, false) } : { label: 'Trust this plugin', icon: 'shield', run: () => (trusting.value = p) },
     { sep: true, label: '' },
@@ -210,6 +214,11 @@ const perms = (p: Row) => p.permissions.map((x) => permissionInfo[x]?.label ?? x
       </ul>
     </TypeConfirm>
     <TypeConfirm v-if="removing" :title="`Uninstall ${removing.name}?`" body="Its pages go away for everyone, and its settings and stored data are deleted." :word="removing.id" action="Uninstall" @close="removing = null" @confirm="remove(removing!)" />
+    <Dialog v-if="logs" :title="`Logs of ${logs.name}`" body="The last lines its server side wrote." :width="680" @close="reading = ''">
+      <pre v-if="logs.runtime.logs.length" class="inset scroll-thin max-h-[52vh] overflow-auto px-3.5 py-3 font-mono text-[12px] leading-[18px]">{{ logs.runtime.logs.join('\n') }}</pre>
+      <p v-else class="text-[13px] text-ink-2">It has not written anything since it started.</p>
+      <template #foot><button class="btn btn-quiet h-8" @click="reload()"><Ico name="restart" class="text-[13px]" />Refresh</button><button class="btn btn-primary ml-auto h-8" @click="reading = ''">Done</button></template>
+    </Dialog>
   </div>
 </template>
 

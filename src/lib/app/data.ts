@@ -34,7 +34,7 @@ export const cpuNow = (s: AppServer) => s.cpu.at(-1) ?? 0
 
 export const playerTrail = ref<number[]>([])
 
-export type Note = { id: number; kind: 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node'; title: string; body: string; ago: number; read: boolean; server?: string }
+export type Note = { id: number; kind: 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node' | 'plugin'; title: string; body: string; ago: number; read: boolean; server?: string }
 
 export const notes = reactive<Note[]>([])
 
