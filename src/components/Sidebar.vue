@@ -4,7 +4,11 @@ import { computed } from 'vue'
 import Ico from './Ico.vue'
 import Lockup from '../shell/ui/Lockup.vue'
 import SideNav, { type NavGroup } from './side/SideNav.vue'
-import { limits, state } from '../lib/runtime'
+import { limits } from '../lib/runtime'
+import { condition, live, playersText } from '../lib/api/health'
+import { can } from '../lib/api/settings'
+import { lookOf } from '../lib/condition'
+import { hasPlayers } from '../lib/features'
 import { current, me, servers } from '../lib/app/data'
 import { sidebarGroups, type SidebarEntry } from '../lib/plugins/registry'
 import { serverGroups } from '../lib/plugins/core'
@@ -15,7 +19,7 @@ import { go as goPage, page, type Page } from '../lib/nav'
 import { go } from '../lib/app/route'
 import { signOut } from '../lib/api/session'
 import { policy } from '../lib/app/policy'
-import { openCustomize } from '../lib/app/ui'
+import { openCustomize, palette } from '../lib/app/ui'
 import { canCustomize } from '../lib/customize'
 import Attribution from '../shell/ui/Attribution.vue'
 import UserBar from '../shell/ui/UserBar.vue'
@@ -57,6 +61,7 @@ const userMenu = computed<MenuItem[]>(() => [
         class="flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[var(--r-ctl)] bg-[var(--side-hover)] text-[12.5px] text-ink-3 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink-2"
         :class="collapsed ? 'justify-center' : 'pr-[7px] pl-2.5'"
         aria-label="Search"
+        @click="palette = true"
       >
         <Ico name="search" class="text-[14px]" />
         <template v-if="!collapsed">
@@ -76,7 +81,7 @@ const userMenu = computed<MenuItem[]>(() => [
         <span v-if="!collapsed" class="min-w-0 flex-1">
           <span class="block truncate text-[13px] font-semibold">{{ current().name }}</span>
           <span class="num block truncate text-[11.5px] text-ink-3">
-            {{ current().game !== 'minecraft' ? `${current().players} of ${current().slots} online` : state.power === 'running' ? `${state.online.length} of ${limits.slots} online` : state.power === 'offline' ? 'Offline' : 'Working' }}
+            {{ live() && hasPlayers(current().game) ? playersText(limits.slots || current().slots) : lookOf(condition()).label }}
           </span>
         </span>
         <Ico v-if="!collapsed" name="updown" class="text-[14px] text-ink-3" />
@@ -92,7 +97,7 @@ const userMenu = computed<MenuItem[]>(() => [
           <span class="text-[13px] font-semibold tracking-[-0.01em]">Invite your team</span>
         </div>
         <p class="mt-1.5 text-[12px] leading-[17px] text-ink-2">Give friends the console, files or backups. You choose what each person can touch.</p>
-        <button class="btn btn-quiet mt-3 h-7 w-full justify-center text-[12px]" @click="goPage('Settings', 'People')">Invite people</button>
+        <button v-if="can('people.read')" class="btn btn-quiet mt-3 h-7 w-full justify-center text-[12px]" @click="goPage('Settings', 'People')">Invite people</button>
       </div>
     </template>
 
