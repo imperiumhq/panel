@@ -20,6 +20,7 @@ import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import Tabs from '../../../shell/admin/ui/Tabs.vue'
 import BrandPanel from './BrandPanel.vue'
 import SsoPanel from './SsoPanel.vue'
+import CustomizePolicyPanel from './CustomizePolicyPanel.vue'
 import { creationModes, policy } from '../../../lib/app/policy'
 import { loadBrand } from '../../../lib/brand'
 import { canAdmin } from '../../../lib/api/admin'
@@ -30,9 +31,10 @@ import { sub } from '../../../lib/admin/nav'
 import { user } from '../../../lib/api/session'
 import { errorFor, mailTest, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
 
-type S = 'general' | 'sign-in' | 'sign-ups' | 'servers' | 'email' | 'captcha'
+type S = 'general' | 'personalization' | 'sign-in' | 'sign-ups' | 'servers' | 'email' | 'captcha'
 const sections: { id: S; label: string; i: string; hint: string }[] = [
   { id: 'general', label: 'General', i: 'settings', hint: 'Name, address, logo and defaults' },
+  { id: 'personalization', label: 'Personalization', i: 'palette', hint: 'How much people can change the look of the panel' },
   { id: 'sign-in', label: 'Sign-in', i: 'key', hint: 'Passwords, two-factor and single sign-on' },
   { id: 'sign-ups', label: 'Sign-ups', i: 'invite', hint: 'Who can make an account' },
   { id: 'servers', label: 'Creating servers', i: 'server', hint: 'Who can make new servers' },
@@ -175,13 +177,12 @@ async function testMail() {
                       <Field label="Icon" :error="errorFor('branding.favicon')"><input v-model="d.s.favicon" class="field h-9 font-mono text-[12.5px]" placeholder="https://example.com/icon.png" spellcheck="false" /></Field>
                     </div>
                   </Row>
-                  <Row label="Default theme" hint="People can still pick their own.">
-                    <Seg v-model="d.s.theme" size="md" :options="[{ id: 'system', label: 'Match device' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]" />
-                  </Row>
                 </div>
               </Panel>
               <BrandPanel />
             </template>
+
+            <CustomizePolicyPanel v-else-if="current === 'personalization'" />
 
             <template v-else-if="current === 'sign-in'">
               <Panel flush>
