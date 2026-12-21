@@ -221,13 +221,21 @@ function enforce() {
   for (const k of Object.keys(defaults) as (keyof Tweaks)[]) if (!(k in locks.v)) (mine as Record<string, unknown>)[k] = tweaks[k]
 }
 
+let brandAccent = ''
+
+export function setBrandAccent(hex: string) {
+  if (hex === brandAccent) return
+  brandAccent = hex
+  apply()
+}
+
 export function apply() {
   enforce()
   const r = document.documentElement
   const s = r.style
   const dark = isDark()
   const [a, d, t] = accents[tweaks.accent]
-  const ta = tweaks.accent === defaults.accent ? themeLayer[dark ? 'dark' : 'light'] : {}
+  const ta: ThemeAccent = tweaks.accent !== defaults.accent ? {} : brandAccent ? { accent: brandAccent } : themeLayer[dark ? 'dark' : 'light']
   if (ta.accent) {
     s.setProperty('--color-accent', ta.accent)
     s.setProperty('--color-accent-deep', ta.deep ?? (dark ? `color-mix(in srgb, ${ta.accent} 55%, #fff)` : `color-mix(in srgb, ${ta.accent} 82%, #000)`))

@@ -2,6 +2,9 @@ import { reactive } from 'vue'
 import { api } from './api/client'
 import type { Branding, LoginLook, PublicServer } from './api/contract'
 import { applyCustomize } from './customize'
+import { setBrandAccent } from './tweaks'
+
+export const loginStyles: Record<LoginLook['style'], string> = { centered: 'Centered', split: 'Split', bleed: 'Full bleed', minimal: 'Minimal', console: 'Console', showcase: 'Showcase' }
 
 const KEY = 'imperium:login-look'
 const look = (): LoginLook => ({ style: 'centered', tagline: '', background: null, showServers: false })
@@ -16,21 +19,20 @@ function cached(): LoginLook {
 
 export const brand = reactive<Omit<Branding, 'customize'>>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false, login: cached() })
 
-export function applyBrand(b: Omit<Branding, 'login' | 'customize'> & { login?: Partial<LoginLook>; customize?: Branding['customize'] }) {
+type Shown = Omit<Branding, 'login' | 'customize'> & { login?: Partial<LoginLook> }
+
+export function showBrand(b: Shown) {
+  Object.assign(brand, b, { login: { ...look(), ...(b.login ?? brand.login) } })
+  setBrandAccent(b.accent ?? '')
+}
+
+export function applyBrand(b: Shown & { customize?: Branding['customize'] }) {
   const { customize, ...rest } = b
-  Object.assign(brand, rest, { login: { ...look(), ...(b.login ?? brand.login) } })
+  showBrand(rest)
   if (customize) applyCustomize(customize)
   try {
     localStorage.setItem(KEY, JSON.stringify(brand.login))
   } catch {}
-  const root = document.documentElement.style
-  if (b.accent) {
-    root.setProperty('--color-accent', b.accent)
-    root.setProperty('--color-accent-deep', `color-mix(in srgb, ${b.accent} 82%, black)`)
-  } else {
-    root.removeProperty('--color-accent')
-    root.removeProperty('--color-accent-deep')
-  }
 }
 
 export async function loadBrand() {
