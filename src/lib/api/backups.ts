@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { currentId } from '../app/data'
 import { backups, type Backup as Row } from '../data'
 import { toast } from '../toast'
-import { message, titleFor } from './client'
+import { ApiError, message, titleFor } from './client'
 import { samePanel } from './relay'
 import type { Backup } from './contract'
 import { backupsApi } from './server'
@@ -39,9 +39,15 @@ export async function loadBackups() {
 
 export async function createBackup(name: string, locked: boolean) {
   try {
-    const b = await backupsApi.create(currentId.value, name, locked)
+    const id = currentId.value
+    let b = await backupsApi.create(id, name, locked)
+    while (!b.completedAt) {
+      await new Promise((done) => setTimeout(done, 3000))
+      b = await backupsApi.get(id, b.id)
+    }
+    if (b.ok === false) throw new ApiError(502, 'daemon_error', b.error ?? 'The node could not make the backup.')
     const row = toRow(b)
-    backups.unshift(row)
+    if (currentId.value === id) backups.unshift(row)
     return row
   } catch (e) {
     fail(e, 'The backup did not finish')

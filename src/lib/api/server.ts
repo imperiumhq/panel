@@ -1,5 +1,5 @@
-import { api } from './client'
-import type { Activity, Backup, Me, Page, Power, Server, ServerCard } from './contract'
+import { api, ApiError } from './client'
+import type { Activity, Backup, FileTask, Me, Page, Power, Server, ServerCard } from './contract'
 
 export type Signal = 'start' | 'stop' | 'restart' | 'kill'
 export type FileItem = { name: string; kind: 'file' | 'directory' | 'symlink' | 'other'; size: number; mode: number; modifiedTs: number; symlinkTarget?: string }
@@ -38,12 +38,22 @@ export const filesApi = {
   remove: (id: string, root: string, files: string[]) => api.post<{ ok: boolean }>(`${s(id)}/files/delete`, { root, files }),
   uploadUrl: (id: string, directory: string) => api.post<{ url: string; expiresAt: string | null }>(`${s(id)}/files/upload-url`, { directory }),
   downloadUrl: (id: string, file: string) => api.get<{ url: string; expiresAt: string | null }>(`${s(id)}/files/download-url`, { file }),
-  compress: (id: string, root: string, files: string[]) => api.post<{ path: string | null }>(`${s(id)}/files/compress`, { root, files }),
+  compress: async (id: string, root: string, files: string[]): Promise<{ path: string | null }> => {
+    const r = await api.post<{ path: string | null } | { task: string; state: 'running' }>(`${s(id)}/files/compress`, { root, files })
+    if (!('task' in r)) return r
+    for (;;) {
+      const t = await api.get<FileTask>(`${s(id)}/files/tasks/${r.task}`, { wait: 15 })
+      if (t.state === 'done') return { path: t.result?.path ?? null }
+      if (t.state === 'failed') throw new ApiError(502, 'daemon_error', t.error ?? 'The node could not make the archive.')
+      await new Promise((done) => setTimeout(done, 1000))
+    }
+  },
 }
 
 export const backupsApi = {
   list: (id: string) => api.get<Backup[]>(`${s(id)}/backups`),
   create: (id: string, name: string, locked = false) => api.post<Backup>(`${s(id)}/backups`, { name, locked }),
+  get: (id: string, backup: string) => api.get<Backup>(`${s(id)}/backups/${backup}`),
   update: (id: string, backup: string, b: { name?: string; locked?: boolean }) => api.patch<Backup>(`${s(id)}/backups/${backup}`, b),
   restore: (id: string, backup: string, truncate = false) => api.post<{ ok: boolean }>(`${s(id)}/backups/${backup}/restore`, { truncate }),
   remove: (id: string, backup: string) => api.del<{ ok: boolean }>(`${s(id)}/backups/${backup}`, {}),

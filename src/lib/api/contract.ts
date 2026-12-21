@@ -116,7 +116,22 @@ export type Allocation = { id: Id; ip: string; alias: string | null; port: numbe
 export type CustomDomain = { id: Id; domain: string; kind: 'game' | 'web'; port: number; status: 'pending' | 'checking' | 'active' | 'failed'; error: string | null; records: DnsRecord[] }
 export type DnsRecord = { type: 'A' | 'AAAA' | 'CNAME' | 'TXT' | 'SRV'; name: string; value: string; optional?: boolean }
 
-export type Backup = { id: Id; name: string; bytes: number | null; ok: boolean | null; locked: boolean; error: string | null; createdAt: Time; completedAt: Time | null }
+export type BackupUpload = { state: 'waiting' | 'sending' | 'stored' | 'failed'; storage: string; pct: number; error: string | null; retryAt: Time | null }
+export type Backup = {
+  id: Id
+  name: string
+  bytes: number | null
+  ok: boolean | null
+  locked: boolean
+  error: string | null
+  createdAt: Time
+  completedAt: Time | null
+  source: 'manual' | 'schedule'
+  offsite: boolean
+  upload: BackupUpload | null
+  restore: { state: 'running' | 'done' | 'failed'; error: string | null } | null
+}
+export type StorageTest = { ok: boolean; node: string | null; checks: { name: 'multipart' | 'write' | 'read' | 'delete'; ok: boolean; error: string | null }[]; message: string }
 export type ScheduleStep = { action: 'command' | 'power' | 'backup' | 'delete_files' | 'wait' | 'announce'; payload: string; delaySecs: number; continueOnFailure: boolean }
 export type Schedule = { id: Id; name: string; cron: string; timezone: string; enabled: boolean; onlyWhenOnline: boolean; lastRunAt: Time | null; nextRunAt: Time | null; steps: ScheduleStep[] }
 
@@ -134,6 +149,9 @@ export type WorkshopCollection = { id: string; title: string; items: { id: strin
 export type VersionChange = { software: string; version: string; build: string | null; variables: Record<string, string>; template: Id; backup: Id | null }
 
 export type GamePlayer = { id: Id; gameId: string; name: string; online: boolean; ping: number | null; sessionSecs: number | null; playtimeSecs: number; identifiers: Record<string, string>; watched: boolean; banned: boolean; firstSeen: Time; lastSeen: Time }
+export type ActionField = { key: string; label: string; type: 'text' | 'number' | 'toggle' | 'select' | 'player' | 'destination'; required?: boolean; placeholder?: string; min?: number; max?: number; options?: { value: string; label: string }[] }
+export type PlayerProvider = { id: string; actions: { id: GameAction; inputs: ActionField[] }[] }
+export type FileTask = { id: string; kind: 'pull' | 'compress' | 'decompress'; state: 'running' | 'done' | 'failed'; result: { path?: string | null; bytes?: number | null; verified?: boolean; entries?: number | null } | null; error: string | null }
 export type GameAction = 'message' | 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'unban' | 'teleport' | 'heal' | 'freeze' | 'unfreeze' | 'kill' | 'strip' | 'revive' | 'slay' | 'respawn' | 'op' | 'deop' | 'whitelist_add' | 'whitelist_remove' | 'note'
 export type Ban = { id: Id; playerId: Id | null; identifier: string; name: string; reason: string; by: string | null; at: Time; until: Time | null; liftedAt?: Time | null }
 export type PlayerLists = { ops: { uuid: string; name: string; level: number }[]; whitelist: { uuid: string; name: string }[] }
@@ -193,9 +211,9 @@ export type BrandingSettings = { name: string; logoUrl: string; accent: string; 
 export type PublicServer = { name: string; game: string; status: 'online' | 'starting' | 'offline'; players: number | null }
 export type AuthMethods = { password: boolean; passkey: boolean; oauth: ('discord' | 'github' | 'google')[]; sso: { id: 'oidc' | 'saml'; name: string }[]; registration: 'open' | 'invite' | 'off'; setup: boolean }
 
-export type SetupStepId = 'panel' | 'access' | 'email' | 'node' | 'games'
+export type SetupStepId = 'panel' | 'access' | 'email' | 'node' | 'backups' | 'games'
 export type SetupStepState = 'todo' | 'done' | 'skipped'
-export type SetupChecks = { mail: boolean; nodes: number; nodesOnline: number; freePorts: number; templates: number; servers: number }
+export type SetupChecks = { mail: boolean; storage: boolean; nodes: number; nodesOnline: number; freePorts: number; templates: number; servers: number }
 export type SetupState = { state: 'open' | 'later' | 'finished'; start: boolean; steps: { id: SetupStepId; state: SetupStepState }[]; finishedAt: Time | null; checks: SetupChecks }
 
 export type PluginPermission = 'ui.server' | 'ui.admin' | 'ui.account' | 'servers.read' | 'servers.power' | 'console.read' | 'console.write' | 'files.read' | 'files.write' | 'players.read' | 'players.manage' | 'users.read' | 'nodes.read' | 'storage' | 'routes' | 'jobs' | 'events' | 'network'
