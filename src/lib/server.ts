@@ -10,9 +10,10 @@ export function initials(n: string) {
 }
 
 export type ActKind = 'power' | 'files' | 'console' | 'backups' | 'users' | 'settings' | 'players'
-export type Act = { id: number; at: number; who: string; player?: boolean; kind: ActKind; text: string; detail?: { lines?: { t: '+' | '-' | ' '; s: string }[]; command?: string; meta?: [string, string][] }; ip?: string }
+export type Act = { id: number; at: number; t: number; who: string; player?: boolean; kind: ActKind; text: string; detail?: { lines?: { t: '+' | '-' | ' '; s: string }[]; command?: string; meta?: [string, string][] }; ip?: string }
 
 export function copy(text: string, title = 'Copied', body?: string) {
-  navigator.clipboard?.writeText(text).catch(() => {})
-  toast({ title, body })
+  const failed = () => toast({ title: 'Could not copy', body: 'Your browser did not allow it. Select the text and copy it by hand.', tone: 'bad' })
+  if (!navigator.clipboard) return failed()
+  navigator.clipboard.writeText(text).then(() => toast({ title, body }), failed)
 }
