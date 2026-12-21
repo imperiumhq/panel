@@ -1,95 +1,68 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
-import Panel from '../../components/ui/Panel.vue'
-import Bone from '../../components/skel/Bone.vue'
+import Copy from '../../components/cross/Copy.vue'
 import Loaded from '../../components/skel/Loaded.vue'
-import { onMounted, reactive, ref } from 'vue'
-import { copy } from '../../lib/server'
-import { current } from '../../lib/app/data'
-import { ApiError } from '../../lib/api/client'
-import { user } from '../../lib/api/session'
-import { can, errorText, settingsApi } from '../../lib/api/settings'
+import Rows from '../../components/skel/Rows.vue'
+import Empty from '../../components/ui/Empty.vue'
+import Panel from '../../components/ui/Panel.vue'
+import type { SftpDetails } from '../../lib/api/contract'
+import { onBack } from '../../lib/api/health'
+import { errorText, settingsApi } from '../../lib/api/settings'
+import { go } from '../../lib/app/route'
 
-const sftp = reactive({ host: '', port: 0, user: '' })
-const ready = ref(false)
-const guess = ref(false)
-const err = ref('')
+const sftp = ref<SftpDetails | null>(null)
+const error = ref('')
 
-onMounted(async () => {
-  if (!can('files.sftp')) {
-    err.value = 'You need the SFTP permission on this server to connect.'
-    ready.value = true
-    return
-  }
+async function load() {
+  error.value = ''
   try {
-    const r = await settingsApi.sftp()
-    Object.assign(sftp, { host: r.host, port: r.port, user: r.username })
+    sftp.value = await settingsApi.sftp()
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) {
-      const addr = current().address
-      Object.assign(sftp, { host: addr.replace(/:\d+$/, '') || current().node, port: 2022, user: `${user.value?.username ?? 'you'}.${current().id}` })
-      guess.value = true
-    } else err.value = errorText(e)
-  } finally {
-    ready.value = true
+    error.value = errorText(e)
   }
-})
+}
+onMounted(load)
+onBack(() => !sftp.value && load())
+
+const ready = computed(() => sftp.value?.ready !== false)
+const rows = computed(() =>
+  sftp.value
+    ? [
+        { k: 'Host', v: sftp.value.host },
+        { k: 'Port', v: String(sftp.value.port) },
+        { k: 'Username', v: sftp.value.username },
+        ...(sftp.value.fingerprint ? [{ k: 'Fingerprint', v: sftp.value.fingerprint }] : []),
+      ]
+    : [],
+)
 </script>
 
 <template>
-    <Panel flush>
-      <template #head>
-        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">SFTP</h2>
-        <span class="text-[12.5px] text-ink-3">For big uploads and editing with your own tools</span>
-      </template>
-      <template #actions>
-        <a class="btn btn-quiet" :href="`sftp://${sftp.user}@${sftp.host}:${sftp.port}`"><Ico name="popout" class="text-[14px]" />Open in FileZilla</a>
-      </template>
-      <Loaded :until="ready">
-        <template #skeleton>
-          <div class="divide-y divide-line text-[13px]">
-            <div v-for="k in ['Host', 'Port', 'Username']" :key="k" class="flex h-12 items-center gap-4 px-4">
-              <span class="w-24 text-ink-2">{{ k }}</span>
-              <span class="min-w-0 flex-1"><Bone class="h-2.5" :class="k === 'Port' ? 'w-10' : 'w-40'" /></span>
-              <Bone class="mr-1.5 size-4" />
-            </div>
-            <div class="flex h-12 items-center gap-4 px-4">
-              <span class="w-24 text-ink-2">Password</span>
-              <span class="flex-1 text-ink-2">The one you use to sign in here</span>
-            </div>
-            <div class="flex items-start gap-2.5 px-4 py-3 text-[12.5px] leading-[18px] text-ink-2">
-              <Ico name="info" class="mt-px text-[15px] text-ink-3" />
-              <span>In FileZilla, open <span class="font-medium text-ink">File, Site Manager</span>, add a new site, pick <span class="font-medium text-ink">SFTP</span> and paste these in. Or use the button above and it fills them for you.</span>
-            </div>
-          </div>
-        </template>
-      <div v-if="err" class="flex items-start gap-2.5 px-4 py-3.5 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px text-[15px] text-bad" />{{ err }}</div>
+  <Panel flush>
+    <template #head>
+      <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">SFTP</h2>
+      <span class="text-[12.5px] text-ink-2">For big uploads and editing with your own tools</span>
+    </template>
+    <template v-if="sftp && ready" #actions>
+      <a class="btn btn-quiet" :href="`sftp://${encodeURIComponent(sftp.username)}@${sftp.host}:${sftp.port}`"><Ico name="popout" class="text-[14px]" />Open in your SFTP app</a>
+    </template>
+    <Loaded :until="!!sftp || !!error">
+      <template #skeleton><Rows :n="4" /></template>
+      <Empty v-if="!sftp" title="Can't load the SFTP details" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
       <div v-else class="divide-y divide-line text-[13px]">
-        <div v-for="r in [
-          { k: 'Host', v: sftp.host },
-          { k: 'Port', v: String(sftp.port) },
-          { k: 'Username', v: sftp.user },
-        ]" :key="r.k" class="group flex h-12 items-center gap-4 px-4">
-          <span class="w-24 text-ink-2">{{ r.k }}</span>
-          <span class="min-w-0 flex-1">
-            <button class="copyable num max-w-full truncate rounded-[6px] font-mono text-[12.5px]" :title="`Click to copy the ${r.k.toLowerCase()}`" @click="copy(r.v, `${r.k} copied`)">{{ r.v }}</button>
-          </span>
-          <button class="icon-btn size-7" :title="`Copy ${r.k.toLowerCase()}`" @click="copy(r.v, `${r.k} copied`)"><Ico name="copy" class="text-[14px]" /></button>
+        <p v-if="!ready" class="flex items-start gap-2.5 px-4 py-3.5 leading-[19px]" role="alert"><Ico name="warning" class="mt-[3px] text-[14px] text-warn" /><span class="min-w-0">SFTP does not work on this node yet. {{ sftp.message }}</span></p>
+        <div v-for="r in rows" :key="r.k" class="flex min-h-12 items-center gap-4 px-4 py-2" :class="!ready && 'opacity-50'">
+          <span class="w-20 shrink-0 text-ink-2 sm:w-24">{{ r.k }}</span>
+          <span class="num min-w-0 flex-1 break-all font-mono text-[12.5px]">{{ r.v }}</span>
+          <Copy :text="r.v" :title="`Copy the ${r.k.toLowerCase()}`" />
         </div>
-        <div class="flex h-12 items-center gap-4 px-4">
-          <span class="w-24 text-ink-2">Password</span>
-          <span class="flex-1 text-ink-2">The one you use to sign in here</span>
+        <div class="flex min-h-12 items-center gap-4 px-4 py-2">
+          <span class="w-20 shrink-0 text-ink-2 sm:w-24">Password</span>
+          <span class="min-w-0 flex-1">The one you sign in here with, or an <button class="font-medium underline decoration-edge underline-offset-2 hover:text-accent" @click="go('account/ssh')">SSH key</button> from your account</span>
         </div>
-        <div class="flex items-start gap-2.5 px-4 py-3 text-[12.5px] leading-[18px] text-ink-2">
-          <Ico name="info" class="mt-px text-[15px] text-ink-3" />
-          <span>In FileZilla, open <span class="font-medium text-ink">File, Site Manager</span>, add a new site, pick <span class="font-medium text-ink">SFTP</span> and paste these in. Or use the button above and it fills them for you.</span>
-        </div>
-        <div v-if="guess" class="flex items-start gap-2.5 px-4 py-3 text-[12.5px] leading-[18px] text-ink-2">
-          <Ico name="warning" class="mt-px text-[15px] text-warn" />
-          <span>The panel did not send this node's SFTP details, so the host and port are our best guess. The username is right.</span>
-        </div>
+        <p class="px-4 py-3 text-[12.5px] leading-[19px] text-ink-2">In FileZilla, open File, Site Manager, add a new site, pick SFTP and paste these in.</p>
       </div>
-      </Loaded>
-    </Panel>
-
+    </Loaded>
+  </Panel>
 </template>
