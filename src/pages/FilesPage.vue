@@ -16,6 +16,7 @@ import { docs, langNames, langOf } from '../lib/code'
 import { ago, size, type Entry } from '../lib/data'
 import { power } from '../lib/runtime'
 import { toast } from '../lib/toast'
+import { useGrow } from '../lib/grow'
 import * as lf from '../lib/api/files'
 
 const path = ref<string[]>([])
@@ -41,6 +42,8 @@ function listAt(p: string[]) {
 const folder = computed(() => listAt(path.value))
 const sortEntries = (l: Entry[]) => [...l].sort((a, b) => Number(!!b.dir) - Number(!!a.dir) || a.name.localeCompare(b.name))
 const entries = computed(() => sortEntries(folder.value).filter((e) => !query.value || e.name.toLowerCase().includes(query.value.toLowerCase())))
+const more = ref<HTMLElement>()
+const rows = useGrow(entries, more)
 const total = computed(() => {
   const walk = (l: Entry[]): number => l.reduce((a, e) => a + (e.size ?? 0) + (e.children ? walk(e.children) : 0), 0)
   return walk(folder.value)
@@ -304,7 +307,7 @@ function onKey(e: KeyboardEvent) {
                 <span class="flex items-center gap-2.5"><Ico name="undo" class="text-[15px] text-ink-3" />Back to {{ path.length > 1 ? path.at(-2) : 'Files' }}</span>
               </button>
               <div
-                v-for="e in entries"
+                v-for="e in rows"
                 :key="e.name"
                 class="group grid h-10 cursor-pointer grid-cols-[40px_minmax(0,1fr)_110px_130px_44px] items-center px-1.5 text-[13px] transition-colors"
                 :class="selected.has(e.name) ? 'bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_3.5%,transparent)]'"
@@ -325,6 +328,7 @@ function onKey(e: KeyboardEvent) {
                 </span>
               </div>
             </TransitionGroup>
+            <div ref="more" />
 
             <Empty v-if="lf.files.error && !entries.length" title="Can't load these files" :body="lf.files.error">
               <button class="btn btn-quiet" :disabled="lf.files.loading" @click="lf.loadDir(path)"><Ico name="restart" class="text-[15px]" />Try again</button>

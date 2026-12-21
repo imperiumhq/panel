@@ -19,6 +19,7 @@ import { toast } from '../../../lib/toast'
 import { nodeOf, nodes, servers, userOf, users, type AdminServer, type ServerStatus } from '../../../lib/admin/data'
 import { take } from '../../../lib/admin/nav'
 import { serverDot, serverText, softwareName } from '../../../lib/admin/ui'
+import { useGrow } from '../../../lib/grow'
 
 const status = ref<string>(take('status') ?? 'all')
 const node = ref<string>(take('node') ?? 'all')
@@ -38,6 +39,8 @@ const shown = computed(() => {
       (!t || `${s.name} ${s.id} ${s.uuid} ${userOf(s.owner)?.name}`.toLowerCase().includes(t)),
   )
 })
+const more = ref<HTMLElement>()
+const rows = useGrow(shown, more)
 const selected = computed(() => servers.filter((s) => picked.value[s.id]))
 const allOn = computed(() => shown.value.length > 0 && shown.value.every((s) => picked.value[s.id]))
 const filtered = computed(() => status.value !== 'all' || node.value !== 'all' || owner.value !== 'all' || game.value !== 'all' || !!q.value)
@@ -150,32 +153,35 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,0.9fr) 104px minmax(
         </div>
 
         <Empty v-if="!shown.length" title="No servers match" body="Try fewer filters, or search by owner or server ID."><button class="btn btn-quiet" @click="reset">Clear filters</button></Empty>
-        <div
-          v-for="s in shown"
-          :key="s.id"
-          class="srow grid cursor-pointer items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 last:border-b-0"
-          :class="picked[s.id] ? 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]' : 'hov'"
-          :style="{ '--cols': cols }"
-          @click="go(`admin/servers/${s.id}`)"
-        >
-          <span class="max-md:hidden" @click.stop><Check v-model="picked[s.id]" /></span>
-          <span class="flex min-w-0 items-center gap-3">
-            <ServerIcon :game="s.game" :loader="s.software" :size="26" />
-            <span class="min-w-0">
-              <span class="block truncate text-[13px] font-medium">{{ s.name }}</span>
-              <span class="block truncate text-[12px] text-ink-3">{{ softwareName(s.game, s.software) }} {{ s.version }}<span class="md:hidden"> · {{ userOf(s.owner)?.name }}</span></span>
+        <div>
+          <div
+            v-for="s in rows"
+            :key="s.id"
+            class="srow grid cursor-pointer items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 last:border-b-0"
+            :class="picked[s.id] ? 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]' : 'hov'"
+            :style="{ '--cols': cols }"
+            @click="go(`admin/servers/${s.id}`)"
+          >
+            <span class="max-md:hidden" @click.stop><Check v-model="picked[s.id]" /></span>
+            <span class="flex min-w-0 items-center gap-3">
+              <ServerIcon :game="s.game" :loader="s.software" :size="26" />
+              <span class="min-w-0">
+                <span class="block truncate text-[13px] font-medium">{{ s.name }}</span>
+                <span class="block truncate text-[12px] text-ink-3">{{ softwareName(s.game, s.software) }} {{ s.version }}<span class="md:hidden"> · {{ userOf(s.owner)?.name }}</span></span>
+              </span>
             </span>
-          </span>
-          <button class="truncate text-left text-[12.5px] text-ink-2 hover:text-ink max-md:hidden" @click.stop="go(`admin/users/${s.owner}`)">{{ userOf(s.owner)?.name }}</button>
-          <span class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2 max-md:hidden">
-            <span class="truncate">{{ nodeOf(s.node)?.name }}</span>
-            <Ico v-if="nodeOf(s.node)?.status === 'offline'" name="warning" class="shrink-0 text-[12px] text-bad" title="Node offline" />
-          </span>
-          <span class="flex items-center gap-2 text-[12.5px]"><StateIcon :tone="serverDot[s.status]" /><span :class="s.status === 'crashed' && 'text-bad'">{{ serverText[s.status] }}</span></span>
-          <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.memory }} GB</span>
-          <span class="num text-right font-mono text-[12px] text-ink-2 max-md:hidden">{{ s.port }}</span>
-          <span class="flex justify-end max-md:hidden" @click.stop><Menu :items="items(s)" /></span>
+            <button class="truncate text-left text-[12.5px] text-ink-2 hover:text-ink max-md:hidden" @click.stop="go(`admin/users/${s.owner}`)">{{ userOf(s.owner)?.name }}</button>
+            <span class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2 max-md:hidden">
+              <span class="truncate">{{ nodeOf(s.node)?.name }}</span>
+              <Ico v-if="nodeOf(s.node)?.status === 'offline'" name="warning" class="shrink-0 text-[12px] text-bad" title="Node offline" />
+            </span>
+            <span class="flex items-center gap-2 text-[12.5px]"><StateIcon :tone="serverDot[s.status]" /><span :class="s.status === 'crashed' && 'text-bad'">{{ serverText[s.status] }}</span></span>
+            <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.memory }} GB</span>
+            <span class="num text-right font-mono text-[12px] text-ink-2 max-md:hidden">{{ s.port }}</span>
+            <span class="flex justify-end max-md:hidden" @click.stop><Menu :items="items(s)" /></span>
+          </div>
         </div>
+        <div ref="more" />
         <template #foot>
           <span class="num pl-2 text-[12px] text-ink-3">{{ shown.length === servers.length ? `${servers.length} servers` : `${shown.length} of ${servers.length} servers` }} · {{ shown.reduce((a, s) => a + s.memory, 0) }} GB of memory</span>
         </template>

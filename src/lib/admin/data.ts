@@ -1,5 +1,25 @@
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import type { GameId } from '../app/games'
+
+function firstBy<T, K>(list: T[], key: (t: T) => K) {
+  const out = new Map<K, T>()
+  for (const t of list) {
+    const k = key(t)
+    if (!out.has(k)) out.set(k, t)
+  }
+  return out
+}
+
+function groupBy<T, K>(list: T[], key: (t: T) => K) {
+  const out = new Map<K, T[]>()
+  for (const t of list) {
+    const k = key(t)
+    const g = out.get(k)
+    if (g) g.push(t)
+    else out.set(k, [t])
+  }
+  return out
+}
 
 export type Location = { id: string; name: string; country: string; code: string; note: string }
 
@@ -37,7 +57,8 @@ export type AdminNode = {
 
 export const nodes = reactive<AdminNode[]>([])
 
-export const nodeOf = (id?: string) => nodes.find((n) => n.id === id)
+const nodesById = computed(() => firstBy(nodes, (n) => n.id))
+export const nodeOf = (id?: string) => nodesById.value.get(id!)
 export const locationOf = (id?: string) => locations.find((l) => l.id === id)
 export const memPct = (n: AdminNode) => (n.memory ? Math.round((n.mem / n.memory) * 100) : 0)
 export const diskPct = (n: AdminNode) => (n.disk ? Math.round((n.diskUsed / n.disk) * 100) : 0)
@@ -84,7 +105,8 @@ export type AdminUser = {
 
 export const users = reactive<AdminUser[]>([])
 
-export const userOf = (id?: number) => users.find((u) => u.id === id)
+const usersById = computed(() => firstBy(users, (u) => u.id))
+export const userOf = (id?: number) => usersById.value.get(id!)
 export const userByName = (n?: string) => users.find((u) => u.name === n)
 export const roleOf = (id?: string | null) => roles.find((r) => r.id === id)
 
@@ -122,9 +144,12 @@ export type AdminServer = {
 
 export const servers = reactive<AdminServer[]>([])
 
-export const serverOf = (id?: string) => servers.find((s) => s.id === id)
-export const serversOn = (node: string) => servers.filter((s) => s.node === node)
-export const serversOf = (user: number) => servers.filter((s) => s.owner === user)
+const serversById = computed(() => firstBy(servers, (s) => s.id))
+const serversByNode = computed(() => groupBy(servers, (s) => s.node))
+const serversByOwner = computed(() => groupBy(servers, (s) => s.owner))
+export const serverOf = (id?: string) => serversById.value.get(id!)
+export const serversOn = (node: string) => serversByNode.value.get(node) ?? []
+export const serversOf = (user: number) => serversByOwner.value.get(user) ?? []
 
 export type TemplateVar = { name: string; env: string; desc: string; value: string; rules: string; visible: boolean; editable: boolean }
 export type Parser = { file: string; parser: 'properties' | 'yaml' | 'json' | 'ini' | 'file'; find: [string, string][] }

@@ -19,6 +19,7 @@ import { toast } from '../../../lib/toast'
 import { roleOf, roles, serversOf, users, type AdminUser } from '../../../lib/admin/data'
 import { take } from '../../../lib/admin/nav'
 import { seen } from '../../../lib/admin/ui'
+import { useGrow } from '../../../lib/grow'
 
 const q = ref('')
 const status = ref<'all' | 'active' | 'suspended' | 'invited'>('all')
@@ -35,6 +36,8 @@ const shown = computed(() => {
       (!t || `${u.name} ${u.display} ${u.email}`.toLowerCase().includes(t)),
   )
 })
+const more = ref<HTMLElement>()
+const rows = useGrow(shown, more)
 const count = (s: string) => users.filter((u) => u.status === s).length
 
 const providerName = { discord: 'Discord', github: 'GitHub', google: 'Google' }
@@ -119,7 +122,7 @@ function items(u: AdminUser): MenuItem[] {
         </div>
         <Empty v-if="!shown.length" title="Nobody matches" body="Try a shorter search, or clear the filters." />
         <TransitionGroup name="arow" tag="div">
-          <div v-for="u in shown" :key="u.id" class="arow cursor-pointer items-center gap-4 border-b border-line px-4 py-2.5 last:border-b-0 hov" :style="{ '--cols': cols }" @click="go(`admin/users/${u.id}`)">
+          <div v-for="u in rows" :key="u.id" class="arow cursor-pointer items-center gap-4 border-b border-line px-4 py-2.5 last:border-b-0 hov" :style="{ '--cols': cols }" @click="go(`admin/users/${u.id}`)">
             <div class="flex min-w-0 items-center gap-3">
               <Avatar :name="u.display || u.name" :dim="u.status === 'invited'" :strong="u.role === 'owner'" />
               <div class="min-w-0">
@@ -142,6 +145,7 @@ function items(u: AdminUser): MenuItem[] {
             <span class="flex justify-end" @click.stop><Menu :items="items(u)" /></span>
           </div>
         </TransitionGroup>
+        <div ref="more" />
         <template #foot><span class="num pl-2 text-[12px] text-ink-3">{{ shown.length }} of {{ users.length }} people · {{ users.filter((u) => u.role && !u.twofa).length }} staff without 2FA</span></template>
       </Panel>
     </Loaded>
