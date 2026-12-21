@@ -16,7 +16,10 @@ const nice = (v: number) => {
 const known = computed(() => props.samples.map((p) => ({ ...p, players: p.players ?? 0 })))
 const top = (k: Metric) => Math.max(0, ...known.value.map((p) => p[k]))
 const s = computed<Spec>(() => {
-  if (props.metric === 'cpu') return { max: 100, fmt: (v) => `${v.toFixed(0)}%`, ticks: quarters(100) }
+  if (props.metric === 'cpu') {
+    const max = Math.max(100, top('cpu') > 105 ? nice(top('cpu')) : 100)
+    return { max, fmt: (v) => `${v.toFixed(0)}%`, ticks: quarters(max) }
+  }
   if (props.metric === 'mem') {
     const max = props.most?.mem || nice(top('mem'))
     return { max, fmt: (v) => `${v.toFixed(2)} GiB`, ticks: quarters(max) }
@@ -24,7 +27,7 @@ const s = computed<Spec>(() => {
   const max = Math.max(4, nice(Math.max(top('players'), Math.min(props.most?.players ?? 0, 100))))
   return { max, fmt: (v) => `${Math.round(v)} online`, ticks: quarters(max) }
 })
-const tickText = (v: number) => (props.metric === 'cpu' ? `${v}%` : String(+v.toFixed(props.metric === 'mem' && s.value.max < 10 ? 1 : 0)))
+const tickText = (v: number) => (props.metric === 'cpu' ? `${Math.round(v)}%` : String(+v.toFixed(props.metric === 'mem' && s.value.max < 10 ? 1 : 0)))
 
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const H = 236
