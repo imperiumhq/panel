@@ -16,11 +16,14 @@ import { gameLabel, gameOf, needsPort, nodes } from '../../lib/app/games'
 import { draft, pickTemplate, resetDraft } from '../../lib/app/newserver'
 import Spin from '../../shell/ui/Spin.vue'
 import { message } from '../../lib/api/client'
+import { left, loadMyLimits, myLimits } from '../../lib/api/limits'
 import { asks, catalog, chosen, loadCatalog, templatesFor, wrongValue } from '../../lib/api/create'
 
 onMounted(() => {
-  loadCatalog()
+  Promise.all([loadCatalog(), loadMyLimits()])
     .then(() => {
+      if (myLimits.value && !myLimits.value.canCreate) catalog.error = 'Only staff make servers on this panel. Ask them for one.'
+      else if (left('servers') < 1) catalog.error = `You already made ${myLimits.value!.used.servers === 1 ? 'the one server' : `all ${myLimits.value!.used.servers} servers`} you may make here. Ask an admin for more.`
       const first = draft.game && !chosen(draft) ? templatesFor(draft.game).find((t) => t.software === draft.software) ?? templatesFor(draft.game)[0] : undefined
       if (first) pickTemplate(first)
       else if (draft.game && !chosen(draft)) resetDraft()
@@ -55,6 +58,7 @@ const wrong = computed(() => (sw.value ? sw.value.variables.filter((v) => v.user
 const node = computed(() => nodes.find((n) => n.id === draft.node) ?? nodes[0] ?? { id: '', name: 'the node', where: '', memory: 0, memUsed: 0, cpu: 0, cpuUsed: 0, disk: 0, diskUsed: 0, ports: [] as number[] })
 const mc = computed(() => !!g.value?.eula)
 const fits = computed(() => draft.memory <= node.value.memory - node.value.memUsed && draft.cpu <= node.value.cpu - node.value.cpuUsed && draft.disk <= node.value.disk - node.value.diskUsed)
+const allowed = computed(() => draft.memory * 1024 <= left('memoryMiB') && draft.cpu * 100 <= left('cpuPct') && draft.disk * 1024 <= left('diskMiB'))
 const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`
 
 const steps = computed(() => [
@@ -76,7 +80,7 @@ const ok = computed(() => {
     case 2:
       return draft.name.trim().length >= 2
     case 3:
-      return fits.value
+      return fits.value && allowed.value
     case 5:
       return !(mc.value && draft.start && !draft.eula)
     default:
@@ -87,7 +91,7 @@ const ok = computed(() => {
 const blocked = computed(() => {
   if (ok.value) return ''
   if (draft.step === 1 && wrong.value.length) return `Check ${wrong.value[0]!.name}`
-  return ['Pick a game', 'Pick the software', 'Give it a name', `Too much for ${node.value.name}`, '', 'Accept the EULA to start it', ''][draft.step]
+  return ['Pick a game', 'Pick the software', 'Give it a name', allowed.value ? `Too much for ${node.value.name}` : 'More than you may use', '', 'Accept the EULA to start it', ''][draft.step]
 })
 
 const step = computed(() => steps.value[draft.step])

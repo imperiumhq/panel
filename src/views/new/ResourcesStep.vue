@@ -4,11 +4,15 @@ import Select from '../../components/ui/Select.vue'
 import Field from '../../shell/ui/Field.vue'
 import { gameLabel, gameOf, nodes } from '../../lib/app/games'
 import { chosen } from '../../lib/api/create'
+import { left } from '../../lib/api/limits'
 import { draft } from '../../lib/app/newserver'
 
 const g = computed(() => gameOf(draft.game)!)
 const sw = computed(() => chosen(draft))
 const node = computed(() => nodes.find((n) => n.id === draft.node)!)
+
+const own = computed(() => ({ memory: left('memoryMiB') / 1024, cpu: left('cpuPct') / 100, disk: left('diskMiB') / 1024 }))
+const over = (k: 'memory' | 'cpu' | 'disk') => draft[k] > own.value[k]
 
 const sliders = computed(() => [
   { k: 'memory' as const, label: 'Memory', min: g.value.kind && g.value.kind !== 'game' ? 0.5 : 1, max: 32, step: 0.5, total: node.value.memory, free: node.value.memory - node.value.memUsed },
@@ -42,7 +46,7 @@ function setNode(id: string) {
 <template>
   <div class="grid grid-cols-[minmax(0,1fr)] gap-6">
     <div class="grid gap-5">
-      <Field v-for="s in sliders" :key="s.k" :label="s.label" :error="draft[s.k] > s.free ? `Only ${fmt(s.k, s.free)} free on ${node.name}.` : undefined">
+      <Field v-for="s in sliders" :key="s.k" :label="s.label" :error="over(s.k) ? `You have ${fmt(s.k, +Math.max(0, own[s.k]).toFixed(1))} left of what you may use.` : draft[s.k] > s.free ? `Only ${fmt(s.k, s.free)} free on ${node.name}.` : undefined">
         <template #aside><span class="num text-[11.5px] text-ink-3">{{ fmt(s.k, s.free) }} free</span></template>
         <div class="flex h-8 items-center gap-4">
           <input v-model.number="draft[s.k]" type="range" :min="s.min" :max="s.max" :step="s.step" class="range min-w-0 flex-1" :style="{ '--p': pct(draft[s.k], s.min, s.max) }" />
