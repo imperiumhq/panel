@@ -5,7 +5,7 @@ import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import TaskPanel from '../../components/ui/TaskPanel.vue'
 import { toast } from '../../lib/toast'
-import { current, currentId, servers } from '../../lib/app/data'
+import { current, currentId, guest, serverById, servers } from '../../lib/app/data'
 import { go } from '../../lib/app/route'
 import { can, errorText, fail, isOwner, settingsApi } from '../../lib/api/settings'
 import { startTask, useTask } from '../../lib/api/tasks'
@@ -34,7 +34,7 @@ async function confirmLive(k: 'reinstall' | 'delete') {
       const server = currentId.value
       const r = await settingsApi.reinstall()
       if (r.task) startTask(server, r.task, { kind: 'reinstall', subject: name, steps: ['install'] })
-      const a = servers.find((x) => x.id === server)
+      const a = serverById(server)
       if (a) a.power = 'installing'
       danger.value = null
       toast({ title: 'Reinstalling', body: 'The install script is running. Watch it in the console.' })
@@ -44,6 +44,7 @@ async function confirmLive(k: 'reinstall' | 'delete') {
       danger.value = null
       const i = servers.findIndex((x) => x.id === id)
       if (i >= 0) servers.splice(i, 1)
+      if (guest.value?.id === id) guest.value = null
       go('home')
       toast({ title: `Deleted ${name}`, body: 'Its files, databases and backups are gone.', tone: 'info' })
     }

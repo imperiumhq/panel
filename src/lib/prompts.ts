@@ -1,7 +1,7 @@
 import { reactive, ref, toRaw, watch } from 'vue'
 import { promptsApi } from './api/prompts'
 import { user } from './api/session'
-import { current, currentId, servers } from './app/data'
+import { current, currentId, serverById } from './app/data'
 import { policy } from './app/policy'
 import { licenseMatches } from './fivem'
 import { logs, state, type LogLine } from './runtime'
@@ -122,7 +122,7 @@ watch(currentId, () => {
   prompt.open = null
 })
 
-watch([currentId, () => !!user.value && servers.some((x) => x.id === currentId.value)], ([id, ok]) => ok && rulesFor !== id && loadRules(id), { immediate: true })
+watch([currentId, () => !!user.value && !!serverById(currentId.value)], ([id, ok]) => ok && rulesFor !== id && loadRules(id), { immediate: true })
 
 export const deviceCode = (line: string) => /code ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(line)?.[1] ?? ''
 
