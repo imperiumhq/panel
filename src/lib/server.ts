@@ -1,4 +1,3 @@
-import { ref } from 'vue'
 import { toast } from './toast'
 
 export function initials(n: string) {
@@ -17,5 +16,3 @@ export function copy(text: string, title = 'Copied', body?: string) {
   navigator.clipboard?.writeText(text).catch(() => {})
   toast({ title, body })
 }
-
-export const serverIcon = ref<string | null>(null)

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { serverIcon } from '../../lib/server'
+import { computed, ref, watch } from 'vue'
+import { current } from '../../lib/app/data'
 
+const icon = computed(() => current().icon)
 const broken = ref(false)
-watch(serverIcon, () => (broken.value = false))
+watch(icon, () => (broken.value = false))
 </script>
 
 <template>
-  <img v-if="serverIcon && !broken" :src="serverIcon" alt="" class="shrink-0 [image-rendering:pixelated]" @error="broken = true" />
+  <img v-if="icon && !broken" :src="icon" alt="" class="shrink-0 [image-rendering:pixelated]" @error="broken = true" />
   <svg v-else class="shrink-0" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
     <rect width="8" height="8" fill="#8b5a32" />
     <rect width="8" height="3" fill="#5aa13c" />
