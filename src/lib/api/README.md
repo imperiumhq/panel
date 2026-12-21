@@ -27,6 +27,8 @@ On a panel with no admin, the sign-in page asks for the setup code the API print
 - `create.ts`: template and node catalog for New server, `POST /servers`, waiting for the install.
 - `crashes.ts`, `usage.ts`, `automation.ts`: Crash help, Usage and the Overview chart, schedules with cron to and from the editor.
 - `content.ts`, `players.ts`, `settings.ts`, `prompts.ts`: Content, Players and Map, every Settings section, console prompts.
+- `admin-live.ts`: live state for admin pages, asked again every 15 seconds, or every 4 while something installs or moves.
+- `admin-audit.ts`: the audit log, filtered and paged by the API.
 - `admin.ts`: the admin area. New calls go into `admin-<area>.ts`.
 - `../admin/areas/`: the admin pages of each area, read by the sidebar, the routes and search.
 - `setup.ts`: which first-run setup steps are done, for the wizard in `views/setup/`.

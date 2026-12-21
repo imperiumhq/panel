@@ -143,6 +143,9 @@ export type AdminServer = {
   portLimit?: number
   address?: string
   rawStatus?: string | null
+  ownerName?: string
+  nodeName?: string
+  templateName?: string
 }
 
 export const servers = reactive<AdminServer[]>([])

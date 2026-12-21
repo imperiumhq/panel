@@ -14,7 +14,7 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import { games, gameLabel } from '../../../lib/app/games'
 import { go, openServer } from '../../../lib/app/route'
-import { reinstallServer, suspendServer, transferServer } from '../../../lib/api/admin'
+import { canAdmin, reinstallServer, suspendServer, transferServer } from '../../../lib/api/admin'
 import { toast } from '../../../lib/toast'
 import { nodeOf, nodes, servers, userOf, users, type AdminServer, type ServerStatus } from '../../../lib/admin/data'
 import { take } from '../../../lib/admin/nav'
@@ -99,7 +99,7 @@ async function reinstall() {
 function items(s: AdminServer): MenuItem[] {
   return [
     { label: 'Open', icon: 'arrowright', run: () => go(`admin/servers/${s.id}`) },
-    { label: 'Open as owner', icon: 'popout', run: () => openServer(undefined, s.id) },
+    ...(canAdmin('admin') ? [{ label: 'Open its console', icon: 'console', run: () => openServer('console', s.id) } as MenuItem] : []),
     { sep: true, label: '' },
     s.status === 'suspended' ? { label: 'Unsuspend', icon: 'play', run: () => suspend([s], false) } : { label: 'Suspend', icon: 'ban', run: () => suspend([s], true) },
     { label: 'Move to another node', icon: 'swap', run: () => ((moving.value = [s]), (target.value = nodes.find((n) => n.id !== s.node && n.status === 'online')?.id ?? '')) },

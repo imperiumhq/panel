@@ -416,6 +416,9 @@ function toServer(s: ApiServer): AdminServer {
     portLimit: s.limits.ports,
     address: s.address,
     rawStatus: s.status,
+    ownerName: s.owner.username,
+    nodeName: s.node.name,
+    templateName: s.template.name,
   }
 }
 

@@ -14,7 +14,7 @@ import Row from '../../../shell/admin/ui/Row.vue'
 import SkelHead from '../../../shell/admin/ui/SkelHead.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { go, openServer } from '../../../lib/app/route'
-import { deleteServer, limitsBody, reinstallServer, suspendServer, transferServer, updateServer } from '../../../lib/api/admin'
+import { canAdmin, deleteServer, limitsBody, reinstallServer, suspendServer, transferServer, updateServer } from '../../../lib/api/admin'
 import { toast } from '../../../lib/toast'
 import { nodeOf, nodes, serverOf, servers, templates, userOf, users } from '../../../lib/admin/data'
 import { sub } from '../../../lib/admin/nav'
@@ -112,7 +112,7 @@ async function remove() {
         <template #body>{{ softwareName(s.game, s.software) }} {{ s.version }} on {{ nodeOf(s.node)?.name }} · owned by <button class="font-medium text-ink hover:underline" @click="go(`admin/users/${s.owner}`)">{{ userOf(s.owner)?.name }}</button></template>
         <button v-if="s.status === 'suspended'" class="btn btn-quiet" @click="suspend(false)"><Ico name="play" class="text-[14px]" />Unsuspend</button>
         <button v-else class="btn btn-quiet" @click="suspend(true)"><Ico name="ban" class="text-[14px]" />Suspend</button>
-        <button class="btn btn-primary" @click="openServer(undefined, s.id)"><Ico name="console" class="text-[15px]" />Open console</button>
+        <button v-if="canAdmin('admin')" class="btn btn-primary" @click="openServer('console', s.id)"><Ico name="console" class="text-[15px]" />Open console</button>
       </PageHead>
 
       <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -173,7 +173,7 @@ async function remove() {
                 <div class="mt-1 font-mono text-[11px] text-ink-3">{{ v.env }}</div>
               </Row>
             </div>
-            <template #foot><span class="pl-2 text-[12px] text-ink-2">Change these from the server’s own settings.</span><button class="btn btn-quiet ml-auto h-8" @click="openServer('settings', id)">Open server settings</button></template>
+            <template #foot><span class="pl-2 text-[12px] text-ink-2">Change these from the server’s own settings.</span><button v-if="canAdmin('admin')" class="btn btn-quiet ml-auto h-8" @click="openServer('settings', id)">Open server settings</button></template>
           </Panel>
 
         </div>
