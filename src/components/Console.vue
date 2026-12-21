@@ -1,8 +1,57 @@
+<script lang="ts">
+const typed = new Map<string, string[]>()
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Ico from './Ico.vue'
-import { commandHints, fmtClock, logs, send, state, type LogLine } from '../lib/runtime'
+import { condition } from '../lib/api/health'
+import { message } from '../lib/api/client'
+import { serverApi } from '../lib/api/server'
+import { can } from '../lib/api/settings'
+import { current, currentId } from '../lib/app/data'
+import { commandHints, fmtClock, logs, send, type LogLine } from '../lib/runtime'
+import { saveText } from '../lib/save'
+import { toast } from '../lib/toast'
 import { tweaks } from '../lib/tweaks'
+
+defineProps<{ solo?: boolean }>()
+
+const server = currentId.value
+const ready = computed(() => {
+  const c = condition()
+  return c.reach === 'ok' && c.power !== 'offline' && can('console.send')
+})
+const hint = computed(() => {
+  const c = condition()
+  if (!can('console.send')) return 'You can read the console, but not send commands'
+  if (c.reach !== 'ok') return 'Waiting for the node'
+  return c.power === 'offline' ? 'Start the server to send commands' : 'Send a command'
+})
+
+const saving = ref(false)
+async function download() {
+  if (saving.value) return
+  saving.value = true
+  let lines = logs.value.map((l) => `[${fmtClock(l.t)}] ${l.level === 'CMD' ? '> ' : ''}${l.text}`)
+  try {
+    const got = (await serverApi.logs(server, 500)).lines
+    if (got.length) lines = got.map((l) => l.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r?\n$/, ''))
+  } catch (e) {
+    if (!lines.length) toast({ title: 'Could not download the log', body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    saving.value = false
+  }
+  if (!lines.length) return
+  const day = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
+  saveText(`${current().name.replace(/[^\w.-]+/g, '-')}-console-${day}.log`, `${lines.join('\n')}\n`)
+}
+
+function popOut() {
+  const w = window.open(`${location.pathname}#/console`, `imperium-console:${server}`, 'popup,width=940,height=620')
+  if (w) w.focus()
+  else toast({ title: 'Your browser blocked the window', body: 'Allow pop-ups for this panel, then try again.', tone: 'bad' }, 5200)
+}
 
 const filter = ref<'all' | 'chat' | 'issues'>('all')
 const query = ref('')
@@ -12,7 +61,8 @@ const field = ref<HTMLInputElement>()
 const box = ref<HTMLDivElement>()
 const pinned = ref(true)
 const unseen = ref(0)
-const history: string[] = []
+const history = typed.get(server) ?? []
+typed.set(server, history)
 let hIndex = -1
 const pick = ref(0)
 
@@ -75,8 +125,9 @@ function submit() {
     complete()
     return
   }
-  if (!input.value.trim()) return
-  history.unshift(input.value)
+  if (!input.value.trim() || !ready.value) return
+  if (history[0] !== input.value) history.unshift(input.value)
+  history.length = Math.min(history.length, 100)
   hIndex = -1
   send(input.value)
   input.value = ''
@@ -121,7 +172,7 @@ const segs = computed(() => [
 
 <template>
   <section class="sheet flex h-full min-h-0 flex-col p-1.5">
-    <header class="flex h-11 items-center gap-3 pl-3 pr-1.5">
+    <header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 pr-1.5">
       <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Console</h2>
       <div class="flex rounded-[var(--r-ctl)] bg-surface p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]">
         <button
@@ -145,13 +196,13 @@ const segs = computed(() => [
             @keydown.esc="searching = false; query = ''"
           />
         </Transition>
-        <button class="icon-btn" title="Search output" @click="searching = !searching; if (!searching) query = ''">
+        <button class="icon-btn" title="Search output" aria-label="Search output" @click="searching = !searching; if (!searching) query = ''">
           <Ico name="search" class="text-[16px]" />
         </button>
-        <button class="icon-btn" title="Download log">
+        <button class="icon-btn" title="Download the log" aria-label="Download the log" :disabled="saving" @click="download">
           <Ico name="download" class="text-[16px]" />
         </button>
-        <button class="icon-btn" title="Pop out">
+        <button v-if="!solo" class="icon-btn !hidden sm:!grid" title="Open in its own window" aria-label="Open in its own window" @click="popOut">
           <Ico name="popout" class="text-[16px]" />
         </button>
       </div>
@@ -189,7 +240,7 @@ const segs = computed(() => [
             </template>
           </span>
         </div>
-        <div v-if="!shown.length" class="px-3.5 py-6 text-center font-sans text-[12.5px] text-ink-3">Nothing in the output matches.</div>
+        <div v-if="!shown.length" class="px-3.5 py-6 text-center font-sans text-[12.5px] text-ink-2">{{ logs.length ? 'Nothing in the output matches.' : 'No output yet.' }}</div>
       </div>
 
       <Transition name="rise">
@@ -230,8 +281,9 @@ const segs = computed(() => [
           <input
             ref="field"
             v-model="input"
-            :disabled="state.power === 'offline'"
-            :placeholder="state.power === 'offline' ? 'Start the server to send commands' : 'Send a command, try list or say hello'"
+            :disabled="!ready"
+            :placeholder="hint"
+            aria-label="Command"
             class="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-ink outline-none placeholder:font-sans placeholder:text-ink-3"
             spellcheck="false"
             autocomplete="off"

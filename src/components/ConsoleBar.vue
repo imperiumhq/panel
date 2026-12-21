@@ -3,7 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Console from './Console.vue'
 import Ico from './Ico.vue'
 import { consoleOpen } from '../lib/consolebar'
-import { logs, send, state } from '../lib/runtime'
+import { logs, send } from '../lib/runtime'
+import { condition, live } from '../lib/api/health'
+import { can } from '../lib/api/settings'
+import { lookOf } from '../lib/condition'
 import { toast } from '../lib/toast'
 import { tweaks } from '../lib/tweaks'
 
@@ -41,25 +44,25 @@ onBeforeUnmount(() => {
 <template>
   <div class="sticky bottom-0 z-30">
     <Transition name="sheet">
-      <div v-if="consoleOpen" class="mx-auto px-6 pb-2" :class="wide ? 'max-w-[1280px]' : 'max-w-[1180px] px-8'">
+      <div v-if="consoleOpen" class="mx-auto px-3 pb-2 sm:px-6" :class="wide ? 'max-w-[1280px]' : 'max-w-[1180px] sm:px-8'">
         <div class="relative h-[min(56vh,520px)]">
           <Console />
         </div>
       </div>
     </Transition>
     <div class="chrome-bar border-t border-line">
-      <div class="mx-auto flex h-11 items-center gap-3" :class="wide ? 'max-w-[1280px] px-6' : 'max-w-[1180px] px-8'">
+      <div class="mx-auto flex h-11 items-center gap-3" :class="wide ? 'max-w-[1280px] px-4 sm:px-6' : 'max-w-[1180px] px-4 sm:px-8'">
         <button class="group flex min-w-0 flex-1 items-center gap-2.5 text-left" :title="consoleOpen ? 'Hide the console' : 'Show the console'" @click="consoleOpen = !consoleOpen">
-          <span class="size-1.5 shrink-0 rounded-full" :class="state.power === 'running' ? 'bg-good' : state.power === 'offline' ? 'bg-ink-3' : 'bg-warn'" />
+          <span class="size-1.5 shrink-0 rounded-full" :class="{ good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad', idle: 'bg-ink-3' }[lookOf(condition()).tone]" />
           <Ico name="console" class="shrink-0 text-[14px] text-ink-3 group-hover:text-ink" />
           <span class="min-w-0 truncate font-mono text-[12px]" :class="tone">
             <template v-if="last?.level === 'CMD'"><span class="text-accent">› </span></template>{{ last?.text ?? 'No output yet' }}
           </span>
         </button>
         <span v-if="consoleOpen" class="text-[12px] text-ink-3">Esc to close</span>
-        <form v-else class="field field-wrap h-7 w-[min(340px,40%)] font-mono text-[12px] text-ink-3" @submit.prevent="run">
+        <form v-else-if="can('console.send')" class="field field-wrap h-7 w-[min(340px,40%)] font-mono text-[12px] text-ink-3" @submit.prevent="run">
           <span>/</span>
-          <input v-model="cmd" placeholder="Run a command" class="text-ink placeholder:font-sans placeholder:text-ink-3" />
+          <input v-model="cmd" :disabled="!live()" :placeholder="live() ? 'Run a command' : 'Not running'" aria-label="Run a command" class="text-ink placeholder:font-sans placeholder:text-ink-3" />
           <span class="kbd">↵</span>
         </form>
         <button class="icon-btn size-7" :title="consoleOpen ? 'Hide the console' : 'Show the console'" @click="consoleOpen = !consoleOpen">
