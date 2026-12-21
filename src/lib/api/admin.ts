@@ -800,7 +800,7 @@ export async function deleteUser(u: AdminUser, transferTo?: number) {
   return true
 }
 
-function putServer(r: ApiServer) {
+export function putServer(r: ApiServer) {
   const { memUsed, cpuUsed, diskUsed, players, ...next } = toServer(r)
   const s = servers.find((x) => x.id === r.id)
   if (s) Object.assign(s, next)
