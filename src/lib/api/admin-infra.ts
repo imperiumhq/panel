@@ -28,7 +28,7 @@ export type DbHost = {
   check: { at: string; ok: boolean; error: string | null } | null
 }
 export type DbHostBody = { name: string; host: string; port: number; username: string; password?: string; nodeId: string | null; locationId: string | null; publicHost: string | null; publicPort: number | null; tls: DbHost['tls']; ca: string | null; maxDatabases: number | null; maxConnections: number }
-export type ResourceOptions = { nodes: { id: string; name: string; mounts: boolean | null }[]; templates: { id: string; name: string; game: string; software: string }[]; locations: { id: string; name: string }[] }
+export type ResourceOptions = { nodes: { id: string; name: string; mounts: boolean | null; allowed?: string[] | null }[]; templates: { id: string; name: string; game: string; software: string }[]; locations: { id: string; name: string }[] }
 export type MountBody = Omit<ApiMount, 'id'>
 export type LocationBody = { short: string; name: string; country: string; note: string }
 export type StorageBody = { id: string | null; name: string; kind: ApiDestination['kind']; isDefault: boolean; nodes?: string[]; config?: Record<string, unknown> }

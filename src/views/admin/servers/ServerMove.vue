@@ -101,7 +101,7 @@ const when = (t: string) => new Date(t).toLocaleString([], { dateStyle: 'medium'
             <Ico v-if="i < at" name="check" class="text-[14px] text-good" />
             <span v-else-if="i === at" class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
             <span v-else class="grid size-3.5 shrink-0 place-items-center"><span class="size-1.5 rounded-full bg-edge" /></span>
-            <span>{{ x.name }}<span v-if="x.id === 'sending' && i === at && s.move?.bytes" class="num text-ink-2">, {{ size(s.move.bytes / 1048576) }}</span></span>
+            <span>{{ x.name }}<span v-if="i === at && s.move?.pct !== undefined" class="num text-ink-2">, {{ s.move.pct }}%</span><span v-else-if="x.id === 'sending' && i === at && s.move?.bytes" class="num text-ink-2">, {{ size(s.move.bytes / 1048576) }}</span></span>
           </li>
         </ol>
         <p class="mt-4 text-[12.5px] leading-[19px] text-ink-2">{{ at < 0 ? 'The node has not said how far it is. ' : '' }}You can leave this page. The server stays off until the move is done, and someone has to start it afterwards.</p>

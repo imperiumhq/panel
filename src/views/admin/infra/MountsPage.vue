@@ -16,6 +16,7 @@ import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
 import { canAdmin, errorFor, run, type ApiMount } from '../../../lib/api/admin'
 import { infraApi, useLoad, type ResourceOptions } from '../../../lib/api/admin-infra'
+import { allows } from '../../../lib/admin/mounts'
 import { toast } from '../../../lib/toast'
 
 const cols = 'minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,1.1fr) 32px'
@@ -29,6 +30,8 @@ const nodeName = computed(() => new Map(options.value.nodes.map((n) => [n.id, n]
 const tplName = computed(() => new Map(options.value.templates.map((t) => [t.id, t.name])))
 const names = (ids: string[], of: (id: string) => string | undefined, none: string) => (ids.length ? ids.map((id) => of(id) ?? id).slice(0, 3).join(', ') + (ids.length > 3 ? ` and ${ids.length - 3} more` : '') : none)
 const old = (m: ApiMount) => m.nodes.map((id) => nodeName.value.get(id)).filter((n) => n?.mounts === false).map((n) => n!.name)
+const refuses = (n: { mounts: boolean | null; allowed?: string[] | null } | undefined, source: string) => !!n && n.mounts !== false && Array.isArray(n.allowed) && !allows(n.allowed, source)
+const closedTo = (m: ApiMount) => m.nodes.map((id) => nodeName.value.get(id)).filter((n) => refuses(n, m.source)).map((n) => n!.name)
 const who = (m: ApiMount) => (m.userMountable ? `Owners can turn it on: ${names(m.templates, (id) => tplName.value.get(id), 'no template picked')}` : m.templates.length ? `Every server with ${names(m.templates, (id) => tplName.value.get(id), '')}` : 'Only servers staff give it to')
 
 const form = ref<'add' | ApiMount | null>(null)
@@ -101,11 +104,12 @@ const menu = (m: ApiMount): MenuItem[] => [
               <div class="break-words">{{ who(m) }}</div>
               <div class="break-words text-ink-2">On {{ names(m.nodes, (id) => nodeName.get(id)?.name, 'no node, so nobody gets it') }}</div>
               <div v-if="old(m).length" class="flex items-start gap-1.5 text-ink-2"><Ico name="warning" class="mt-[3px] text-[12px] text-warn" />{{ old(m).join(', ') }} needs a newer daemon for mounts</div>
+              <div v-if="closedTo(m).length" class="flex items-start gap-1.5 text-ink-2"><Ico name="warning" class="mt-[3px] text-[12px] text-warn" />{{ closedTo(m).join(', ') }} {{ closedTo(m).length === 1 ? 'does' : 'do' }} not allow this folder yet</div>
             </div>
             <span class="flex justify-end"><Menu :items="menu(m)" /></span>
           </div>
         </template>
-        <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Each node also has to allow the folder in its own settings. If it does not, the server page says so.</span></template>
+        <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Each node also has to allow the folder in its own settings. A change there shows here within a minute.</span></template>
       </Panel>
     </Loaded>
 
@@ -129,7 +133,7 @@ const menu = (m: ApiMount): MenuItem[] => [
           <div class="mb-2 text-[12.5px] font-medium">Nodes</div>
           <p v-if="!options.nodes.length" class="text-[12.5px] text-ink-2">There are no nodes yet.</p>
           <div v-else class="grid gap-2.5 rounded-[var(--r-inner)] px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--color-line)] sm:grid-cols-2">
-            <Check v-for="n in options.nodes" :key="n.id" :model-value="!!nodeSel[n.id]" :hint="n.mounts === false ? 'Needs a newer daemon first' : undefined" @update:model-value="(v: boolean) => (nodeSel[n.id] = v)">{{ n.name }}</Check>
+            <Check v-for="n in options.nodes" :key="n.id" :model-value="!!nodeSel[n.id]" :hint="n.mounts === false ? 'Needs a newer daemon first' : !n.allowed || !clean(d.source) || sourceBad ? undefined : refuses(n, clean(d.source)) ? 'Does not allow this folder yet' : 'Allows this folder'" @update:model-value="(v: boolean) => (nodeSel[n.id] = v)">{{ n.name }}</Check>
           </div>
         </div>
         <div>
