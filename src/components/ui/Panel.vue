@@ -1,5 +1,5 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ title?: string; flush?: boolean; bodyClass?: string }>(), { flush: false, bodyClass: '' })
+withDefaults(defineProps<{ title?: string; flush?: boolean; bodyClass?: string; lock?: boolean }>(), { flush: false, bodyClass: '' })
 </script>
 
 <template>
@@ -12,9 +12,10 @@ withDefaults(defineProps<{ title?: string; flush?: boolean; bodyClass?: string }
       </div>
     </header>
     <div class="inset" :class="[flush ? '' : 'p-4', bodyClass]">
-      <slot />
+      <fieldset v-if="lock" disabled class="contents"><slot /></fieldset>
+      <slot v-else />
     </div>
-    <footer v-if="$slots.foot" class="flex items-center gap-2 px-2 pb-0.5 pt-1.5">
+    <footer v-if="$slots.foot && !lock" class="flex items-center gap-2 px-2 pb-0.5 pt-1.5">
       <slot name="foot" />
     </footer>
   </section>

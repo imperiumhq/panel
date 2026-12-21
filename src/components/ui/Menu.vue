@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../Ico.vue'
 
 export type MenuItem = { label: string; icon?: IconRole; kbd?: string; danger?: boolean; sep?: boolean; run?: () => void }
 
-withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; width?: number; up?: boolean }>(), { align: 'right', width: 208 })
+const props = withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; width?: number; up?: boolean }>(), { align: 'right', width: 208 })
+const shown = computed(() => props.items.filter((it, i, all) => !it.sep || (all.slice(0, i).some((x) => !x.sep) && !!all[i + 1] && !all[i + 1]!.sep)))
 const open = ref(false)
 const root = ref<HTMLElement>()
 const list = ref<HTMLElement>()
@@ -45,7 +46,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <div v-if="shown.length" ref="root" class="relative">
     <slot :open="open" :toggle="() => (open = !open)">
       <button class="icon-btn" aria-haspopup="menu" aria-label="More" :aria-expanded="open" :class="open && '!bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] !text-ink'" title="More" @click.stop="open = !open">
         <Ico name="more" class="text-[16px]" />
@@ -61,7 +62,7 @@ onBeforeUnmount(() => {
         :style="{ width: `${width}px` }"
         @click.stop
       >
-        <template v-for="(it, i) in items" :key="i">
+        <template v-for="(it, i) in shown" :key="i">
           <div v-if="it.sep" class="mx-2 my-1 h-px bg-line" />
           <button
             v-else
