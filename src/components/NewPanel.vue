@@ -12,7 +12,7 @@ import { consoleOpen } from '../lib/consolebar'
 import { tweaks } from '../lib/tweaks'
 import { isPluginPage, page, type Page } from '../lib/nav'
 import { fmtUptime, limits, power, state, uptime } from '../lib/runtime'
-import { current } from '../lib/app/data'
+import { current, currentId } from '../lib/app/data'
 import ServerIcon from './ui/ServerIcon.vue'
 import '../pages/index'
 import PluginMount from './plugins/PluginMount.vue'
@@ -172,13 +172,13 @@ onBeforeUnmount(() => {
         </div>
 
         <Transition v-bind="pt" @before-enter="shown = page">
-          <component :is="entry.mount.component" v-if="entry && entry.mount.kind === 'component' && entry.owner === 'core'" :key="page" />
+          <component :is="entry.mount.component" v-if="entry && entry.mount.kind === 'component' && entry.owner === 'core'" :key="`${currentId}:${page}`" />
           <PluginMount v-else-if="entry" :key="page" :entry="entry" />
           <PluginMount v-else :key="page" :missing="page" />
         </Transition>
       </main>
-      <ConsolePrompts />
-      <ConsoleBar v-if="shown !== 'Console' && tweaks.consoleBar" :wide="layout === 'top'" />
+      <ConsolePrompts :key="currentId" />
+      <ConsoleBar v-if="shown !== 'Console' && tweaks.consoleBar" :key="currentId" :wide="layout === 'top'" />
       <Palette v-if="layout === 'top'" />
     </div>
   </div>
