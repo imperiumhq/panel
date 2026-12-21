@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import Check from '../shell/ui/Check.vue'
 import Bone from '../components/skel/Bone.vue'
 import Line from '../components/skel/Line.vue'
 import Loaded from '../components/skel/Loaded.vue'
@@ -18,16 +17,17 @@ import { current as server } from '../lib/app/data'
 import { message, titleFor } from '../lib/api/client'
 import { contentApi } from '../lib/api/content'
 import { closeTask, startTask, taskTitle, useTask } from '../lib/api/tasks'
-import { power, state } from '../lib/runtime'
+import { can, templates } from '../lib/api/settings'
+import { onBack } from '../lib/api/health'
+import { limits, power, state } from '../lib/runtime'
 
+const id = server().id
 const startId = software.some((s) => s.id === server().loader) ? server().loader : 'paper'
 const current = ref({ id: startId, version: '', build: '' })
 const pick = ref(startId)
 const version = ref('')
 const build = ref('')
 const backup = ref(true)
-const keep = ref(true)
-const eula = ref(true)
 const sending = ref(false)
 const { task, busy, other, lost } = useTask(['version'], (t) => {
   toast({ title: taskTitle(t), body: t.error ?? 'You can start it now.', tone: t.state === 'done' ? 'good' : 'bad' }, 5200)
@@ -39,11 +39,20 @@ const showAll = ref(false)
 const live = reactive<Record<string, string[] | 'error' | undefined>>({})
 const builds = ref<Build[] | 'error' | null>(null)
 
+const offered = ref<string[] | null>(null)
+const loadError = ref('')
+const loaded = ref(false)
 const known = ref(true)
 const supported = ref(true)
 async function loadLiveVersions() {
+  loadError.value = ''
+  templates().then(
+    (l) => (offered.value = l.filter((t) => t.game === server().game).map((t) => t.software)),
+    () => (offered.value = null),
+  )
   try {
-    const info = await contentApi.versions(server().id)
+    const info = await contentApi.versions(id)
+    loaded.value = true
     supported.value = info.supported
     known.value = software.some((s) => s.id === info.software)
     if (!known.value) return
@@ -51,10 +60,11 @@ async function loadLiveVersions() {
     pick.value = info.software
     if (info.supported && info.versions.length) live[info.software] = info.versions
   } catch (e) {
-    toast({ title: titleFor(e, 'Could not load versions'), body: message(e), tone: 'bad' }, 5200)
+    loadError.value = message(e)
   }
 }
 
+onBack(() => !loaded.value && loadLiveVersions())
 onMounted(() => {
   loadLiveVersions()
   for (const s of software)
@@ -110,15 +120,15 @@ const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: t
 const downgrade = computed(() => sel.value.kind === cur.value.kind && cmp(version.value, current.value.version) < 0)
 const outdated = computed(() => !!current.value.version && cmp(latestOf(current.value.id) ?? '', current.value.version) > 0)
 
-const switching = computed(() => pick.value !== current.value.id)
+const switching = computed(() => !known.value || pick.value !== current.value.id)
 
 async function run() {
-  const id = server().id
   const name = `${sel.value.name} ${version.value}`
-  const steps = [...(backup.value ? ['backup'] : []), 'switch', 'install']
+  const save = backup.value && limits.backups > 0
+  const steps = [...(save ? ['backup'] : []), 'switch', 'install']
   sending.value = true
   try {
-    const r = await contentApi.setVersion(id, version.value, chosen.value ? build.value : undefined, backup.value)
+    const r = await contentApi.setVersion(id, version.value, chosen.value ? build.value : undefined, save, switching.value ? pick.value : undefined)
     if (r.task) startTask(id, r.task, { kind: 'version', subject: name, steps })
   } catch (e) {
     toast({ title: titleFor(e, `Could not switch to ${name}`), body: message(e), tone: 'bad' }, 5200)
@@ -127,6 +137,8 @@ async function run() {
   }
 }
 
+const list = computed(() => software.filter((s) => s.id === current.value.id || offered.value === null || offered.value.includes(s.id)))
+const missing = computed(() => software.length - list.value.length)
 const groups = ['Plugins', 'Mods', 'Vanilla', 'Proxy'] as const
 const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add-ons', Proxy: 'Links servers' }
 </script>
@@ -137,44 +149,28 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
     <Panel title="Server software" flush>
       <template #actions>
         <span class="num flex items-center gap-2 pr-2 text-[12.5px] text-ink-3">
-          Running {{ cur.name }} {{ current.version }}<template v-if="current.build">, build {{ current.build }}</template>
-          <button v-if="outdated" class="font-medium text-accent hover:underline" @click="((pick = current.id), (version = latestOf(current.id)))">{{ latestOf(current.id) }} is out</button>
+          {{ known ? `Runs ${cur.name} ${current.version}` : `Runs ${server().version}` }}
+          <button v-if="known && outdated && pick === current.id" class="font-medium text-accent hover:underline" @click="version = latestOf(current.id) ?? version">{{ latestOf(current.id) }} is out</button>
         </span>
       </template>
-      <Loaded>
+      <p v-if="loadError" class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 text-[13px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ loadError }}</span><button class="btn btn-quiet h-8" @click="loadLiveVersions">Try again</button></p>
+      <Loaded :until="loaded || !!loadError">
         <template #skeleton>
-          <div v-for="g in groups" :key="g" class="border-b border-line last:border-b-0">
-            <div class="flex items-baseline gap-2 px-4 pb-1 pt-3.5">
-              <span class="text-[13px] font-semibold">{{ g }}</span>
-              <span class="text-[12px] text-ink-3">{{ groupNote[g] }}</span>
-            </div>
-            <div class="grid grid-cols-1 gap-2 p-3 pt-2 md:grid-cols-2">
-              <div v-for="(s, i) in software.filter((x) => x.kind === g)" :key="s.id" class="flex items-start gap-3 rounded-[var(--r-inner)] bg-ground/60 p-3 shadow-[0_0_0_1px_var(--color-line)]">
-                <Bone class="size-10 shrink-0" />
-                <span class="min-w-0 flex-1">
-                  <Line class="text-[13.5px]" :style="{ width: `${28 + ((i * 23) % 25)}%` }" />
-                  <span class="relative mt-0.5 block text-[12.5px] leading-[17px]">
-                    <span class="invisible">{{ s.desc }}</span>
-                    <span class="absolute inset-0 flex flex-col overflow-hidden">
-                      <span class="flex h-[17px] shrink-0 items-center"><Bone class="h-2 w-full" /></span>
-                      <span class="flex h-[17px] shrink-0 items-center"><Bone class="h-2 w-3/5" /></span>
-                      <span class="flex h-[17px] shrink-0 items-center"><Bone class="h-2 w-2/5" /></span>
-                    </span>
-                  </span>
-                  <Line class="mt-1 w-24 text-[12px]" />
-                </span>
-              </div>
+          <div class="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
+            <div v-for="i in 6" :key="i" class="flex items-start gap-3 rounded-[var(--r-inner)] bg-ground/60 p-3 shadow-[0_0_0_1px_var(--color-line)]">
+              <Bone class="size-10 shrink-0" />
+              <span class="min-w-0 flex-1"><Line class="w-24 text-[13.5px]" /><Line class="w-full text-[12.5px]" /><Line class="w-3/5 text-[12px]" /></span>
             </div>
           </div>
         </template>
-        <div v-for="g in groups" :key="g" class="border-b border-line last:border-b-0">
+        <div v-for="g in groups.filter((x) => list.some((s) => s.kind === x))" :key="g" class="border-b border-line last:border-b-0">
           <div class="flex items-baseline gap-2 px-4 pb-1 pt-3.5">
             <span class="text-[13px] font-semibold">{{ g }}</span>
             <span class="text-[12px] text-ink-3">{{ groupNote[g] }}</span>
           </div>
           <div class="grid grid-cols-1 gap-2 p-3 pt-2 md:grid-cols-2">
             <button
-              v-for="s in software.filter((x) => x.kind === g)"
+              v-for="s in list.filter((x) => x.kind === g)"
               :key="s.id"
               class="flex items-start gap-3 rounded-[var(--r-inner)] p-3 text-left transition-[background-color,box-shadow]"
               :class="pick === s.id ? 'bg-ground shadow-[0_0_0_1.5px_var(--color-accent),0_0_0_5px_var(--color-accent-tint)]' : 'bg-ground/60 shadow-[0_0_0_1px_var(--color-line)] hover:bg-ground'"
@@ -184,7 +180,7 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
               <span class="min-w-0 flex-1">
                 <span class="flex items-baseline gap-2">
                   <span class="text-[13.5px] font-semibold">{{ s.name }}</span>
-                  <span v-if="s.id === current.id" class="text-[12px] text-good">Current</span>
+                  <span v-if="known && s.id === current.id" class="text-[12px] text-good">Current</span>
                 </span>
                 <span class="mt-0.5 block text-[12.5px] leading-[17px] text-ink-2">{{ s.desc }}</span>
                 <span class="num mt-1 flex items-center gap-1.5 text-[12px] text-ink-3">
@@ -195,13 +191,14 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
             </button>
           </div>
         </div>
+        <p v-if="missing > 0" class="px-4 py-3 text-[12.5px] leading-[19px] text-ink-2">Only software this panel has a template for shows here. An admin can add more.</p>
       </Loaded>
     </Panel>
 
     <Panel flush class="h-max xl:sticky xl:top-[76px]">
       <template #head>
         <LoaderIcon :name="sel.id" :size="22" :tile="false" class="-mr-1" />
-        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">{{ pick === current.id ? `Change ${sel.name} version` : `Switch to ${sel.name}` }}</h2>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">{{ switching ? `Switch to ${sel.name}` : `Change ${sel.name} version` }}</h2>
       </template>
 
       <div v-if="task" class="p-4"><TaskSteps :task="task" :lost="lost" /></div>
@@ -273,18 +270,11 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
           <label class="flex items-center gap-4 px-4 py-3.5">
             <div class="min-w-0 flex-1">
               <div class="text-[13px] font-medium">Back up first</div>
-              <div class="text-[12px] text-ink-3">A locked backup you can restore in one click</div>
+              <div class="text-[12px] text-ink-2">{{ limits.backups > 0 ? 'A locked backup you can go back to' : 'This plan has no backups' }}</div>
             </div>
-            <Toggle v-model="backup" />
+            <Toggle :model-value="backup && limits.backups > 0" :disabled="!limits.backups" @update:model-value="backup = $event" />
           </label>
-          <label class="flex items-center gap-4 px-4 py-3.5">
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium">Keep {{ cur.kind === 'Mods' ? 'mods' : 'plugins' }} and configs</div>
-              <div class="text-[12px] text-ink-3">{{ crossing ? `${sel.name} can't load them. They stay in place, switched off.` : 'Everything carries over as it is' }}</div>
-            </div>
-            <Toggle v-model="keep" :disabled="crossing" />
-          </label>
-          <Check v-model="eula" class="w-full px-4 py-3.5">I agree to the Minecraft EULA</Check>
+          <p v-if="switching" class="px-4 py-3.5 text-[12.5px] leading-[19px] text-ink-2">{{ crossing && (cur.kind === 'Mods' || cur.kind === 'Plugins') ? `Your files stay where they are, but ${sel.name} can't load the ${cur.kind.toLowerCase()} ${cur.name} used.` : 'Worlds, plugins and configs stay where they are.' }}</p>
         </div>
         <div v-if="downgrade" class="flex items-start gap-2.5 border-t border-line px-4 py-3 text-[12.5px] text-ink-2">
           <Ico name="warning" class="mt-px text-[15px] text-warn" />
@@ -301,9 +291,9 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
           <button class="btn btn-quiet h-8" :disabled="state.power === 'stopping'" @click="power('stop')"><Ico name="stop" class="text-[14px]" />{{ state.power === 'stopping' ? 'Stopping…' : 'Stop server' }}</button>
         </template>
         <template v-else>
-          <span class="pl-2 text-[12px] text-ink-2">{{ switching ? 'Switching software is not in the panel yet' : same ? 'Already running this' : !supported ? 'The panel can not list versions for this software' : '' }}</span>
-          <button class="btn btn-primary ml-auto h-8" :disabled="same || !eula || !version || switching || !known || busy || sending" @click="run">
-            <Ico name="swap" class="text-[14px]" />{{ pick === current.id ? 'Change' : 'Switch' }} to {{ sel.name }} {{ version }}
+          <span class="pl-2 text-[12px] text-ink-2">{{ same ? 'It runs this already' : !supported && !switching ? 'The panel can not list versions for this software' : '' }}</span>
+          <button class="btn btn-primary ml-auto h-8" :disabled="same || !version || !loaded || busy || sending || !can('settings.reinstall')" @click="run">
+            <Ico name="swap" class="text-[14px]" />{{ switching ? 'Switch' : 'Change' }} to {{ sel.name }} {{ version }}
           </button>
         </template>
       </template>

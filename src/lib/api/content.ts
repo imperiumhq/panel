@@ -39,8 +39,8 @@ export const contentApi = {
   setServerCollection: (id: string, collection: string | null) => api.put<{ collection: string | null }>(`${s(id)}/workshop/collection`, { collection }),
   umodSearch: (id: string, q: string, page = 1) => api.get<{ items: UmodHit[]; page: number; pages: number; total: number }>(`${s(id)}/content/search`, { source: 'umod', q: q || undefined, page }),
   versions: (id: string, version?: string) => api.get<VersionInfo>(`${s(id)}/versions`, { version }),
-  setVersion: (id: string, version: string, build: string | undefined, backupFirst: boolean) =>
-    api.post<{ software: string; version: string; build: string | null; variables: Record<string, string>; task?: string }>(`${s(id)}/versions`, { version, build: build || undefined, backupFirst }),
+  setVersion: (id: string, version: string, build: string | undefined, backupFirst: boolean, software?: string) =>
+    api.post<{ software: string; version: string; build: string | null; variables: Record<string, string>; task?: string }>(`${s(id)}/versions`, { version, build: build || undefined, backupFirst, software }),
 }
 
 export const needsOthers = (e: unknown) => e instanceof ApiError && e.status === 409 && e.code === 'needed'
