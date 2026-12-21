@@ -25,12 +25,12 @@ import {
   type Location,
   type Mount,
   type NodeStatus,
-  type Parser,
   type PortRange,
   type ServerStatus,
   type Storage,
   type Template,
 } from '../admin/data'
+import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
 import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
@@ -420,20 +420,6 @@ function toServer(s: ApiServer): AdminServer {
   }
 }
 
-function parsersOf(cf: Record<string, unknown> | null): Parser[] {
-  if (!cf || typeof cf !== 'object') return []
-  return Object.entries(cf).map(([file, v]) => {
-    const o = (v ?? {}) as { parser?: string; find?: Record<string, unknown> }
-    const parser = (['properties', 'yaml', 'json', 'ini', 'file'].includes(o.parser ?? '') ? o.parser : 'file') as Parser['parser']
-    return { file, parser, find: Object.entries(o.find ?? {}).map(([k, x]) => [k, typeof x === 'string' ? x : JSON.stringify(x)] as [string, string]) }
-  })
-}
-
-function doneOf(cs: Record<string, unknown> | null) {
-  const d = cs?.done
-  return Array.isArray(d) ? d.join(', ') : typeof d === 'string' ? d : ''
-}
-
 function toTemplate(t: ApiTemplate): Template {
   rawTemplates.set(t.id, t)
   return {
@@ -448,11 +434,11 @@ function toTemplate(t: ApiTemplate): Template {
     images: t.images.map((i) => ({ ...i })),
     startup: t.startup,
     stop: t.stop,
-    done: doneOf(t.configStartup),
+    done: doneIn(t.configStartup),
     vars: t.variables.map((v) => ({ name: v.name, env: v.env, desc: v.description, value: v.defaultValue, rules: v.rules, visible: v.userViewable, editable: v.userEditable })),
     installImage: t.installImage ?? '',
     install: t.installScript ?? '',
-    parsers: parsersOf(t.configFiles),
+    parsers: parsersIn(t.configFiles),
     features: [...t.features],
     servers: t.servers,
   }
@@ -460,9 +446,6 @@ function toTemplate(t: ApiTemplate): Template {
 
 export function templateBody(t: Template) {
   const raw = rawTemplates.get(t.id)
-  const configFiles: Record<string, unknown> = {}
-  for (const p of t.parsers) if (p.file.trim()) configFiles[p.file.trim()] = { parser: p.parser, find: Object.fromEntries(p.find.filter(([k]) => k.trim())) }
-  const done = t.done.split(',').map((x) => x.trim()).filter(Boolean)
   return {
     game: t.game,
     software: t.software,
@@ -472,8 +455,8 @@ export function templateBody(t: Template) {
     images: t.images.filter((i) => i.image.trim()).map((i) => ({ label: i.label.trim() || i.image.trim(), image: i.image.trim() })),
     startup: t.startup,
     stop: t.stop,
-    configFiles,
-    configStartup: { ...(raw?.configStartup ?? {}), done: done.length > 1 ? done : (done[0] ?? '') },
+    configFiles: parsersOut(t.parsers),
+    configStartup: doneOut(t.done, raw?.configStartup),
     configLogs: raw?.configLogs ?? {},
     installImage: t.installImage,
     installEntrypoint: raw?.installEntrypoint ?? 'ash',

@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import type { GameId } from '../app/games'
+import type { Parser } from './template-config'
 
 function firstBy<T, K>(list: T[], key: (t: T) => K) {
   const out = new Map<K, T>()
@@ -152,7 +153,7 @@ export const serversOn = (node: string) => serversByNode.value.get(node) ?? []
 export const serversOf = (user: number) => serversByOwner.value.get(user) ?? []
 
 export type TemplateVar = { name: string; env: string; desc: string; value: string; rules: string; visible: boolean; editable: boolean }
-export type Parser = { file: string; parser: 'properties' | 'yaml' | 'json' | 'ini' | 'file'; find: [string, string][] }
+export type { Parser } from './template-config'
 
 export type Template = {
   id: string
