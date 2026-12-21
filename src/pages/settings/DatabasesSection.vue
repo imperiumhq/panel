@@ -4,7 +4,10 @@ import Ico from '../../components/Ico.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Menu, { type MenuItem } from '../../components/ui/Menu.vue'
 import Panel from '../../components/ui/Panel.vue'
-import Bone from '../../components/skel/Bone.vue'
+import Rows from '../../components/skel/Rows.vue'
+import Modal from '../../components/ui/Modal.vue'
+import { onBack } from '../../lib/api/health'
+import { size } from '../../lib/data'
 import Loaded from '../../components/skel/Loaded.vue'
 import Seg from '../../components/ui/Seg.vue'
 import Select from '../../components/ui/Select.vue'
@@ -13,7 +16,7 @@ import { toast } from '../../lib/toast'
 import { current } from '../../lib/app/data'
 import { can, errorText, fail, fieldOf, settingsApi, type Db } from '../../lib/api/settings'
 
-type Database = { id: number; name: string; host: string; port: number; user: string; password: string; remote: string }
+type Database = { id: number; name: string; host: string; port: number; user: string; password: string; remote: string; note: string; size: number | null }
 
 const databases = reactive<Database[]>([])
 const limit = ref(0)
@@ -27,24 +30,27 @@ const createErr = ref('')
 
 function toRow(d: Db): Database {
   hosts[Number(d.id)] = d.hostName
-  return { id: Number(d.id), name: d.name, host: d.host, port: d.port, user: d.username, password: d.password ?? '', remote: d.remote }
+  return { id: Number(d.id), name: d.name, host: d.host, port: d.port, user: d.username, password: d.password ?? '', remote: d.remote, note: d.ready === false ? (d.message ?? 'It is not ready yet.') : '', size: d.sizeBytes ?? null }
 }
 
-onMounted(async () => {
+const available = ref(true)
+async function load() {
+  loadError.value = ''
   try {
     const r = await settingsApi.databases()
     limit.value = r.limit
     prefix.value = r.prefix
     canSee.value = r.canViewPassword
+    available.value = r.available !== false
     databases.splice(0, databases.length, ...r.items.map(toRow))
     selId.value = databases[0]?.id ?? 0
+    ready.value = true
   } catch (e) {
     loadError.value = errorText(e)
-    databases.splice(0, databases.length)
-  } finally {
-    ready.value = true
   }
-})
+}
+onMounted(load)
+onBack(() => !ready.value && load())
 
 const serverIp = computed(() => current().address.replace(/:\d+$/, ''))
 const remoteOptions = computed(() => [
@@ -113,17 +119,25 @@ function create() {
   createLive()
 }
 
+const asking = ref<{ what: 'rotate' | 'delete'; d: Database } | null>(null)
+const working = ref(false)
+
 async function rotate(d: Database) {
+  working.value = true
   try {
     Object.assign(d, toRow(await settingsApi.rotateDb(String(d.id))))
     if (canSee.value) shown.value = [...new Set([...shown.value, d.id])]
     toast({ title: `New password for ${d.name}`, body: 'The old one stopped working. Update your plugin configs, then restart.' }, 6000)
   } catch (e) {
     fail(e, `Could not rotate the password for ${d.name}`)
+  } finally {
+    working.value = false
+    asking.value = null
   }
 }
 
 async function remove(d: Database) {
+  working.value = true
   try {
     await settingsApi.removeDb(String(d.id))
     databases.splice(databases.indexOf(d), 1)
@@ -131,6 +145,9 @@ async function remove(d: Database) {
     toast({ title: `Deleted ${d.name}`, tone: 'info' })
   } catch (e) {
     fail(e, `Could not delete ${d.name}`)
+  } finally {
+    working.value = false
+    asking.value = null
   }
 }
 
@@ -138,9 +155,9 @@ function items(d: Database): MenuItem[] {
   if (!can('databases.write')) return canSee.value ? [{ label: 'Copy JDBC URL', icon: 'link', run: () => copy(`jdbc:mysql://${d.host}:${d.port}/${d.name}?user=${d.user}&password=${d.password}`, 'JDBC URL copied', 'It includes the password.') }] : []
   return [
     ...(canSee.value ? [{ label: 'Copy JDBC URL', icon: 'link' as const, run: () => copy(`jdbc:mysql://${d.host}:${d.port}/${d.name}?user=${d.user}&password=${d.password}`, 'JDBC URL copied', 'It includes the password.') }] : []),
-    { label: 'Rotate password', icon: 'key', run: () => rotate(d) },
+    { label: 'Rotate password', icon: 'key', run: () => (asking.value = { what: 'rotate', d }) },
     { sep: true, label: '' },
-    { label: 'Delete', icon: 'trash', danger: true, run: () => remove(d) },
+    { label: 'Delete', icon: 'trash', danger: true, run: () => (asking.value = { what: 'delete', d }) },
   ]
 }
 
@@ -155,110 +172,22 @@ function openCreate() {
 </script>
 
 <template>
-  <Loaded :until="ready">
-    <template #skeleton>
-      <div class="flex flex-col gap-4">
-        <Panel flush>
-          <template #head>
-            <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Databases</h2>
-            <Bone class="h-2.5 w-16" />
-          </template>
-          <template #actions>
-            <button class="btn btn-primary" disabled><Ico name="plus" class="text-[15px]" />New database</button>
-          </template>
-          <template v-if="databases.length">
-            <div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">
-              <span>Name</span>
-              <span>Address</span>
-              <span>Username</span>
-              <span>Password</span>
-              <span>Connections</span>
-              <span />
-            </div>
-            <div class="divide-y divide-line">
-              <div v-for="(d, i) in databases" :key="d.id" class="grid h-[60px] grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px] items-center gap-4 px-4">
-                <span class="flex min-w-0 items-center gap-3">
-                  <Bone class="size-4 shrink-0" />
-                  <span class="min-w-0 flex-1 space-y-2">
-                    <Bone class="h-2.5 max-w-full" :class="i % 2 ? 'w-20' : 'w-28'" />
-                    <Bone class="h-2 w-32 max-w-full" />
-                  </span>
-                </span>
-                <Bone class="h-2.5 w-32 max-w-full" />
-                <Bone class="h-2.5 w-20 max-w-full" />
-                <Bone class="h-2.5 w-24 max-w-full" />
-                <Bone class="h-1.5 w-full" />
-                <span class="flex justify-end"><Bone class="mr-1.5 size-4" /></span>
-              </div>
-            </div>
-          </template>
-          <Empty v-else title="No databases yet" body="Plugins like LuckPerms and CoreProtect work faster with a real database.">
-            <button class="btn btn-primary" disabled><Ico name="plus" class="text-[15px]" />New database</button>
-          </Empty>
-        </Panel>
-
-        <div v-if="sel" class="grid grid-cols-1 gap-4 @[1000px]:grid-cols-[minmax(0,1fr)_340px]">
-          <Panel flush>
-            <template #head>
-              <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Connect a plugin</h2>
-              <Bone class="h-2.5 w-24" />
-            </template>
-            <template #actions>
-              <Seg
-                :model-value="format"
-                :options="[
-                  { id: 'jdbc', label: 'JDBC URL' },
-                  { id: 'yaml', label: 'Plugin config' },
-                  { id: 'cli', label: 'Command line' },
-                ]"
-              />
-            </template>
-            <div class="p-4">
-              <p class="text-[12.5px] leading-[18px] text-ink-2">
-                {{ format === 'jdbc' ? 'Most plugins take a single URL. Paste it where the config asks for a JDBC or connection string.' : format === 'yaml' ? 'The storage block for LuckPerms. Other plugins use nearly the same keys.' : 'For a quick look from your own computer. Needs the MySQL client installed.' }}
-              </p>
-              <div class="mt-3 overflow-hidden rounded-[var(--r-inner)] bg-ground shadow-[0_0_0_1px_var(--color-line)]">
-                <div class="flex h-10 items-center gap-2 border-b border-line pl-3.5 pr-1.5">
-                  <Bone class="h-2.5 w-24" />
-                  <Bone class="h-2.5 w-10" />
-                  <button class="btn btn-quiet ml-auto h-7 px-2.5 text-[12px]" disabled><Ico name="copy" class="text-[13px]" />Copy</button>
-                </div>
-                <div class="relative">
-                  <pre class="invisible overflow-x-hidden whitespace-pre-wrap break-all px-3.5 py-3 font-mono text-[12px] leading-[20px]"><template v-for="(l, i) in lines" :key="i">{{ l.pad }}{{ l.k }}{{ l.v }}{{ i < lines.length - 1 ? '\n' : '' }}</template></pre>
-                  <div class="absolute inset-x-3.5 top-3 space-y-3 pt-1.5">
-                    <Bone v-for="i in lines.length" :key="i" class="h-2" :class="i % 2 ? 'w-2/5' : 'w-3/5'" />
-                  </div>
-                </div>
-              </div>
-              <div class="mt-3 flex items-center gap-2 text-[12px] text-ink-3">
-                <Ico name="info" class="text-[14px]" />
-                Use this address, not localhost. The database runs on its own machine next to your server.
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="Database host" flush class="h-max">
-            <div class="divide-y divide-line text-[13px]">
-              <div v-for="k in ['Engine', 'Location', 'Connections from', 'Backed up']" :key="k" class="flex items-center justify-between px-4 py-3">
-                <span class="text-ink-2">{{ k }}</span>
-                <span class="flex h-[1lh] items-center"><Bone class="h-2.5 w-28" /></span>
-              </div>
-            </div>
-          </Panel>
-        </div>
-      </div>
-    </template>
-  <div class="flex flex-col gap-4">
+  <Loaded :until="ready || !!loadError">
+    <template #skeleton><Panel title="Databases" flush><Rows :n="3" tall /></Panel></template>
+  <Panel v-if="!ready" title="Databases" flush>
+    <Empty title="Can't load the databases" :body="loadError"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
+  </Panel>
+  <div v-else class="flex flex-col gap-4">
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Databases</h2>
         <span class="num text-[12.5px] text-ink-3">{{ databases.length }} of {{ limit }} used</span>
       </template>
       <template #actions>
-        <button class="btn btn-primary" :disabled="databases.length >= limit || !can('databases.write')" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
+        <button class="btn btn-primary" :disabled="databases.length >= limit || !available || !can('databases.write')" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
       </template>
 
-      <div v-if="databases.length" class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">
+      <div v-if="databases.length" class="hidden items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-2 @[760px]:grid @[760px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px]">
         <span>Name</span>
         <span>Address</span>
         <span>Username</span>
@@ -270,7 +199,7 @@ function openCreate() {
         <div
           v-for="d in databases"
           :key="d.id"
-          class="group grid h-[60px] cursor-pointer grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px] items-center gap-4 px-4 text-[13px] transition-colors"
+          class="group relative grid cursor-pointer items-center gap-x-4 gap-y-1.5 px-4 py-3 text-[13px] transition-colors @[760px]:min-h-[60px] @[760px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_128px_36px]"
           :class="selId === d.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]'"
           @click="selId = d.id"
         >
@@ -278,7 +207,8 @@ function openCreate() {
             <Ico name="databases" class="text-[17px] text-ink-3" />
             <span class="min-w-0">
               <span class="block truncate font-mono text-[12.5px] font-medium">{{ d.name }}</span>
-              <span class="block truncate text-[12px] text-ink-3">On {{ hosts[d.id] }}</span>
+              <span v-if="d.note" class="flex items-start gap-1.5 text-[12px] leading-[17px] text-ink-2"><Ico name="warning" class="mt-[2px] text-[12px] text-warn" />{{ d.note }}</span>
+              <span v-else class="num block truncate text-[12px] text-ink-2">On {{ hosts[d.id] }}{{ d.size === null ? '' : `, ${size(d.size)}` }}</span>
             </span>
           </span>
           <button class="group/c flex min-w-0 items-center gap-1.5 text-left font-mono text-[12px] text-ink-2 hover:text-ink" @click.stop="copy(`${d.host}:${d.port}`, 'Address copied')">
@@ -295,8 +225,8 @@ function openCreate() {
             <button class="icon-btn size-7" :title="shown.includes(d.id) ? 'Hide' : 'Show'" @click="toggle(d.id)"><Ico :name="shown.includes(d.id) ? 'eyeoff' : 'eye'" class="text-[15px]" /></button>
             <button class="icon-btn size-7" title="Copy password" @click="copy(d.password, 'Password copied')"><Ico name="copy" class="text-[14px]" /></button>
           </span>
-          <span class="truncate text-[12.5px] text-ink-2">{{ d.remote === '%' ? 'Anywhere' : d.remote }}</span>
-          <span class="flex justify-end" @click.stop><Menu :items="items(d)" /></span>
+          <span class="hidden truncate text-[12.5px] text-ink-2 @[760px]:block">{{ d.remote === '%' ? 'Anywhere' : d.remote }}</span>
+          <span class="absolute right-3 top-3 flex justify-end @[760px]:static" @click.stop><Menu :items="items(d)" /></span>
         </div>
       </TransitionGroup>
       <Transition name="row">
@@ -315,12 +245,11 @@ function openCreate() {
             :options="remoteOptions"
           />
           <button type="button" class="btn btn-quiet h-8" @click="creating = false">Cancel</button>
-          <button class="btn btn-primary h-8" :disabled="!nameOk || busy">Create</button>
+          <button class="btn btn-primary h-8" :disabled="!nameOk || busy">{{ busy ? 'Creating' : 'Create' }}</button>
         </form>
       </Transition>
-      <div v-if="loadError" class="flex items-center gap-2 px-4 py-3.5 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ loadError }}</div>
-      <Empty v-else-if="!databases.length && !creating" :title="!limit ? 'No databases on this plan' : 'No databases yet'" :body="!limit ? 'Ask your host for a plan with databases.' : 'Plugins like LuckPerms and CoreProtect work faster with a real database.'">
-        <button v-if="limit && can('databases.write')" class="btn btn-primary" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
+      <Empty v-if="!databases.length && !creating" :title="!limit ? 'No databases on this plan' : !available ? 'Databases are not set up here' : 'No databases yet'" :body="!limit ? 'Ask your host for a plan with databases.' : !available ? 'An admin has to add a database host for this node first.' : 'Plugins like LuckPerms and CoreProtect work faster with a real database.'">
+        <button v-if="limit && available && can('databases.write')" class="btn btn-primary" @click="openCreate"><Ico name="plus" class="text-[15px]" />New database</button>
       </Empty>
     </Panel>
 
@@ -378,7 +307,13 @@ function openCreate() {
       </Panel>
     </div>
 
-
+    <Modal v-if="asking" :title="asking.what === 'delete' ? `Delete ${asking.d.name}?` : `New password for ${asking.d.name}?`" :body="asking.what === 'delete' ? 'Everything in it is deleted for good. Nothing on the server is backed up with it, so export it first if you need it.' : 'The old password stops working straight away. Update your plugin configs, then restart.'" @close="!working && (asking = null)">
+      <template #foot>
+        <button class="btn btn-quiet h-8" :disabled="working" @click="asking = null">Cancel</button>
+        <button v-if="asking.what === 'delete'" class="btn ml-auto h-8 !bg-bad !text-white" :disabled="working" @click="remove(asking.d)"><Ico name="trash" class="text-[14px]" />{{ working ? 'Deleting' : 'Delete' }}</button>
+        <button v-else class="btn btn-primary ml-auto h-8" :disabled="working" @click="rotate(asking.d)">{{ working ? 'Changing' : 'Change it' }}</button>
+      </template>
+    </Modal>
   </div>
   </Loaded>
 </template>
