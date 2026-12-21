@@ -52,7 +52,7 @@ async function save() {
       <div class="divide-y divide-line">
         <Row label="Name"><input v-model="d.name" class="field h-9 w-full" /><p v-if="errorFor('name')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('name') }}</p></Row>
         <Row label="Location"><Select v-model="d.location" class="h-9 w-full" :options="locations.map((l) => ({ value: l.id, label: l.name, hint: l.country }))" /></Row>
-        <Row label="Address" hint="The domain the panel and players use to reach it."><input v-model="d.fqdn" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /><p v-if="errorFor('fqdn')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('fqdn') }}</p></Row>
+        <Row label="Address" hint="The domain people use for SFTP and game addresses."><input v-model="d.fqdn" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /><p v-if="errorFor('fqdn')" class="mt-1.5 text-[12px] text-bad">{{ errorFor('fqdn') }}</p></Row>
           <Row label="Room for servers" hint="How much memory and disk the panel can hand out on this node.">
             <div class="grid grid-cols-2 gap-2">
               <label class="field field-wrap h-9"><span class="text-[12px] text-ink-2">Memory</span><input v-model.number="cap.memory" type="number" min="0" class="num text-right" /><span class="text-[12px] text-ink-2">GB</span></label>

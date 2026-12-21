@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
           <Field label="Location">
             <Select v-model="location" class="h-9" :options="locations.map((l) => ({ value: l.id, label: l.name, hint: `${l.country} · ${l.note}` }))" />
           </Field>
-          <Field class="sm:col-span-2" label="Address" :error="fqdn && !fqdnOk ? 'Use a domain name that points at the machine.' : errorFor('fqdn')" hint="A domain name that points at the machine. HTTPS is set up for it automatically.">
+          <Field class="sm:col-span-2" label="Address" :error="fqdn && !fqdnOk ? 'Use a domain name that points at the machine.' : errorFor('fqdn')" hint="A domain name that points at the machine. People use it for SFTP and game addresses. It needs no certificate: consoles and files go through the panel.">
             <input v-model="fqdn" class="field h-9 font-mono text-[12.5px]" spellcheck="false" :disabled="!!made" />
           </Field>
         </div>
