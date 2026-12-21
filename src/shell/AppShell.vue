@@ -143,7 +143,7 @@ const userMenu = computed(() => [
             <span class="text-[13px] font-semibold tracking-[-0.01em]">Find your way around</span>
           </div>
           <p class="mt-1.5 text-[12px] leading-[17px] text-ink-2">Short guides for ports, backups, SFTP and sharing a server with friends.</p>
-          <button class="btn btn-quiet mt-3 h-7 w-full justify-center text-[12px]"><Ico name="docs" class="text-[13px]" />Open the docs</button>
+          <a href="https://imperiumpanel.com/docs" target="_blank" rel="noopener" class="btn btn-quiet mt-3 h-7 w-full justify-center text-[12px]"><Ico name="docs" class="text-[13px]" />Open the docs</a>
         </div>
       </template>
       <template #foot="{ collapsed }">
@@ -175,7 +175,7 @@ const userMenu = computed(() => [
           <div class="ml-auto flex items-center gap-1">
             <button class="icon-btn size-8 sm:hidden" title="Search" @click="palette = true"><Ico name="search" class="text-[17px]" /></button>
             <ThemeSwitch v-if="canChange('mode')" class="mr-1.5 hidden sm:flex" />
-            <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex"><Ico name="docs" class="text-[15px]" />Docs</button>
+            <a href="https://imperiumpanel.com/docs" target="_blank" rel="noopener" class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex"><Ico name="docs" class="text-[15px]" />Docs</a>
             <Bell />
           </div>
         </div>
