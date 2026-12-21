@@ -7,7 +7,7 @@ import { samePanel } from './relay'
 import type { Backup } from './contract'
 import { backupsApi } from './server'
 
-export const backupState = reactive({ loading: false, error: '' })
+export const backupState = reactive({ loading: false, loaded: false, error: '', server: '' })
 
 const minutes = (t: string) => Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60_000))
 
@@ -26,17 +26,22 @@ export const toRow = (b: Backup): Row => ({
 
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: message(e), tone: 'bad' }, 5200)
 
-export async function loadBackups() {
-  backupState.loading = true
-  backupState.error = ''
-  try {
-    const list = await backupsApi.list(currentId.value)
-    backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
-  } catch (e) {
+export async function loadBackups(id = currentId.value) {
+  if (backupState.server !== id) {
     backups.splice(0, backups.length)
-    backupState.error = message(e)
+    Object.assign(backupState, { server: id, loaded: false, error: '' })
+  }
+  backupState.loading = true
+  try {
+    const list = await backupsApi.list(id)
+    if (backupState.server !== id) return
+    backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
+    backupState.loaded = true
+    backupState.error = ''
+  } catch (e) {
+    if (backupState.server === id) backupState.error = message(e)
   } finally {
-    backupState.loading = false
+    if (backupState.server === id) backupState.loading = false
   }
 }
 
@@ -54,17 +59,16 @@ export function place(b: Row) {
 
 export const moving = () => backups.some((b) => b.busy || b.upload?.state === 'sending' || b.upload?.state === 'waiting')
 
-export async function refreshBackups() {
-  const id = currentId.value
+export async function refreshBackups(id = currentId.value) {
   try {
     const list = await backupsApi.list(id)
-    if (currentId.value === id) backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
+    if (backupState.server === id) backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
   } catch {}
 }
 
-export async function sendBackup(b: Row) {
+export async function sendBackup(b: Row, id = currentId.value) {
   try {
-    Object.assign(b, toRow(await backupsApi.send(currentId.value, String(b.id))))
+    Object.assign(b, toRow(await backupsApi.send(id, String(b.id))))
     return true
   } catch (e) {
     fail(e, `Could not send ${b.name}`)
@@ -72,9 +76,8 @@ export async function sendBackup(b: Row) {
   }
 }
 
-export async function createBackup(name: string, locked: boolean) {
+export async function createBackup(name: string, locked: boolean, id = currentId.value) {
   try {
-    const id = currentId.value
     let b = await backupsApi.create(id, name, locked)
     while (!b.completedAt) {
       await new Promise((done) => setTimeout(done, 3000))
@@ -82,7 +85,7 @@ export async function createBackup(name: string, locked: boolean) {
     }
     if (b.ok === false) throw new ApiError(502, 'daemon_error', b.error ?? 'The node could not make the backup.')
     const row = toRow(b)
-    if (currentId.value === id) backups.unshift(row)
+    if (backupState.server === id && !backups.some((x) => x.id === row.id)) backups.unshift(row)
     return row
   } catch (e) {
     fail(e, 'The backup did not finish')
@@ -90,9 +93,8 @@ export async function createBackup(name: string, locked: boolean) {
   }
 }
 
-export async function restoreBackup(b: Row, truncate: boolean) {
+export async function restoreBackup(b: Row, truncate: boolean, id = currentId.value) {
   try {
-    const id = currentId.value
     const r = await backupsApi.restore(id, String(b.id), truncate)
     while (r.running) {
       await new Promise((done) => setTimeout(done, 3000))
@@ -107,9 +109,9 @@ export async function restoreBackup(b: Row, truncate: boolean) {
   }
 }
 
-export async function deleteBackup(b: Row) {
+export async function deleteBackup(b: Row, id = currentId.value) {
   try {
-    await backupsApi.remove(currentId.value, String(b.id))
+    await backupsApi.remove(id, String(b.id))
     const i = backups.indexOf(b)
     if (i >= 0) backups.splice(i, 1)
     return true
@@ -119,9 +121,9 @@ export async function deleteBackup(b: Row) {
   }
 }
 
-export async function lockBackup(b: Row, locked: boolean) {
+export async function lockBackup(b: Row, locked: boolean, id = currentId.value) {
   try {
-    const r = await backupsApi.update(currentId.value, String(b.id), { locked })
+    const r = await backupsApi.update(id, String(b.id), { locked })
     b.locked = r.locked
     return true
   } catch (e) {
@@ -130,9 +132,9 @@ export async function lockBackup(b: Row, locked: boolean) {
   }
 }
 
-export async function downloadBackup(b: Row) {
+export async function downloadBackup(b: Row, id = currentId.value) {
   try {
-    const { url } = await backupsApi.downloadUrl(currentId.value, String(b.id))
+    const { url } = await backupsApi.downloadUrl(id, String(b.id))
     window.open(samePanel(url), '_blank', 'noopener')
   } catch (e) {
     fail(e, `Could not download ${b.name}`)

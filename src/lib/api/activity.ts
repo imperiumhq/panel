@@ -100,13 +100,13 @@ export async function loadActivity(more = false) {
   activityState.error = ''
   try {
     const r = await activityApi.list(id, more ? (activityState.next ?? undefined) : undefined)
-    if (currentId.value !== id) return
+    if (activityState.server !== id) return
     const items = r.items.map(toAct)
     activityState.items = more ? [...activityState.items, ...items] : items
     activityState.next = r.next
   } catch (e) {
-    activityState.error = message(e)
+    if (activityState.server === id) activityState.error = message(e)
   } finally {
-    activityState.loading = false
+    if (activityState.server === id) activityState.loading = false
   }
 }

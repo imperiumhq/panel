@@ -53,6 +53,7 @@ const MOD_SOFTWARE = ['fabric', 'quilt', 'forge', 'neoforge']
 export const canInstall = (k: 'plugins' | 'mods', software: string) => (k === 'plugins' ? PLUGIN_SOFTWARE : MOD_SOFTWARE).includes(software.toLowerCase())
 
 export const installed = reactive({
+  server: '',
   rows: { plugin: [] as Item[], mod: [] as Item[] },
   names: {} as Record<string, string>,
   links: {} as Record<string, Item>,
@@ -105,21 +106,32 @@ export function apply(list: Addon[], kind: 'plugin' | 'mod') {
 }
 
 export async function loadInstalled(server: string, kind: 'plugin' | 'mod', list: Addon[]) {
+  if (installed.server !== server) {
+    installed.server = server
+    installed.rows = { plugin: [], mod: [] }
+    installed.error = { plugin: '', mod: '' }
+    installed.names = {}
+  }
+  const here = () => installed.server === server
   installed.loading[kind] = true
   installed.error[kind] = ''
+  apply(list, kind)
   try {
     const rows = await contentApi.list(server, kind)
+    if (!here()) return
     installed.rows[kind] = rows
     if (rows.some((r) => r.latest && r.latest !== r.versionId && !installed.names[r.id])) {
       const u = await contentApi.updates(server).catch(() => null)
+      if (!here()) return
       for (const x of u?.items ?? []) installed.names[x.id] = x.latestName
     }
     apply(list, kind)
   } catch (e) {
+    if (!here()) return
     installed.rows[kind] = []
     apply(list, kind)
     installed.error[kind] = e instanceof Error ? e.message : 'Could not load what is installed.'
   } finally {
-    installed.loading[kind] = false
+    if (here()) installed.loading[kind] = false
   }
 }

@@ -2,7 +2,7 @@
 import Bone from '../components/skel/Bone.vue'
 import Line from '../components/skel/Line.vue'
 import Loaded from '../components/skel/Loaded.vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import Ico from '../components/Ico.vue'
 import Empty from '../components/ui/Empty.vue'
 import Menu, { type MenuItem } from '../components/ui/Menu.vue'
@@ -18,6 +18,7 @@ import { schedulesApi } from '../lib/api/automation'
 import type { Schedule } from '../lib/api/contract'
 import * as lb from '../lib/api/backups'
 
+const server = currentId.value
 const running = ref<{ pct: number } | null>(null)
 const restoring = ref<{ id: number; step: number } | null>(null)
 const confirm = ref<Backup | null>(null)
@@ -54,22 +55,18 @@ const groups = computed(() => {
   return out
 })
 
-watch(
-  currentId,
-  (id) => {
-    plans.value = []
-    lb.loadBackups()
-    schedulesApi.list(id).then((x) => currentId.value === id && (plans.value = x)).catch(() => {})
-  },
-  { immediate: true },
-)
+lb.loadBackups(server)
+schedulesApi
+  .list(server)
+  .then((x) => (plans.value = x))
+  .catch(() => {})
 
-const poll = setInterval(() => document.visibilityState === 'visible' && lb.moving() && !restoring.value && lb.refreshBackups(), 4000)
+const poll = setInterval(() => document.visibilityState === 'visible' && lb.moving() && !restoring.value && lb.refreshBackups(server), 4000)
 
 async function make(name: string, lock: boolean) {
   running.value = { pct: 0 }
   timer = setInterval(() => running.value && (running.value.pct = Math.min(92, running.value.pct + (92 - running.value.pct) * 0.08)), 200)
-  const b = await lb.createBackup(name, lock)
+  const b = await lb.createBackup(name, lock, server)
   clearInterval(timer)
   running.value = null
   return b
@@ -88,7 +85,7 @@ function restore() {
   confirm.value = null
   const run = async () => {
     restoring.value = { id: b.id, step: 0 }
-    const ok = await lb.restoreBackup(b, wipe.value)
+    const ok = await lb.restoreBackup(b, wipe.value, server)
     restoring.value = null
     if (ok) toast({ title: `Restored ${b.name}`, body: `The server is back to ${ago(b.ago)}.` })
   }
@@ -109,18 +106,18 @@ function start() {
 
 function remove(b: Backup) {
   deleting.value = null
-  lb.deleteBackup(b).then((ok) => ok && toast({ title: `Deleted ${b.name}`, tone: 'info' }))
+  lb.deleteBackup(b, server).then((ok) => ok && toast({ title: `Deleted ${b.name}`, tone: 'info' }))
 }
 
 function send(b: Backup) {
-  lb.sendBackup(b)
+  lb.sendBackup(b, server)
 }
 
 function items(b: Backup): MenuItem[] {
   return [
     ...(b.upload?.state === 'waiting' && b.upload.retryAt ? [{ label: 'Send it now', icon: 'cloud' as const, run: () => send(b) }] : []),
-    { label: 'Download', icon: 'download', run: () => lb.downloadBackup(b) },
-    { label: b.locked ? 'Unlock' : 'Lock', icon: 'lock', run: () => lb.lockBackup(b, !b.locked).then((ok) => ok && toast({ title: b.locked ? 'Locked' : 'Unlocked' })) },
+    { label: 'Download', icon: 'download', run: () => lb.downloadBackup(b, server) },
+    { label: b.locked ? 'Unlock' : 'Lock', icon: 'lock', run: () => lb.lockBackup(b, !b.locked, server).then((ok) => ok && toast({ title: b.locked ? 'Locked' : 'Unlocked' })) },
     ...(b.locked ? [] : [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (deleting.value = b) }]),
   ]
 }
@@ -252,7 +249,7 @@ onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
             </div>
           </template>
         <Empty v-if="lb.backupState.error && !backups.length" title="Can't load backups" :body="lb.backupState.error">
-          <button class="btn btn-quiet" :disabled="lb.backupState.loading" @click="lb.loadBackups()"><Ico name="restart" class="text-[15px]" />Try again</button>
+          <button class="btn btn-quiet" :disabled="lb.backupState.loading" @click="lb.loadBackups(server)"><Ico name="restart" class="text-[15px]" />Try again</button>
         </Empty>
         <Empty v-else-if="!backups.length" title="No backups yet" body="Back up now to make the first one. The server keeps running while it copies." />
         <div v-for="(g, gi) in groups" :key="g.name">
