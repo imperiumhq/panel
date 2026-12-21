@@ -34,10 +34,14 @@ async function reset() {
 }
 
 const removing = ref(false)
-async function remove() {
+const losing = ref('')
+async function remove(force = false) {
   const gone = n.value
   removing.value = false
-  if (!(await deleteNode(gone))) return
+  losing.value = ''
+  const done = await deleteNode(gone, force)
+  if (typeof done === 'string') losing.value = done
+  if (done !== true) return
   go('admin/nodes')
   toast({ title: `Removed ${gone.name}`, body: 'Uninstall the daemon on the machine when you get a chance.' })
 }
@@ -86,6 +90,7 @@ async function remove() {
       </div>
     </Panel>
 
-    <TypeConfirm v-if="removing" :title="`Remove ${n.name}?`" body="The panel stops talking to it. Uninstall the daemon on the machine afterwards." :word="n.name" action="Remove node" @close="removing = false" @confirm="remove" />
+    <TypeConfirm v-if="removing" :title="`Remove ${n.name}?`" body="The panel stops talking to it. Uninstall the daemon on the machine afterwards." :word="n.name" action="Remove node" @close="removing = false" @confirm="remove()" />
+    <TypeConfirm v-if="losing" :title="`Lose backups with ${n.name}?`" :body="losing" :word="n.name" action="Remove node anyway" @close="losing = ''" @confirm="remove(true)" />
   </div>
 </template>

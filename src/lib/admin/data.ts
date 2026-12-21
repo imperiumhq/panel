@@ -189,7 +189,7 @@ export type Mount = { id: number; name: string; desc: string; source: string; ta
 export const mounts = reactive<Mount[]>([])
 
 export type StorageKind = 'local' | 's3' | 'b2'
-export type Storage = { id: string; name: string; kind: StorageKind; bucket: string; region: string; endpoint: string; keyId: string; sealed: boolean; keepDaily: number; keepWeekly: number; keepMonthly: number; maxPerServer: number; secret?: string; isDefault?: boolean; backups?: number; prefix?: string; pathStyle?: boolean; nodes?: string[] }
+export type Storage = { id: string; name: string; kind: StorageKind; bucket: string; region: string; endpoint: string; keyId: string; sealed: boolean; keepDaily: number; keepWeekly: number; keepMonthly: number; maxPerServer: number; secret?: string; isDefault?: boolean; backups?: number; prefix?: string; pathStyle?: boolean; privateNetwork?: boolean; nodes?: string[]; failing?: { since: string; error: string } | null }
 
 export const storages = reactive<Storage[]>([])
 

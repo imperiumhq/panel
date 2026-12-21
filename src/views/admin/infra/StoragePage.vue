@@ -16,7 +16,7 @@ import { toast } from '../../../lib/toast'
 import { nodes, storages, type Storage } from '../../../lib/admin/data'
 import { SET, adminApi, errorFor, saveStorages } from '../../../lib/api/admin'
 import { message } from '../../../lib/api/client'
-import { endpointHint, endpointLike, kindName, knownRegion, usualPathStyle } from '../../../lib/storage-form'
+import { endpointHint, endpointLike, kindName, knownRegion, privateHint, usualPathStyle } from '../../../lib/storage-form'
 
 const sel = ref(storages[0]?.id ?? '')
 const s = computed(() => storages.find((x) => x.id === sel.value))
@@ -39,6 +39,8 @@ function pick(id: string, on: boolean) {
   for (const x of storages) x.nodes = (x.nodes ?? []).filter((n) => n !== id)
   if (on && s.value) s.value.nodes = [...(s.value.nodes ?? []), id]
 }
+
+const when = (t: string) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 
 const saving = ref(false)
 async function applyNodes(quiet = false) {
@@ -120,7 +122,7 @@ const retention = computed(() => {
             </span>
             <span class="num min-w-0 text-[12.5px] text-ink-2 max-md:hidden">{{ `${st.backups ?? 0} backups` }}</span>
             <span class="truncate text-[12.5px] text-ink-2 max-md:hidden">{{ used(st) }}</span>
-            <span class="flex items-center gap-2 text-[12.5px] text-ink-2"><StateIcon :tone="st.isDefault ? 'bg-good' : 'bg-edge'" />{{ st.isDefault ? 'Default' : saved(st) ? 'Saved' : 'Not saved' }}</span>
+            <span class="flex items-center gap-2 text-[12.5px] text-ink-2"><Ico v-if="st.failing" name="warning" class="text-[14px] text-bad" /><StateIcon v-else :tone="st.isDefault ? 'bg-good' : 'bg-edge'" />{{ st.failing ? 'Uploads fail' : st.isDefault ? 'Default' : saved(st) ? 'Saved' : 'Not saved' }}</span>
           </button>
           <div v-if="!storages.length" class="px-4 py-8 text-center text-[12.5px] text-ink-2">No backup storage yet. Backups stay on each node’s disk until you add some.</div>
         </Panel>
@@ -129,6 +131,9 @@ const retention = computed(() => {
           <Panel v-if="s" :key="s.id" flush>
             <template #head><h2 class="h2">{{ s.name }}</h2></template>
             <div class="divide-y divide-line">
+              <p v-if="s.failing" class="flex items-start gap-2 px-4 py-3.5 text-[12.5px] leading-[18px]" role="status">
+                <Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" /><span class="min-w-0 break-words">Uploads have failed since {{ when(s.failing.since) }}. {{ s.failing.error }} Until this works, backups stay on the nodes, and each server keeps only its newest three unsent scheduled ones.</span>
+              </p>
               <Row label="Name"><input v-model="s.name" class="field h-9 w-full" /></Row>
               <Row label="Default" hint="Servers back up here unless their node says otherwise.">
                 <Check :model-value="!!s.isDefault" @update:model-value="(v: boolean) => storages.forEach((x) => (x.isDefault = v && x.id === s!.id))">Use this one by default</Check>
@@ -152,6 +157,7 @@ const retention = computed(() => {
                     <Field class="sm:col-span-2" label="Endpoint" :hint="endpointHint(s.kind)"><input v-model="s.endpoint" class="field h-9 font-mono text-[12.5px]" spellcheck="false" :placeholder="endpointLike(s.kind)" /></Field>
                     <Field class="sm:col-span-2" label="Folder" hint="Optional. Useful when the bucket holds other things too."><input v-model="s.prefix" class="field h-9 font-mono text-[12.5px]" spellcheck="false" placeholder="imperium" /></Field>
                     <Check class="sm:col-span-2" :model-value="s.pathStyle ?? usualPathStyle(s.endpoint)" hint="Turn it off only if your provider asks for the bucket in the host name." @update:model-value="(v: boolean) => (s!.pathStyle = v)">Put the bucket name in the path</Check>
+                    <Check class="sm:col-span-2" :model-value="!!s.privateNetwork" :hint="privateHint" @update:model-value="(v: boolean) => (s!.privateNetwork = v)">On a private network</Check>
                   </div>
                 </Row>
                 <Row :label="s.kind === 'b2' ? 'Application key' : 'Access key'" hint="Sealed once saved. Nobody can read it back, only replace it.">

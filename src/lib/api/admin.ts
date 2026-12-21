@@ -136,7 +136,7 @@ export type ApiTemplate = {
 }
 export type ApiLocation = { id: string; short: string; name: string; country: string; note: string; nodes: number }
 export type ApiDbHost = { id: string; name: string; host: string; port: number; username: string; password: Secret; nodeId: string | null; node: string | null; maxDatabases: number | null; databases: number }
-export type ApiDestination = { id: string; name: string; kind: 'local' | 's3' | 'b2'; isDefault: boolean; config: Record<string, unknown>; backups: number; nodes?: string[] }
+export type ApiDestination = { id: string; name: string; kind: 'local' | 's3' | 'b2'; isDefault: boolean; config: Record<string, unknown>; backups: number; nodes?: string[]; failing?: { since: string; error: string } | null }
 export type ApiMount = { id: string; name: string; description: string; source: string; target: string; readOnly: boolean; userMountable: boolean; nodes: string[]; templates: string[] }
 export type ApiAudit = { id: string; actor: { id: string; username: string | null } | null; action: string; target: string; before: unknown; after: unknown; ip: string | null; at: string }
 export type ApiOverview = {
@@ -181,7 +181,7 @@ export const adminApi = {
   node: (id: string) => api.get<ApiNodeDetail>(`/admin/nodes/${enc(id)}`),
   createNode: (b: { name: string; fqdn: string; locationId?: string | null; memoryMiB: number; diskMiB: number; public?: boolean; memoryOver?: number; diskOver?: number }) => api.post<ApiNode>('/admin/nodes', b),
   updateNode: (id: string, b: Partial<{ name: string; fqdn: string; locationId: string | null; memoryMiB: number; diskMiB: number; memoryOver: number; diskOver: number; public: boolean; maintenance: boolean; apiUrl: string | null; cpuThreads: number | null }>) => api.patch<ApiNode>(`/admin/nodes/${enc(id)}`, b),
-  deleteNode: (id: string) => api.del<void>(`/admin/nodes/${enc(id)}`, {}),
+  deleteNode: (id: string, force = false) => api.del<void>(`/admin/nodes/${enc(id)}${force ? '?force=1' : ''}`, {}),
   enrolToken: (node?: string) => api.post<Enrol>('/admin/nodes/enrol-token', node ? { node } : {}),
   addAllocations: (id: string, b: { ip: string; ports: string; alias?: string }) => api.post<{ added: number; skipped: number }>(`/admin/nodes/${enc(id)}/allocations`, b),
   removeAllocation: (id: string, allocation: string) => api.del<void>(`/admin/nodes/${enc(id)}/allocations/${enc(allocation)}`, {}),
@@ -512,7 +512,9 @@ const toStorage = (d: ApiDestination): Storage => ({
   backups: d.backups,
   prefix: cfg(d.config, 'prefix'),
   pathStyle: typeof d.config.pathStyle === 'boolean' ? d.config.pathStyle : undefined,
+  privateNetwork: d.config.privateNetwork === true,
   nodes: [...(d.nodes ?? [])],
+  failing: d.failing ?? null,
 })
 
 const kindOf = (action: string): AuditKind => {
@@ -734,7 +736,7 @@ const mountsOut = (list: Mount[]) => list.map((m) => ({ id: known(list, m.id) ? 
 const storagesOut = (list: Storage[]) =>
   list.map((s) => {
     const keep = { keepDaily: s.keepDaily || 0, keepWeekly: s.keepWeekly || 0, keepMonthly: s.keepMonthly || 0, maxPerServer: s.maxPerServer || 0 }
-    const config = s.kind === 'local' ? keep : { ...cloudConfig({ kind: s.kind, bucket: s.bucket, region: s.region, endpoint: s.endpoint, prefix: s.prefix ?? '', keyId: s.keyId, secret: s.secret ?? '', pathStyle: s.pathStyle }), ...keep }
+    const config = s.kind === 'local' ? keep : { ...cloudConfig({ kind: s.kind, bucket: s.bucket, region: s.region, endpoint: s.endpoint, prefix: s.prefix ?? '', keyId: s.keyId, secret: s.secret ?? '', pathStyle: s.pathStyle, privateNetwork: s.privateNetwork }), ...keep }
     return { id: /^\d+$/.test(s.id) ? s.id : null, name: s.name, kind: s.kind, isDefault: !!s.isDefault, nodes: s.isDefault ? [] : (s.nodes ?? []), config }
   })
 
@@ -959,8 +961,19 @@ export async function reinstallServer(s: AdminServer) {
   return !!ok
 }
 
-export async function deleteNode(n: AdminNode) {
-  const ok = await run(`Could not remove ${n.name}`, () => adminApi.deleteNode(n.id).then(() => true))
+export async function deleteNode(n: AdminNode, force = false): Promise<boolean | string> {
+  let warning = ''
+  const ok = await run(`Could not remove ${n.name}`, () =>
+    adminApi.deleteNode(n.id, force).then(
+      () => true,
+      (e) => {
+        if (!(e instanceof ApiError) || e.code !== 'only_backups') throw e
+        warning = e.message
+        return false
+      },
+    ),
+  )
+  if (warning) return warning
   if (!ok) return false
   const i = nodes.indexOf(n)
   if (i >= 0) nodes.splice(i, 1)

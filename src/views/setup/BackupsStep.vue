@@ -2,12 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Seg from '../../components/ui/Seg.vue'
+import Check from '../../shell/ui/Check.vue'
 import Field from '../../shell/ui/Field.vue'
 import Password from '../../shell/ui/Password.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { adminApi } from '../../lib/api/admin'
 import { message } from '../../lib/api/client'
-import { endpointHint, endpointLike, keySaved, knownRegion } from '../../lib/storage-form'
+import { endpointHint, endpointLike, keySaved, knownRegion, privateHint } from '../../lib/storage-form'
 import Choice from './Choice.vue'
 import { clearProblem, cloudReady, cloudSaved, draft, problem, problemIn, saveBackups } from './draft'
 
@@ -68,6 +69,7 @@ async function run() {
           <Password v-model="b.cloud.secret" class="h-9" :tall="false" :placeholder="keySet ? 'Saved. Leave empty to keep it.' : ''" autocomplete="off" :aria-label="b.cloud.kind === 'b2' ? 'Application key' : 'Secret access key'" />
         </Field>
       </div>
+      <Check v-if="b.cloud.kind === 's3'" class="justify-self-start" :model-value="!!b.cloud.privateNetwork" @update:model-value="(v: boolean) => (b.cloud.privateNetwork = v)" :hint="privateHint">On a private network</Check>
       <div class="border-t border-line pt-4">
         <button type="button" class="btn btn-quiet h-9" :disabled="!cloudReady || test === 'busy'" @click="run"><Spin v-if="test === 'busy'" /><Ico v-else name="cloud" class="text-[14px]" />Save and test</button>
         <p v-if="test === 'ok' || test === 'bad'" class="mt-2.5 flex items-start gap-2 text-[12.5px] leading-[18px] text-ink" role="status">
