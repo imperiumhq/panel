@@ -64,6 +64,8 @@ watch(
   { immediate: true },
 )
 
+const poll = setInterval(() => document.visibilityState === 'visible' && lb.moving() && !restoring.value && lb.refreshBackups(), 4000)
+
 async function make(name: string, lock: boolean) {
   running.value = { pct: 0 }
   timer = setInterval(() => running.value && (running.value.pct = Math.min(92, running.value.pct + (92 - running.value.pct) * 0.08)), 200)
@@ -75,7 +77,7 @@ async function make(name: string, lock: boolean) {
 
 function create(name = 'Manual backup', lock = false) {
   if (running.value) return
-  make(name, lock).then((b) => b && toast({ title: 'Backup finished', body: `${size(b.size)}, stored on the node` }))
+  make(name, lock).then((b) => b && toast({ title: 'Backup finished', body: b.upload ? `${size(b.size)}. It goes to ${b.upload.storage} next.` : `${size(b.size)}, stored on the node.` }))
 }
 
 const steps = ['Putting files back']
@@ -110,15 +112,20 @@ function remove(b: Backup) {
   lb.deleteBackup(b).then((ok) => ok && toast({ title: `Deleted ${b.name}`, tone: 'info' }))
 }
 
+function send(b: Backup) {
+  lb.sendBackup(b)
+}
+
 function items(b: Backup): MenuItem[] {
   return [
+    ...(b.upload?.state === 'waiting' && b.upload.retryAt ? [{ label: 'Send it now', icon: 'cloud' as const, run: () => send(b) }] : []),
     { label: 'Download', icon: 'download', run: () => lb.downloadBackup(b) },
     { label: b.locked ? 'Unlock' : 'Lock', icon: 'lock', run: () => lb.lockBackup(b, !b.locked).then((ok) => ok && toast({ title: b.locked ? 'Locked' : 'Unlocked' })) },
     ...(b.locked ? [] : [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (deleting.value = b) }]),
   ]
 }
 
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => (clearInterval(timer), clearInterval(poll)))
 </script>
 
 <template>
@@ -251,14 +258,18 @@ onBeforeUnmount(() => clearInterval(timer))
         <div v-for="(g, gi) in groups" :key="g.name">
           <div class="border-b border-line px-4 pb-1.5 text-[12px] font-medium text-ink-3" :class="gi ? 'pt-4' : 'pt-2.5'">{{ g.name }}</div>
           <TransitionGroup name="row" tag="div" class="divide-y divide-line border-b border-line">
-            <div v-for="b in g.items" :key="b.id" class="group flex h-[60px] items-center gap-4 px-4" :class="restoring?.id === b.id && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
-              <Ico name="server" class="text-[17px] text-ink-3" />
+            <div v-for="b in g.items" :key="b.id" class="group flex min-h-[60px] items-center gap-4 px-4 py-2.5" :class="restoring?.id === b.id && 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]'">
+              <Ico :name="b.offsite ? 'cloud' : 'server'" class="text-[17px] text-ink-3" />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 text-[13px] font-medium">
                   {{ b.name }}
                   <Ico v-if="b.locked" name="lock" class="text-[13px] text-ink-3" />
                 </div>
-                <div class="num text-[12px] text-ink-3">{{ ago(b.ago) }} · {{ b.kind }}</div>
+                <div class="num text-[12px] text-ink-3">{{ ago(b.ago) }} · {{ b.kind }} · {{ lb.place(b) }}</div>
+                <div v-if="b.upload?.error" class="mt-1 flex items-start gap-1.5 text-[12px] leading-[17px] text-ink-2">
+                  <Ico name="warning" class="mt-px text-[13px]" :class="b.upload.state === 'failed' ? 'text-bad' : 'text-warn'" />
+                  <span class="min-w-0 break-words">{{ b.upload.error }} <button v-if="b.upload.state === 'failed'" type="button" class="font-medium text-ink underline underline-offset-2" @click="send(b)">Try again</button></span>
+                </div>
               </div>
               <div v-if="restoring?.id === b.id" class="flex items-center gap-2.5 text-[12.5px] text-ink-2">
                 <span class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />

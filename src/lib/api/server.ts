@@ -55,7 +55,8 @@ export const backupsApi = {
   create: (id: string, name: string, locked = false) => api.post<Backup>(`${s(id)}/backups`, { name, locked }),
   get: (id: string, backup: string) => api.get<Backup>(`${s(id)}/backups/${backup}`),
   update: (id: string, backup: string, b: { name?: string; locked?: boolean }) => api.patch<Backup>(`${s(id)}/backups/${backup}`, b),
-  restore: (id: string, backup: string, truncate = false) => api.post<{ ok: boolean }>(`${s(id)}/backups/${backup}/restore`, { truncate }),
+  send: (id: string, backup: string) => api.post<Backup>(`${s(id)}/backups/${backup}/upload`),
+  restore: (id: string, backup: string, truncate = false) => api.post<{ ok: boolean; running?: boolean }>(`${s(id)}/backups/${backup}/restore`, { truncate }),
   remove: (id: string, backup: string) => api.del<{ ok: boolean }>(`${s(id)}/backups/${backup}`, {}),
   downloadUrl: (id: string, backup: string) => api.get<{ url: string; expiresAt: string | null }>(`${s(id)}/backups/${backup}/download-url`),
 }

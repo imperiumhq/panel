@@ -16,8 +16,10 @@ export const toRow = (b: Backup): Row => ({
   name: b.name,
   ago: minutes(b.createdAt),
   size: b.bytes ?? 0,
-  kind: /^before\b/i.test(b.name) ? 'Before update' : 'Manual',
-  where: 'Node',
+  kind: b.source === 'schedule' ? 'Scheduled' : /^before\b/i.test(b.name) ? 'Before update' : 'Manual',
+  offsite: !!b.offsite,
+  upload: b.upload ?? null,
+  busy: b.restore?.state === 'running',
   locked: b.locked,
 })
 
@@ -34,6 +36,38 @@ export async function loadBackups() {
     backupState.error = message(e)
   } finally {
     backupState.loading = false
+  }
+}
+
+const clock = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+export function place(b: Row) {
+  const u = b.upload
+  if (!u) return b.offsite ? 'In storage' : 'On the node'
+  const to = u.storage || 'storage'
+  if (u.state === 'stored') return `In ${to}`
+  if (u.state === 'sending') return u.pct ? `Sending to ${to}, ${u.pct}%` : `Sending to ${to}`
+  if (u.state === 'waiting') return u.retryAt ? `Only on the node, trying ${to} again at ${clock(u.retryAt)}` : `Waiting to go to ${to}`
+  return 'Only on the node'
+}
+
+export const moving = () => backups.some((b) => b.busy || b.upload?.state === 'sending' || b.upload?.state === 'waiting')
+
+export async function refreshBackups() {
+  const id = currentId.value
+  try {
+    const list = await backupsApi.list(id)
+    if (currentId.value === id) backups.splice(0, backups.length, ...list.filter((b) => b.ok !== false).map(toRow))
+  } catch {}
+}
+
+export async function sendBackup(b: Row) {
+  try {
+    Object.assign(b, toRow(await backupsApi.send(currentId.value, String(b.id))))
+    return true
+  } catch (e) {
+    fail(e, `Could not send ${b.name}`)
+    return false
   }
 }
 
@@ -57,7 +91,14 @@ export async function createBackup(name: string, locked: boolean) {
 
 export async function restoreBackup(b: Row, truncate: boolean) {
   try {
-    await backupsApi.restore(currentId.value, String(b.id), truncate)
+    const id = currentId.value
+    const r = await backupsApi.restore(id, String(b.id), truncate)
+    while (r.running) {
+      await new Promise((done) => setTimeout(done, 3000))
+      const now = await backupsApi.get(id, String(b.id))
+      if (now.restore?.state === 'failed') throw new ApiError(502, 'daemon_error', now.restore.error ?? 'The node could not restore the backup.')
+      if (now.restore?.state !== 'running') break
+    }
     return true
   } catch (e) {
     fail(e, `Could not restore ${b.name}`)

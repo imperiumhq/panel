@@ -1,3 +1,4 @@
+import type { BackupUpload } from './api/contract'
 import { reactive } from 'vue'
 
 export type Entry = { name: string; dir?: boolean; size?: number; ago: number; children?: Entry[] }
@@ -42,7 +43,7 @@ export const plugins = reactive<Addon[]>([])
 
 export const mods = reactive<Addon[]>([])
 
-export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before update'; where: 'B2' | 'Node'; locked?: boolean }
+export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before update'; offsite: boolean; upload: BackupUpload | null; busy: boolean; locked?: boolean }
 
 export const backups = reactive<Backup[]>([])
 
