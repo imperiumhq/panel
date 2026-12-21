@@ -37,6 +37,7 @@
   --group-gap: 12px;
   --console-size: 12px;
   --page: #f3f3f1;
+  --focus-ring: var(--color-accent);
   --ring: 0 0 0 1px var(--color-line);
   --lift: 0 1px 2px rgb(23 23 23 / 0.04), 0 8px 24px -16px rgb(23 23 23 / 0.12);
 }
@@ -61,6 +62,16 @@ body {
   label:has(> input:not(:disabled)),
   summary {
     cursor: pointer;
+  }
+
+  :is(button, a, summary, [role='button'], [tabindex='0']):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .inset :is(button, a, [role='button']):not(.btn, .icon-btn):focus-visible,
+  .menu button:focus-visible {
+    outline-offset: -2px;
   }
 }
 
