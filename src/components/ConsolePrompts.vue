@@ -7,6 +7,7 @@ import JavaPrompt from './prompts/JavaPrompt.vue'
 import LicensePrompt from './prompts/LicensePrompt.vue'
 import PidLimitPrompt from './prompts/PidLimitPrompt.vue'
 import SteamDiskPrompt from './prompts/SteamDiskPrompt.vue'
+import { can } from '../lib/api/settings'
 import { prompt, type PromptKind } from '../lib/prompts'
 
 const views: Record<PromptKind, Component> = {
@@ -21,5 +22,5 @@ const views: Record<PromptKind, Component> = {
 </script>
 
 <template>
-  <component :is="views[prompt.open]" v-if="prompt.open" :key="prompt.open + prompt.line" />
+  <component :is="views[prompt.open]" v-if="prompt.open && can('console.prompts')" :key="prompt.open + prompt.line" />
 </template>
