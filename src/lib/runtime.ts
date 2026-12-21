@@ -6,7 +6,7 @@ import { powerServer } from './api/sync'
 
 export type Level = 'INFO' | 'WARN' | 'ERROR' | 'CMD'
 export type LogLine = { id: number; t: number; level: Level; text: string }
-export type Sample = { t: number; cpu: number; mem: number; players: number; rx: number; tx: number }
+export type Sample = { t: number; cpu: number; mem: number; players: number | null; rx: number; tx: number }
 export type EventKind = 'start' | 'backup' | 'join' | 'warn' | 'restart'
 export type ServerEvent = { t: number; kind: EventKind; label: string }
 export type PowerState = 'running' | 'starting' | 'stopping' | 'offline'

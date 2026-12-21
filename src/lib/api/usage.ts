@@ -3,7 +3,7 @@ import { api } from './client'
 import type { UsagePoint as Raw } from './contract'
 
 export type UsageRange = '24h' | '7d' | '30d'
-export type UsagePoint = { t: number; cpu: number | null; cpuMax: number | null; mem: number | null; disk: number; rx: number | null; tx: number | null; players: number | null }
+export type UsagePoint = { t: number; cpu: number | null; cpuMax: number | null; mem: number | null; disk: number | null; rx: number | null; tx: number | null; players: number | null }
 
 export const rangeLabel: Record<UsageRange, string> = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }
 
@@ -25,15 +25,13 @@ const share = (v: number | null) => (v === null ? null : limits.cpu ? Math.min(1
 
 export async function usagePoints(id: string, range: UsageRange) {
   const r = await usageRaw(id, range)
-  let disk = r.points.find((p) => p.disk !== null)?.disk ?? 0
   const points: UsagePoint[] = r.points.map((p) => {
-    if (p.disk !== null) disk = p.disk
     return {
       t: new Date(p.t).getTime(),
       cpu: share(p.cpu),
       cpuMax: share(p.cpuPeak ?? p.cpu),
       mem: p.mem === null ? null : p.mem / 1024,
-      disk: disk / 1024,
+      disk: p.disk === null ? null : p.disk / 1024,
       rx: p.rx === null ? null : p.rx / 1024 / r.stepSecs,
       tx: p.tx === null ? null : p.tx / 1024 / r.stepSecs,
       players: p.players,
@@ -45,11 +43,11 @@ export async function usagePoints(id: string, range: UsageRange) {
 export async function usageSamples(id: string, span: '1h' | '24h'): Promise<Sample[]> {
   const r = await usageRaw(id, '24h')
   const pts = span === '1h' ? r.points.slice(-13) : r.points
-  return pts.map((p) => ({
+  return pts.filter((p) => p.cpu !== null || p.mem !== null).map((p) => ({
     t: new Date(p.t).getTime(),
     cpu: share(p.cpu) ?? 0,
     mem: (p.mem ?? 0) / 1024,
-    players: p.players ?? 0,
+    players: p.players,
     rx: (p.rx ?? 0) / 1024 / r.stepSecs,
     tx: (p.tx ?? 0) / 1024 / r.stepSecs,
   }))

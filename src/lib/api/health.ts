@@ -3,7 +3,7 @@ import { currentId, serverById } from '../app/data'
 import { isLive, isStale, reachOf, waitOf, type Condition, type Reach, type Status } from '../condition'
 import { power, state } from '../runtime'
 import { api, ApiError } from './client'
-import { nudge, onDrop, socketOpen } from './console'
+import { nudge, onDrop, onPlayers, socketOpen } from './console'
 import type { Server, Stats } from './contract'
 import { can, detail } from './settings'
 import { loadServer } from './sync'
@@ -103,6 +103,8 @@ async function look(id: string) {
 export const lookNow = () => void look(currentId.value)
 
 onDrop((id) => users && id === currentId.value && void look(id))
+
+onPlayers(() => (health.server === currentId.value ? health.players : null))
 
 const onShow = () => document.visibilityState === 'visible' && lookNow()
 

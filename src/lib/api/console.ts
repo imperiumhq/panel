@@ -12,7 +12,9 @@ let tries = 0
 let lineId = 1_000_000
 let replay = false
 let dropped: (id: string) => void = () => {}
+let known: () => number | null = () => null
 
+export const onPlayers = (fn: () => number | null) => (known = fn)
 export const onDrop = (fn: (id: string) => void) => (dropped = fn)
 export const socketOpen = (id: string) => wanted === id && socket?.readyState === WebSocket.OPEN
 const lastNet = { rx: 0, tx: 0 }
@@ -41,7 +43,7 @@ function onStats(raw: unknown) {
     t: Date.now(),
     cpu: Number(st.cpu_absolute) || 0,
     mem: (Number(st.memory_bytes) || 0) / 1024 ** 3,
-    players: state.online.length,
+    players: known(),
     rx: lastNet.rx ? Math.max(0, rx - lastNet.rx) / 1024 : 0,
     tx: lastNet.tx ? Math.max(0, tx - lastNet.tx) / 1024 : 0,
   })

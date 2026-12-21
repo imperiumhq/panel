@@ -5,13 +5,26 @@ import { tweaks } from '../lib/tweaks'
 
 type Metric = 'cpu' | 'mem' | 'players'
 
-const props = defineProps<{ samples: Sample[]; metric: Metric; events: ServerEvent[]; animateKey: string }>()
+const props = defineProps<{ samples: Sample[]; most?: { cpu: number; mem: number; players: number }; metric: Metric; events: ServerEvent[]; animateKey: string }>()
 
-const spec = {
-  cpu: { max: 100, unit: '%', fmt: (v: number) => `${v.toFixed(0)}%`, ticks: [0, 25, 50, 75, 100] },
-  mem: { max: 4, unit: 'GiB', fmt: (v: number) => `${v.toFixed(2)} GiB`, ticks: [0, 1, 2, 3, 4] },
-  players: { max: 20, unit: '', fmt: (v: number) => `${Math.round(v)} online`, ticks: [0, 5, 10, 15, 20] },
+type Spec = { max: number; fmt: (v: number) => string; ticks: number[] }
+const quarters = (max: number) => [0, max / 4, max / 2, (max * 3) / 4, max]
+const nice = (v: number) => {
+  const unit = 10 ** Math.floor(Math.log10(Math.max(v, 1)))
+  return [1, 2, 4, 5, 8, 10].map((k) => k * unit).find((k) => k >= v) ?? v
 }
+const known = computed(() => props.samples.map((p) => ({ ...p, players: p.players ?? 0 })))
+const top = (k: Metric) => Math.max(0, ...known.value.map((p) => p[k]))
+const s = computed<Spec>(() => {
+  if (props.metric === 'cpu') return { max: 100, fmt: (v) => `${v.toFixed(0)}%`, ticks: quarters(100) }
+  if (props.metric === 'mem') {
+    const max = props.most?.mem || nice(top('mem'))
+    return { max, fmt: (v) => `${v.toFixed(2)} GiB`, ticks: quarters(max) }
+  }
+  const max = Math.max(4, nice(Math.max(top('players'), Math.min(props.most?.players ?? 0, 100))))
+  return { max, fmt: (v) => `${Math.round(v)} online`, ticks: quarters(max) }
+})
+const tickText = (v: number) => (props.metric === 'cpu' ? `${v}%` : String(+v.toFixed(props.metric === 'mem' && s.value.max < 10 ? 1 : 0)))
 
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const H = 236
@@ -26,7 +39,6 @@ let ro: ResizeObserver | undefined
 let raf = 0
 let done: ReturnType<typeof setTimeout> | undefined
 
-const s = computed(() => spec[props.metric])
 const t0 = computed(() => props.samples[0]?.t ?? 0)
 const t1 = computed(() => props.samples.at(-1)?.t ?? 1)
 const plotW = computed(() => width.value - pad.l - pad.r)
@@ -41,8 +53,8 @@ function valueAtX(x: number) {
   const f = ((x - pad.l) / plotW.value) * (n - 1)
   const i = Math.max(0, Math.min(n - 2, Math.floor(f)))
   const k = f - i
-  const a = props.samples[i][props.metric]
-  const b = props.samples[i + 1][props.metric]
+  const a = known.value[i]![props.metric]
+  const b = known.value[i + 1]![props.metric]
   return a + (b - a) * k
 }
 
@@ -80,7 +92,7 @@ function draw() {
     g.stroke()
     g.fillStyle = ink3
     g.textAlign = 'right'
-    g.fillText(props.metric === 'cpu' ? `${tv}%` : `${tv}`, pad.l - 8, y)
+    g.fillText(tickText(tv), pad.l - 8, y)
   }
   g.setLineDash([])
 
@@ -88,7 +100,7 @@ function draw() {
   const n = props.samples.length
   const v = tweaks.timeline
   const px = (i: number) => pad.l + (i / Math.max(1, n - 1)) * plotW.value
-  const py = (i: number) => yOf(props.samples[i][props.metric])
+  const py = (i: number) => yOf(known.value[i]![props.metric])
   const base = pad.t + plotH
 
   const trace = (step = false) => {
@@ -164,7 +176,7 @@ function draw() {
     area(grad)
     stroke(2)
   } else if (v === 'line') {
-    const avg = props.samples.reduce((a, p) => a + p[props.metric], 0) / Math.max(1, n)
+    const avg = known.value.reduce((a, p) => a + p[props.metric], 0) / Math.max(1, n)
     g.setLineDash([4, 4])
     g.strokeStyle = hexA(accent, 0.6)
     g.lineWidth = 1
@@ -234,7 +246,7 @@ function draw() {
   } else if (v === 'scatter') {
     g.fillStyle = accent
     for (let i = 0; i < n; i++) {
-      const k = props.samples[i][props.metric] / s.value.max
+      const k = known.value[i]![props.metric] / s.value.max
       g.globalAlpha = 0.25 + k * 0.6
       g.beginPath()
       g.arc(px(i), py(i), 1.8, 0, Math.PI * 2)
@@ -249,7 +261,7 @@ function draw() {
       let sum = 0
       let c = 0
       for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) {
-        sum += props.samples[j][props.metric]
+        sum += known.value[j]![props.metric]
         c++
       }
       const y = yOf(sum / c)
@@ -274,7 +286,7 @@ function draw() {
   if (hover.value !== null && n) {
     const i = hover.value
     const x = px(i)
-    const y = yOf(props.samples[i][props.metric])
+    const y = yOf(known.value[i]![props.metric])
     g.strokeStyle = css('--color-ink')
     g.globalAlpha = 0.35
     g.lineWidth = 1
@@ -347,7 +359,7 @@ const tip = computed(() => {
     x,
     flip: x > width.value - 190,
     time: new Date(p.t).toLocaleTimeString('en-GB'),
-    value: s.value.fmt(p[props.metric]),
+    value: props.metric === 'players' && p.players === null ? 'Players not known' : s.value.fmt(p[props.metric] ?? 0),
     players: p.players,
   }
 })
@@ -386,7 +398,7 @@ function sweep() {
 
 onMounted(() => {
   ro = new ResizeObserver(([e]) => {
-    width.value = Math.max(320, Math.floor(e.contentRect.width))
+    width.value = Math.max(240, Math.floor(e.contentRect.width))
     draw()
   })
   ro.observe(wrap.value!)
@@ -401,7 +413,7 @@ onBeforeUnmount(() => {
 
 watch(() => [props.animateKey, tweaks.timeline], sweep)
 watch(() => [tweaks.accent, tweaks.font, tweaks.mono], () => requestAnimationFrame(draw))
-watch(() => [props.samples, props.samples.length, hover.value], draw, { deep: false })
+watch(() => [props.samples, props.samples.length, hover.value, s.value.max], draw, { deep: false })
 watch(() => props.samples.at(-1)?.t, draw)
 </script>
 
@@ -416,7 +428,7 @@ watch(() => props.samples.at(-1)?.t, draw)
     >
       <div class="font-mono text-[11px] text-ink-3">{{ tip.time }}</div>
       <div class="num mt-1 text-[15px] font-semibold tracking-tight">{{ tip.value }}</div>
-      <div v-if="metric !== 'players'" class="num mt-0.5 text-ink-2">{{ tip.players }} players online</div>
+      <div v-if="metric !== 'players'" class="num mt-0.5 text-ink-2">{{ tip.players === null ? 'Players not known' : `${tip.players} ${tip.players === 1 ? 'player' : 'players'} online` }}</div>
     </div>
 
     <div class="relative mt-1 h-7" :style="{ marginLeft: '0px' }">
