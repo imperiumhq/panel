@@ -165,7 +165,7 @@ function follow() {
       }
       loadServer(id)
         .then((s) => watchOnline(id, s.permissions))
-        .catch((e) => toast({ title: titleFor(e, 'Could not open the server'), body: message(e), tone: 'bad' }))
+        .catch((e) => e?.code !== 'suspended' && toast({ title: titleFor(e, 'Could not open the server'), body: message(e), tone: 'bad' }))
       connect(id)
     },
     { immediate: true },
