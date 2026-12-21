@@ -1,0 +1,129 @@
+import { onBeforeUnmount, reactive, watch } from 'vue'
+import { currentId, servers } from '../app/data'
+import { isLive, isStale, reachOf, waitOf, type Condition, type Reach, type Status } from '../condition'
+import { state } from '../runtime'
+import { api, ApiError } from './client'
+import { nudge, onDrop, socketOpen } from './console'
+import type { Server, Stats } from './contract'
+import { detail } from './settings'
+import { loadServer } from './sync'
+
+export const health = reactive({ server: '', status: null as Status, reach: 'ok' as Reach, checked: false, players: null as number | null, misses: 0, looking: false })
+
+export const condition = (): Condition => ({ status: health.status, reach: health.reach, power: state.power, checked: health.checked })
+export const live = () => isLive(condition())
+export const stale = () => isStale(condition())
+
+const s = (id: string) => `/servers/${encodeURIComponent(id)}`
+
+const backs = new Set<() => void>()
+
+export function onBack(fn: () => void) {
+  backs.add(fn)
+  onBeforeUnmount(() => backs.delete(fn))
+}
+
+export function tookServer(x: Server) {
+  if (x.id !== currentId.value) return
+  fresh(x.id)
+  health.status = x.status
+  Object.assign(detail, { id: x.id, server: x, error: '' })
+}
+
+function fresh(id: string) {
+  if (health.server === id) return
+  Object.assign(health, { server: id, status: null, reach: 'ok', checked: false, players: null, misses: 0, looking: false })
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let turn = 0
+let users = 0
+
+function later(id: string) {
+  clearTimeout(timer)
+  if (!users || currentId.value !== id) return
+  timer = setTimeout(() => void look(id), document.visibilityState === 'visible' ? waitOf(condition(), health.misses) : 60_000)
+}
+
+async function look(id: string) {
+  if (!id || currentId.value !== id) return
+  clearTimeout(timer)
+  const mine = ++turn
+  const here = () => mine === turn && currentId.value === id
+  health.looking = true
+  const was = health.reach
+  try {
+    const [card, stats] = await Promise.all([api.get<Server>(s(id)), api.get<Stats>(`${s(id)}/stats`).catch((e) => e as unknown)])
+    if (!here()) return
+    const own = servers.find((x) => x.id === id)
+    if (own && own.name !== card.name) own.name = card.name
+    const moved = health.status !== card.status && health.checked
+    health.status = card.status
+    if (moved) void loadServer(id).catch(() => {})
+    if (detail.id === id && detail.server) Object.assign(detail.server, { status: card.status, permissions: card.permissions, task: card.task })
+    if (stats && typeof stats === 'object' && 'uptimeSecs' in stats) {
+      const st = stats as Stats
+      health.reach = 'ok'
+      health.players = st.players
+      health.checked = true
+      if (!socketOpen(id)) state.power = st.power
+    } else if (stats instanceof ApiError) {
+      const r = reachOf(stats)
+      if (r && r !== 'gone') health.reach = r
+      else if (stats.status === 404 && !card.status) health.reach = 'ok'
+      health.players = null
+      health.checked = true
+    }
+  } catch (e) {
+    if (!here()) return
+    const r = e instanceof ApiError ? reachOf(e) : null
+    if (r) health.reach = r
+    health.players = null
+  } finally {
+    if (here()) {
+      health.looking = false
+      health.misses = health.reach === 'ok' ? 0 : health.misses + 1
+      if (was !== 'ok' && health.reach === 'ok') {
+        nudge(id)
+        for (const fn of [...backs]) fn()
+      }
+      later(id)
+    }
+  }
+}
+
+export const lookNow = () => void look(currentId.value)
+
+onDrop((id) => users && id === currentId.value && void look(id))
+
+const onShow = () => document.visibilityState === 'visible' && lookNow()
+
+let stop = () => {}
+
+export function followHealth() {
+  if (users++ === 0) {
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('online', lookNow)
+    stop = watch(
+      currentId,
+      (id) => {
+        fresh(id)
+        void look(id)
+      },
+      { immediate: true },
+    )
+  }
+  onBeforeUnmount(() => {
+    if (--users) return
+    stop()
+    clearTimeout(timer)
+    turn++
+    document.removeEventListener('visibilitychange', onShow)
+    window.removeEventListener('online', lookNow)
+  })
+}
+
+watch(
+  () => state.power,
+  () => users && !health.looking && later(currentId.value),
+)

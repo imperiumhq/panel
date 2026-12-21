@@ -10,6 +10,11 @@ let wanted: string | null = null
 let retry: ReturnType<typeof setTimeout> | undefined
 let tries = 0
 let lineId = 1_000_000
+let replay = false
+let dropped: (id: string) => void = () => {}
+
+export const onDrop = (fn: (id: string) => void) => (dropped = fn)
+export const socketOpen = (id: string) => wanted === id && socket?.readyState === WebSocket.OPEN
 const lastNet = { rx: 0, tx: 0 }
 
 const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
@@ -61,6 +66,10 @@ function onMessage(ev: MessageEvent) {
   switch (m.event) {
     case 'console output':
     case 'install output':
+      if (replay) {
+        replay = false
+        logs.value = []
+      }
       for (const line of String(first ?? '').replace(ansi, '').split(/\r?\n/)) if (line) push(levelOf(line), line)
       break
     case 'status':
@@ -87,23 +96,26 @@ function schedule(id: string) {
   retry = setTimeout(() => wanted === id && open(id), wait)
 }
 
+let attempt = 0
 async function open(id: string) {
+  const mine = ++attempt
   let t: { url: string; token: string }
   try {
     t = await serverApi.wsToken(id)
   } catch (e) {
-    if (wanted !== id) return
+    if (wanted !== id || mine !== attempt) return
     if (tries === 0) push('WARN', nodeDown(e) ? `[Imperium] Can't reach the node right now. ${message(e)}` : `[Imperium] ${message(e)}`)
     schedule(id)
     return
   }
-  if (wanted !== id) return
+  if (wanted !== id || mine !== attempt) return
   const url = samePanel(t.url)
   url.searchParams.set('token', t.token)
   const ws = new WebSocket(url.toString())
   socket = ws
   ws.onopen = () => {
     tries = 0
+    replay = true
     ws.send(JSON.stringify({ event: 'auth', args: [t.token] }))
     ws.send(JSON.stringify({ event: 'send logs', args: [] }))
     ws.send(JSON.stringify({ event: 'send stats', args: [] }))
@@ -112,7 +124,9 @@ async function open(id: string) {
   ws.onclose = () => {
     if (socket !== ws) return
     socket = null
-    if (wanted === id) schedule(id)
+    if (wanted !== id) return
+    schedule(id)
+    dropped(id)
   }
 }
 
@@ -127,6 +141,13 @@ export function connect(id: string) {
   totals.rx = totals.tx = 0
   uptime.value = 0
   open(id)
+}
+
+export function nudge(id: string) {
+  if (wanted !== id || socket) return
+  clearTimeout(retry)
+  tries = 0
+  void open(id)
 }
 
 export function disconnect() {
