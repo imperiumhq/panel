@@ -14,6 +14,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import Usage from '../../../shell/admin/ui/Usage.vue'
+import DeleteMany from './DeleteMany.vue'
 import MoveMany from './MoveMany.vue'
 import MoveQueue from './MoveQueue.vue'
 import SuspendDialog from './SuspendDialog.vue'
@@ -101,6 +102,27 @@ function reinstall() {
   return many(list, 'Reinstalling', (s) => serversApi.reinstall(s.id).then(() => (s.status = 'installing')), (n) => `Reinstalling ${count(list)(n)}`)
 }
 
+const deleting = ref<AdminServer[] | null>(null)
+function remove(ids: string[], locked: boolean) {
+  const list = (deleting.value ?? []).filter((s) => ids.includes(s.id))
+  deleting.value = null
+  let waiting = 0
+  return many(
+    list,
+    'Deleting',
+    async (s) => {
+      const r = await serversApi.remove(s.id, { locked })
+      if (r.waiting) waiting++
+      const i = servers.findIndex((x) => x.id === s.id)
+      if (i >= 0) servers.splice(i, 1)
+    },
+    (n) => `Deleted ${count(list)(n)}`,
+  ).then(async () => {
+    if (waiting) toast({ title: 'Some files are still on a node', body: 'A node that held old backups did not answer. It removes them when it is back.', tone: 'info' }, 6000)
+    await loadServers().catch(() => {})
+  })
+}
+
 const verb: Record<Signal, { now: string; label: string; icon: IconRole }> = { start: { now: 'Starting', label: 'Start', icon: 'play' }, stop: { now: 'Stopping', label: 'Stop', icon: 'stop' }, restart: { now: 'Restarting', label: 'Restart', icon: 'restart' }, kill: { now: 'Force stopping', label: 'Force stop', icon: 'ban' } }
 const signals = (s: AdminServer) => signalsFor(s.rawStatus ?? null, s.status)
 const powering = ref<{ signal: Signal; list: AdminServer[] } | null>(null)
@@ -124,6 +146,7 @@ const bulk = computed<{ label: string; icon: IconRole; off?: boolean; run: () =>
   held.value.length === selected.value.length ? { label: 'Unsuspend', icon: 'play', run: () => void unsuspend(held.value) } : { label: 'Suspend', icon: 'ban', run: () => (suspending.value = selected.value.filter((s) => s.status !== 'suspended')) },
   { label: 'Move', icon: 'swap', run: () => (moving.value = [...selected.value]) },
   { label: 'Reinstall', icon: 'wrench', run: () => (reinstalling.value = [...selected.value]) },
+  { label: 'Delete', icon: 'trash', run: () => (deleting.value = [...selected.value]) },
 ])
 
 function items(s: AdminServer): MenuItem[] {
@@ -240,6 +263,7 @@ const cols = '28px minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.8fr) 116px minmax(
     </Loaded>
 
     <SuspendDialog v-if="suspending" :names="suspending.map((s) => s.name)" @close="suspending = null" @confirm="suspend" />
+    <DeleteMany v-if="deleting" :list="deleting" @close="deleting = null" @confirm="remove" />
     <MoveMany v-if="moving" :list="moving" @close="moving = null" @started="((moving = null), clear())" />
     <Modal v-if="powering" :title="`${verb[powering.signal].label} ${powering.list.length === 1 ? powering.list[0]!.name : `${powering.list.length} servers`}?`" body="Players on them are disconnected." @close="powering = null">
       <template #foot>
