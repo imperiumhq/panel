@@ -16,6 +16,8 @@ import { message, titleFor } from '../lib/api/client'
 import { currentId } from '../lib/app/data'
 import { localZone, problem, schedulesApi, toBody, toTask, type Step, type StepKind, type Task, type When } from '../lib/api/automation'
 
+const server = currentId.value
+
 let sid = 100
 const step = (kind: StepKind, value = ''): Step => ({ id: sid++, kind, value })
 
@@ -42,12 +44,11 @@ const fail = (title: string) => (e: unknown) => toast({ title: titleFor(e, title
 const snap = (t: Task) => JSON.stringify(toBody(t))
 
 async function load() {
-  const id = currentId.value
+  const id = server
   loading.value = true
   loadError.value = ''
   try {
     const list = (await schedulesApi.list(id)).map(toTask)
-    if (currentId.value !== id) return
     saved.clear()
     list.forEach((t) => saved.set(t.id, snap(t)))
     tasks.splice(0, tasks.length, ...list)
@@ -64,7 +65,7 @@ async function push(t: Task) {
   const body = toBody(t)
   saving[t.id] = 'saving'
   try {
-    const r = toTask(await schedulesApi.update(currentId.value, t.id, body), tasks.indexOf(t))
+    const r = toTask(await schedulesApi.update(server, t.id, body), tasks.indexOf(t))
     saved.set(t.id, JSON.stringify(body))
     t.next = r.next
     saving[t.id] = ''
@@ -75,19 +76,31 @@ async function push(t: Task) {
 }
 
 load()
-watch(currentId, load)
 watch(
   tasks,
   () => {
     for (const t of tasks) {
       if (!saved.has(t.id) || saved.get(t.id) === snap(t) || problem(t)) continue
       clearTimeout(timers.get(t.id))
-      timers.set(t.id, setTimeout(() => push(t), 700))
+      timers.set(
+        t.id,
+        setTimeout(() => {
+          timers.delete(t.id)
+          push(t)
+        }, 700),
+      )
     }
   },
   { deep: true },
 )
-onBeforeUnmount(() => timers.forEach((t) => clearTimeout(t)))
+onBeforeUnmount(() => {
+  for (const [id, timer] of timers) {
+    clearTimeout(timer)
+    const t = tasks.find((x) => x.id === id)
+    if (t && !problem(t)) push(t)
+  }
+  timers.clear()
+})
 watch(
   () => [selId.value, JSON.stringify(sel.value?.when)] as const,
   (now, was) => {
@@ -171,7 +184,7 @@ async function runNow(t: Task) {
   if (running.value) return
   running.value = { id: t.id, at: 0 }
   try {
-    const r = toTask(await schedulesApi.run(currentId.value, t.id), tasks.indexOf(t))
+    const r = toTask(await schedulesApi.run(server, t.id), tasks.indexOf(t))
     t.last = r.last ?? { ok: true, ago: 0 }
     toast({ title: `${t.name} is running`, body: 'The node runs the steps now. Watch the console for what they do.' })
   } catch (e) {
@@ -212,7 +225,7 @@ function toggleDraftDay(d: number) {
 
 async function createLive(t: Task, title: string) {
   try {
-    const made = toTask(await schedulesApi.create(currentId.value, toBody(t)), tasks.length)
+    const made = toTask(await schedulesApi.create(server, toBody(t)), tasks.length)
     made.steps = t.steps
     tasks.push(made)
     saved.set(made.id, snap(made))
@@ -234,7 +247,7 @@ async function makeTask() {
 
 async function remove(t: Task) {
   try {
-    await schedulesApi.remove(currentId.value, t.id)
+    await schedulesApi.remove(server, t.id)
     tasks.splice(tasks.indexOf(t), 1)
     saved.delete(t.id)
     if (selId.value === t.id) selId.value = tasks[0]?.id ?? 0
