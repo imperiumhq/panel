@@ -30,7 +30,7 @@ const rows = computed(() =>
       { id: 'servers', name: 'Servers', body: 'With their limits, variables, ports and subusers.', show: found('servers') > 0 },
       { id: 'schedules', name: 'Schedules', body: 'They start to run once a server runs on Imperium.', show: found('schedules') > 0 },
       { id: 'databases', name: 'Databases', body: 'The databases stay on their hosts. Imperium only learns about them.', show: found('databases') + found('hosts') > 0 },
-      { id: 'mounts', name: 'Mounts', body: 'Only those that every server of their egg has.', show: found('mounts') > 0 },
+      { id: 'mounts', name: 'Mounts', body: 'Shared folders, for the servers that have them now.', show: found('mounts') > 0 },
       { id: 'backups', name: 'Backups', body: 'Lists the finished ones. The files stay where they are.', show: found('backups') > 0 },
       { id: 'activity', name: 'Activity', body: 'What people did on servers in the last 90 days.', show: found('activity') > 0 },
       { id: 'admins', name: 'Admin rights', body: pre.value.admins.length ? `Makes these people full admins here: ${pre.value.admins.join(', ')}.` : 'Nobody new becomes an admin.', show: true },
