@@ -21,6 +21,7 @@ import {
   actionSlots,
   areaPermission,
   areas,
+  clientCapabilities,
   isFn,
   limits,
   localMethods,
@@ -279,6 +280,7 @@ async function serverInfo(rt: Runtime): Promise<ServerInfo | null> {
 
 async function dispatch(rt: Runtime, method: Method, params: unknown, from: Channel, register: (method: Method, params: unknown) => Off | null): Promise<unknown> {
   if (rt.status === 'stopped') throw new PluginError('stopped', 'The plugin is turned off.')
+  if (method === 'plugin.capabilities') return clientCapabilities(rt.info)
   if ((rpcMethods as readonly string[]).includes(method)) {
     const m = method as RpcMethod
     const p = rpcPermission[m]
