@@ -43,7 +43,7 @@ export const plugins = reactive<Addon[]>([])
 
 export const mods = reactive<Addon[]>([])
 
-export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before update'; offsite: boolean; upload: BackupUpload | null; busy: boolean; restoreError?: string; locked?: boolean }
+export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before update'; offsite: boolean; upload: BackupUpload | null; busy: boolean; making?: boolean; restoreError?: string; locked?: boolean }
 
 export const backups = reactive<Backup[]>([])
 

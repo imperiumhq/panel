@@ -21,6 +21,7 @@ export const toRow = (b: Backup): Row => ({
   offsite: !!b.offsite,
   upload: b.upload ?? null,
   busy: b.restore?.state === 'running',
+  making: b.ok === null && !b.completedAt,
   restoreError: b.restore?.state === 'failed' ? (b.restore.error ?? 'It stopped without a reason.') : undefined,
   locked: b.locked,
 })
@@ -58,7 +59,7 @@ export function place(b: Row) {
   return 'Only on the node'
 }
 
-export const moving = () => backups.some((b) => b.busy || b.upload?.state === 'sending' || b.upload?.state === 'waiting')
+export const moving = () => backups.some((b) => b.busy || b.making || b.upload?.state === 'sending' || b.upload?.state === 'waiting')
 
 export async function refreshBackups(id = currentId.value) {
   try {
@@ -86,7 +87,11 @@ export async function createBackup(name: string, locked: boolean, id = currentId
     }
     if (b.ok === false) throw new ApiError(502, 'daemon_error', b.error ?? 'The node could not make the backup.')
     const row = toRow(b)
-    if (backupState.server === id && !backups.some((x) => x.id === row.id)) backups.unshift(row)
+    if (backupState.server === id) {
+      const i = backups.findIndex((x) => x.id === row.id)
+      if (i >= 0) backups.splice(i, 1, row)
+      else backups.unshift(row)
+    }
     return row
   } catch (e) {
     fail(e, 'The backup did not finish')
