@@ -13,6 +13,7 @@ export const platformPages: AdminPage[] = [
   { id: 'themes', n: 'Themes', i: 'palette', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/ThemesPage.vue') },
   { id: 'activity', n: 'Activity', i: 'activity', group: 'platform', perm: 'admin.audit', page: () => import('../../../views/admin/platform/ActivityPage.vue') },
   { id: 'backups', n: 'Backups', i: 'backups', group: 'platform', perm: 'admin.servers.read', page: () => import('../../../views/admin/platform/BackupsPage.vue') },
+  { id: 'mail', n: 'Mail log', i: 'mail', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/MailPage.vue') },
   { id: 'audit', n: 'Audit log', i: 'scroll', group: 'platform', perm: 'admin.audit', page: () => import('../../../views/admin/platform/AuditPage.vue') },
   { id: 'license', n: 'License', i: 'tag', group: 'platform', perm: 'admin', page: () => import('../../../views/admin/platform/LicensePage.vue') },
 ]

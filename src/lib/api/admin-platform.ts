@@ -1,10 +1,13 @@
-import type { AdminActivity, AdminAnnouncement, AdminApiKey, AdminBackup, AdminBackupTotals, AdminCustomDomain, AdminDomains, AdminSubdomain, AnnouncementAudience, AnnouncementTone, Page, Webhook, WebhookDelivery, WebhookEvent } from './contract'
+import type { AdminActivity, AdminAnnouncement, AdminApiKey, AdminBackup, AdminBackupTotals, AdminCustomDomain, AdminDomains, AdminSubdomain, AnnouncementAudience, AnnouncementTone, MailLogEntry, Page, Webhook, WebhookDelivery, WebhookEvent } from './contract'
 import { api } from './client'
 
 export type AnnouncementBody = { title: string; body: string; tone: AnnouncementTone; audience: AnnouncementAudience; nodes: string[]; games: string[]; link: { label: string; url: string } | null; dismissible: boolean; startsAt: string | null; endsAt: string | null; showAgain?: boolean }
 export type ActivityQuery = { kind?: string; q?: string; failed?: '1'; since?: string; limit?: number }
 
 export const platformApi = {
+  mails: (q: { q?: string; state?: string; cursor?: string }) => api.get<Page<MailLogEntry> & { keptDays?: number }>('/admin/mail', q),
+  resendMail: (id: string) => api.post<{ sent: true } | { sent: false; reason: string }>(`/admin/mail/${id}/resend`),
+
   keys: (q: { kind?: string; q?: string; cursor?: string }) => api.get<Page<AdminApiKey>>('/admin/api-keys', q),
   makeKey: (b: { name: string; scopes: string[]; expiresAt: string | null; allowedIps: string[] }) => api.post<{ key: AdminApiKey; token: string }>('/admin/api-keys', b),
   editKey: (id: string, b: { name?: string; allowedIps?: string[] }) => api.patch<AdminApiKey>(`/admin/api-keys/${id}`, b),

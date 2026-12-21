@@ -321,7 +321,7 @@ async function testMail() {
                     <span v-else><span class="font-medium">It didn’t go out.</span><span class="text-ink-2"> {{ testError || 'Check the mail settings, save, then try again.' }}</span></span>
                   </div>
                 </Transition>
-                <template #foot><span class="pl-2 text-[12px] text-ink-3">Tests use the saved settings. Save first if you changed them.</span></template>
+                <template #foot><span class="pl-2 text-[12px] text-ink-2">Tests use the saved settings. Save first if you changed them.</span><button v-if="canAdmin('admin')" class="btn ml-auto h-8 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/mail')">Mail log<Ico name="right" class="text-[13px]" /></button></template>
               </Panel>
             </template>
 

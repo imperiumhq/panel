@@ -9,7 +9,7 @@ export const auditAreas: Record<AuditKind, string[]> = {
   users: ['users', 'roles', 'scim'],
   templates: ['templates', 'games', 'store'],
   plugins: ['plugins'],
-  settings: ['settings', 'setup', 'license', 'audit', 'api_keys', 'domains', 'announcements', 'webhooks'],
+  settings: ['settings', 'setup', 'license', 'audit', 'api_keys', 'domains', 'announcements', 'webhooks', 'mail'],
   updates: ['updates'],
 }
 
@@ -44,6 +44,7 @@ export const words: Record<string, string> = {
   'users.limits': 'changed the limits of',
   'users.sign_in_as': 'signed in as',
   'users.sign_in_as_end': 'stopped being signed in as',
+  'mail.resend': 'sent an email again to',
   'api_keys.create': 'made the API key',
   'api_keys.update': 'edited the API key',
   'api_keys.delete': 'revoked the API key',

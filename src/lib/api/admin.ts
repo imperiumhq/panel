@@ -178,7 +178,7 @@ export type ApiSettings = {
   addresses: { panel: string; fixed: boolean; oauth: Record<'discord' | 'github' | 'google', string> }
   general: { name: string; url: string }
   branding: { logo: string; favicon: string; accent: string; theme: 'light' | 'dark' | 'system' }
-  mail: { provider: 'resend' | 'smtp'; from: string; replyTo: string; host: string; port: number; user: string; secure: 'tls' | 'starttls' | 'none'; password: Secret; key: Secret }
+  mail: { provider: 'resend' | 'smtp'; from: string; replyTo: string; host: string; port: number; user: string; secure: 'tls' | 'starttls' | 'none'; password: Secret; key: Secret; logDays?: number }
   registration: 'open' | 'invite' | 'off'
   creation: 'anyone' | 'admins'
   oauth: { discord: Provider; github: Provider; google: Provider }

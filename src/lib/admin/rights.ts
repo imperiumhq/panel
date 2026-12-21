@@ -34,7 +34,7 @@ export const adminPermGroups: PermGroup[] = [
     ['delete', 'Remove them', 'Only ones nothing uses'],
   ]),
   group('settings', 'Settings', [
-    ['read', 'See settings', 'Settings, domains, integrations and the mail log'],
+    ['read', 'See settings', 'Settings, domains and integrations'],
     ['edit', 'Change settings', 'Name, branding, sign-in buttons and domains. Email and the address need an admin'],
   ]),
   group('overview', 'Overview', [['', 'See the overview', 'Counts, node health and recent changes']]),
