@@ -103,23 +103,36 @@ export function highlight(text: string, lang: Lang): Tok[][] {
 
 export type DiffRow = { kind: 'same' | 'add' | 'del'; text: string; a?: number; b?: number }
 
+const MOST_CELLS = 16_000_000
+
 export function diff(before: string, after: string): DiffRow[] {
   const A = before.split('\n')
   const B = after.split('\n')
-  const n = A.length
-  const m = B.length
-  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
   const rows: DiffRow[] = []
   let i = 0
   let j = 0
-  while (i < n && j < m) {
-    if (A[i] === B[j]) rows.push({ kind: 'same', text: A[i], a: ++i, b: ++j })
-    else if (L[i + 1][j] >= L[i][j + 1]) rows.push({ kind: 'del', text: A[i], a: ++i })
-    else rows.push({ kind: 'add', text: B[j], b: ++j })
+  while (i < A.length && i < B.length && A[i] === B[i]) rows.push({ kind: 'same', text: A[i]!, a: ++i, b: ++j })
+  let endA = A.length
+  let endB = B.length
+  while (endA > i && endB > j && A[endA - 1] === B[endB - 1]) {
+    endA--
+    endB--
   }
-  while (i < n) rows.push({ kind: 'del', text: A[i], a: ++i })
-  while (j < m) rows.push({ kind: 'add', text: B[j], b: ++j })
+  const n = endA - i
+  const m = endB - j
+  if (n * m <= MOST_CELLS) {
+    const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
+    const [a0, b0] = [i, j]
+    for (let x = n - 1; x >= 0; x--) for (let y = m - 1; y >= 0; y--) L[x]![y] = A[a0 + x] === B[b0 + y] ? L[x + 1]![y + 1]! + 1 : Math.max(L[x + 1]![y]!, L[x]![y + 1]!)
+    while (i < endA && j < endB) {
+      if (A[i] === B[j]) rows.push({ kind: 'same', text: A[i]!, a: ++i, b: ++j })
+      else if (L[i - a0 + 1]![j - b0]! >= L[i - a0]![j - b0 + 1]!) rows.push({ kind: 'del', text: A[i]!, a: ++i })
+      else rows.push({ kind: 'add', text: B[j]!, b: ++j })
+    }
+  }
+  while (i < endA) rows.push({ kind: 'del', text: A[i]!, a: ++i })
+  while (j < endB) rows.push({ kind: 'add', text: B[j]!, b: ++j })
+  while (i < A.length) rows.push({ kind: 'same', text: A[i]!, a: ++i, b: ++j })
   return rows
 }
 
