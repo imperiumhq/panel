@@ -30,6 +30,14 @@ test('a server that stops loses its numbers but keeps its disk', () => {
   assert.deepEqual([a.status, a.players, a.memUsed, a.diskUsed], ['offline', 0, 0, 1])
 })
 
+test('changes that wait for a node show up and go away again', () => {
+  const a = server('a')
+  applyLive([a], { total: 1, newest: 'a', silent: [], servers: [row('a', { power: 'offline', waiting: true })] })
+  assert.equal(a.waiting, true)
+  applyLive([a], { total: 1, newest: 'a', silent: [], servers: [] })
+  assert.equal(a.waiting, false)
+})
+
 test('a finished install clears the status', () => {
   const a = { ...server('a'), rawStatus: 'installing', status: 'installing' as const }
   applyLive([a], { total: 1, newest: 'a', silent: [], servers: [row('a')] })
