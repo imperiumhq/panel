@@ -12,6 +12,7 @@ export const auth = {
   login: (login: string, password: string, remember = true) => api.post<Signin>('/auth/login', { login, password, remember }, { quiet401: true }),
   twoFactor: (code: string) => api.post<Signin>('/auth/two-factor', { code }, { quiet401: true }),
   register: (b: { username: string; email: string; password: string; name?: string; invite?: string }) => api.post<Signin>('/auth/register', b, { quiet401: true }),
+  claim: (b: { code: string; username: string; email: string; password: string }) => api.post<Signin>('/auth/setup', b, { quiet401: true }),
   forgot: (email: string) => api.post<{ ok: boolean; message: string }>('/auth/forgot', { email }),
   reset: (token: string, password: string) => api.post<void>('/auth/reset', { token, password }),
   verify: (token: string) => api.post<Me>('/auth/verify-email', { token }, { quiet401: true }),

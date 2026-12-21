@@ -98,8 +98,9 @@ const methods = ref<AuthMethods | null>(null)
 onMounted(async () => {
   try {
     methods.value = await api.get<AuthMethods>('/auth/methods', undefined, { quiet401: true })
+    if (methods.value.setup) go('claim')
   } catch {
-    methods.value = { password: true, passkey: true, oauth: [], sso: [], registration: 'off' }
+    methods.value = { password: true, passkey: true, oauth: [], sso: [], registration: 'off', setup: false }
   }
 })
 const socials = computed(() => [
