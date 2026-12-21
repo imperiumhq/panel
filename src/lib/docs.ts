@@ -102,3 +102,8 @@ export function forgetAll() {
   for (const k of Object.keys(docs)) delete docs[k]
   for (const k of Object.keys(desks)) delete desks[k]
 }
+
+export function forgetServer(server: string) {
+  for (const [k, d] of Object.entries(docs)) if (d.server === server) delete docs[k]
+  delete desks[server]
+}

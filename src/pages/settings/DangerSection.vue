@@ -6,8 +6,12 @@ import Panel from '../../components/ui/Panel.vue'
 import TaskPanel from '../../components/ui/TaskPanel.vue'
 import { toast } from '../../lib/toast'
 import { current, currentId, guest, serverById, servers } from '../../lib/app/data'
+import { policy } from '../../lib/app/policy'
+import { forgetServer } from '../../lib/docs'
+import { power, state } from '../../lib/runtime'
+import { nodeDown } from '../../lib/api/client'
 import { go } from '../../lib/app/route'
-import { can, errorText, fail, isOwner, settingsApi } from '../../lib/api/settings'
+import { can, errorText, isOwner, settingsApi } from '../../lib/api/settings'
 import { startTask, useTask } from '../../lib/api/tasks'
 
 const danger = ref<'reinstall' | 'delete' | null>(null)
@@ -18,12 +22,16 @@ const matches = computed(() => typed.value.trim() === serverName.value)
 function openDanger(k: 'reinstall' | 'delete') {
   typed.value = ''
   err.value = ''
+  away.value = force.value = false
   danger.value = k
 }
 
 const { task, busy: held, other, lost } = useTask(['reinstall'])
 const busy = ref(false)
 const err = ref('')
+const away = ref(false)
+const force = ref(false)
+const off = computed(() => state.power === 'offline')
 
 async function confirmLive(k: 'reinstall' | 'delete') {
   busy.value = true
@@ -40,17 +48,18 @@ async function confirmLive(k: 'reinstall' | 'delete') {
       toast({ title: 'Reinstalling', body: 'The install script is running. Watch it in the console.' })
     } else {
       const id = currentId.value
-      await settingsApi.remove(id)
+      const r = await settingsApi.remove(id, force.value)
       danger.value = null
+      forgetServer(id)
       const i = servers.findIndex((x) => x.id === id)
       if (i >= 0) servers.splice(i, 1)
       if (guest.value?.id === id) guest.value = null
       go('home')
-      toast({ title: `Deleted ${name}`, body: 'Its files, databases and backups are gone.', tone: 'info' })
+      toast({ title: `Deleted ${name}`, body: r?.waiting ? 'The node is away. It removes the files when it is back.' : 'Its files, databases and backups are gone.', tone: 'info' })
     }
   } catch (e) {
-    err.value = errorText(e)
-    if (k === 'reinstall') fail(e, 'Could not reinstall')
+    away.value = k === 'delete' && nodeDown(e) && policy.admin
+    err.value = away.value ? 'The node is not answering. You can delete the server from the panel now, and the node removes its files when it is back.' : errorText(e)
   } finally {
     busy.value = false
   }
@@ -76,32 +85,33 @@ function confirmDanger() {
           <div class="flex items-center gap-4 px-4 py-3.5">
             <span class="min-w-0 flex-1">
               <span class="block text-[13px] font-medium">Reinstall</span>
-              <span class="block text-[12px] leading-[17px] text-ink-3">Runs the install script again. Your files stay.</span>
+              <span class="block text-[12px] leading-[17px] text-ink-2">Runs the install script again. Your files stay.</span>
             </span>
             <button class="btn btn-quiet h-8 !text-bad" :disabled="held || !can('settings.reinstall')" @click="openDanger('reinstall')">Reinstall</button>
           </div>
           <div class="flex items-center gap-4 px-4 py-3.5">
             <span class="min-w-0 flex-1">
               <span class="block text-[13px] font-medium">Delete server</span>
-              <span class="block text-[12px] leading-[17px] text-ink-3">Removes everything, backups too. Only the owner can do this, and it cannot be undone.</span>
+              <span class="block text-[12px] leading-[17px] text-ink-2">Removes everything, backups too. Only the owner can do this, and it cannot be undone.</span>
             </span>
-            <button class="btn h-8 !bg-bad !text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(0_0_0/0.15)]" :disabled="!isOwner()" @click="openDanger('delete')">Delete</button>
+            <button class="btn h-8 !bg-bad !text-white " :disabled="!isOwner()" @click="openDanger('delete')">Delete</button>
           </div>
         </div>
       </Panel>
     <Modal
       v-if="danger"
       :title="danger === 'reinstall' ? `Reinstall ${serverName}?` : `Delete ${serverName}?`"
-      :body="danger === 'reinstall' ? 'The install script runs again. Stop the server first.' : 'The server, its files, databases and backups are removed straight away.'"
+      :body="danger === 'reinstall' ? 'The install script runs again. Your files stay.' : 'The server, its files, databases and backups are removed straight away, and nothing brings them back.'"
       @close="danger = null"
     >
+      <div v-if="danger === 'reinstall' && !off" class="flex flex-wrap items-center gap-2 pb-3 text-[13px]"><Ico name="warning" class="text-[14px] text-warn" /><span class="min-w-0 flex-1">The server is still on.</span><button v-if="can('power.stop')" class="btn btn-quiet h-7 text-[12px]" :disabled="state.power === 'stopping'" @click="power('stop')">{{ state.power === 'stopping' ? 'Stopping' : 'Stop it' }}</button></div>
       <label class="block text-[13px] text-ink-2">Type <span class="select-all font-medium text-ink">{{ serverName }}</span> to confirm</label>
       <input v-model="typed" spellcheck="false" autocomplete="off" class="field mt-1.5 w-full" @keydown.enter="confirmDanger" />
       <p v-if="err" class="mt-2 flex items-start gap-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" />{{ err }}</p>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="danger = null">Cancel</button>
-        <button class="btn ml-auto h-8 !bg-bad !text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(0_0_0/0.15)]" :disabled="!matches || busy" @click="confirmDanger">
-          <Ico :name="danger === 'reinstall' ? 'restart' : 'trash'" class="text-[14px]" />{{ danger === 'reinstall' ? 'Reinstall' : 'Delete server' }}
+        <button class="btn ml-auto h-8 !bg-bad !text-white " :disabled="!matches || busy || (danger === 'reinstall' && !off)" @click="((force = away), confirmDanger())">
+          <Ico :name="danger === 'reinstall' ? 'restart' : 'trash'" class="text-[14px]" />{{ busy ? 'Working' : danger === 'reinstall' ? 'Reinstall' : away ? 'Delete it anyway' : 'Delete server' }}
         </button>
       </template>
     </Modal>
