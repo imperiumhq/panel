@@ -6,11 +6,12 @@ import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
+import { onBack } from '../../lib/api/health'
 import { power } from '../../lib/runtime'
 import { gsltShape, steamApps } from '../../lib/steam'
 import { toast } from '../../lib/toast'
-import { bindState, can, clearSecret, errorText, fail, loadSecrets, secretOf, setSecret } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret } from '../../lib/api/settings'
 
 const game = computed(() => steamApps[current().game] ?? steamApps.gmod!)
 const st = reactive({ autoUpdate: true, branch: 'public' })
@@ -18,8 +19,42 @@ const hasToken = computed(() => !!secretOf('gslt')?.set)
 const tokenVar = computed(() => secretOf('gslt')?.variable ?? 'STEAM_ACC')
 const tokenErr = ref('')
 const busy = ref(false)
-onMounted(() => loadSecrets().catch((e) => (tokenErr.value = errorText(e))))
-bindState('steam', 'steam', () => st, ['autoUpdate', 'branch'])
+const server = currentId.value
+const ready = ref(false)
+const stateErr = ref('')
+async function load() {
+  stateErr.value = ''
+  loadSecrets().catch((e) => (tokenErr.value = errorText(e)))
+  try {
+    const v = await nsOf('steam', 'steam', server)
+    if (typeof v.autoUpdate === 'boolean') st.autoUpdate = v.autoUpdate
+    if (typeof v.branch === 'string') st.branch = v.branch
+    ready.value = true
+  } catch (e) {
+    stateErr.value = errorText(e)
+  }
+}
+onMounted(load)
+onBack(() => !ready.value && load())
+
+const saving = ref(false)
+async function put(next: Partial<typeof st>, title: string, does: string) {
+  if (saving.value) return
+  const was = { ...st }
+  Object.assign(st, next)
+  saving.value = true
+  try {
+    const r = await saveState('steam', 'steam', { ...st }, server)
+    const field = Object.keys(next)[0]!
+    const none = r.applied?.[field] === null
+    toast({ title: none ? 'Saved, but it does nothing yet' : title, body: savedText(r, field, does), tone: none ? 'info' : undefined }, none ? 6000 : 4200)
+  } catch (e) {
+    Object.assign(st, was)
+    fail(e, 'Could not save that setting')
+  } finally {
+    saving.value = false
+  }
+}
 
 const token = ref('')
 const tokenOk = computed(() => gsltShape.test(token.value.trim()))
@@ -47,15 +82,11 @@ function clearToken() {
     .catch((e) => fail(e, 'Could not remove the token'))
 }
 
-function setAuto(v: boolean) {
-  st.autoUpdate = v
-  toast({ title: v ? 'Auto update is on' : 'Auto update is off', body: v ? 'SteamCMD checks for an update every time the server starts' : 'The server starts on the build it has' })
-}
+const setAuto = (v: boolean) => put({ autoUpdate: v }, v ? 'Auto update is on' : 'Auto update is off', v ? 'SteamCMD checks for an update every time the server starts.' : 'the server starts on the build it has.')
 
 function setBranch(v: string | undefined) {
   if (!v || v === st.branch) return
-  st.branch = v
-  toast({ title: `Switched to ${game.value.branches.find((b) => b.value === v)?.label}`, body: 'The next start downloads that branch' })
+  put({ branch: v }, `Switched to ${game.value.branches.find((b) => b.value === v)?.label ?? v}`, 'the next start downloads that branch.')
 }
 </script>
 
@@ -98,22 +129,22 @@ function setBranch(v: string | undefined) {
       </template>
 
 
-      <div class="divide-y divide-line">
+      <p v-if="stateErr" class="flex flex-wrap items-center gap-2 px-4 py-3.5 text-[13px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ stateErr }}</span><button class="btn btn-quiet h-8" @click="load">Try again</button></p>
+      <div v-else class="divide-y divide-line">
         <label class="flex cursor-pointer items-center gap-4 px-4 py-3.5">
           <span class="min-w-0 flex-1">
             <span class="block text-[13px] font-medium">Update on start</span>
             <span class="block text-[12.5px] text-ink-2">Checks Steam every time the server starts, which adds a few seconds</span>
           </span>
-          <Toggle :model-value="st.autoUpdate" @update:model-value="setAuto" />
+          <Toggle :model-value="st.autoUpdate" :disabled="!ready || saving || !can('settings.game')" @update:model-value="setAuto" />
         </label>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
           <span class="min-w-[200px] flex-1">
             <span class="block text-[13px] font-medium">Branch</span>
             <span class="block text-[12.5px] text-ink-2">Beta branches get updates early. Players need the same branch</span>
           </span>
-          <Select :model-value="st.branch" class="w-full sm:w-[220px]" align="right" :options="game.branches" @update:model-value="setBranch" />
+          <Select :model-value="st.branch" :disabled="!ready || saving || !can('settings.game')" class="w-full sm:w-[220px]" align="right" :options="game.branches" @update:model-value="setBranch" />
         </div>
-        <div class="flex items-center gap-2 px-4 py-3.5 text-[12.5px] text-ink-2"><Ico name="info" class="shrink-0 text-[14px]" />Checking for new builds, updating and validating files from the panel is not available yet.</div>
       </div>
     </Panel>
 

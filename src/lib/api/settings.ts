@@ -1,8 +1,8 @@
-import { reactive, watch, type WatchSource } from 'vue'
+import { reactive } from 'vue'
 import { currentId, serverById, servers } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
-import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server } from './contract'
+import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server, type TemplateChoice } from './contract'
 import { user } from './session'
 
 const s = (id = currentId.value) => `/servers/${encodeURIComponent(id)}`
@@ -16,11 +16,11 @@ export type People = { owner: { id: string; username: string; email: string } | 
 export type Secret = { key: string; label: string; set: boolean; updatedAt: string | null; variable: string | null }
 export type SecretKey = 'gslt' | 'cfx_license' | 'rcon_password' | 'rustmaps_key' | 'companion_token' | 'steam_web_key' | 'curseforge_key'
 export type StateKey = 'geyser' | 'steam' | 'cfx' | 'workshop' | 'rust' | 'performance'
+export type StateSaved = { key: string; value: Record<string, unknown>; variables?: string[]; applied?: Record<string, string | null>; synced?: boolean }
 export type SplitLimits = { memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; ports: number }
 export type SplitChild = { id: string; uuid: string; name: string; game: string; software: string; status: string; limits: SplitLimits }
 export type ImportRun = { id: string; url: string | null; profile: string | null; targetDir: string; status: string; bytesDone: number; bytesTotal: number | null; error: string | null; startedAt: string | null; finishedAt: string | null }
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
-export type Template = { id: string; game: string; software: string; name: string }
 
 export const settingsApi = {
   rename: (b: { name?: string; description?: string; icon?: string | null }) => api.patch<{ name: string; description: string; icon: string | null }>(`${s()}/settings`, b),
@@ -49,7 +49,7 @@ export const settingsApi = {
   setSecret: (key: SecretKey, value: string) => api.put<Secret>(`${s()}/secrets/${key}`, { value }),
   clearSecret: (key: SecretKey) => api.del<void>(`${s()}/secrets/${key}`),
   getState: (key: StateKey, id?: string) => api.get<{ key: string; value: Record<string, unknown> | null; updatedAt: string | null }>(`${s(id)}/game-state/${key}`),
-  putState: (key: StateKey, value: Record<string, unknown>, id?: string) => api.put<{ key: string; value: Record<string, unknown> }>(`${s(id)}/game-state/${key}`, { value }),
+  putState: (key: StateKey, value: Record<string, unknown>, id?: string) => api.put<StateSaved>(`${s(id)}/game-state/${key}`, { value }),
   switchGame: (b: { template: string; keepFiles: boolean; backupFirst: boolean; version?: string }) => api.post<{ status: string; game: string; software: string; task?: string }>(`${s()}/game`, b),
   split: (b: { name: string; memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; template?: string }) => api.post<{ child: SplitChild; parent: SplitLimits }>(`${s()}/split`, b),
   merge: (child: string) => api.del<{ parent: SplitLimits }>(`${s()}/split/${encodeURIComponent(child)}`),
@@ -62,7 +62,6 @@ export const settingsApi = {
   deploys: (repo?: string) => api.get<{ items: Deploy[] }>(`${s()}/github/deploys`, { repo }),
   remove: (id = currentId.value) => api.del<void>(s(id)),
   detail: (id = currentId.value) => api.get<Server>(s(id)),
-  templates: () => api.get<(Template & Record<string, unknown>)[]>('/admin/templates'),
 }
 
 export const importsApi = {
@@ -203,7 +202,6 @@ export const presets = {
 
 type Bag = Record<string, unknown>
 const states = reactive<Record<string, { value: Bag; loaded: boolean; error: string }>>({})
-const pending = new Map<string, ReturnType<typeof setTimeout>>()
 const inflight = new Map<string, Promise<Bag>>()
 
 const slot = (key: StateKey, id = currentId.value) => `${id}:${key}`
@@ -227,41 +225,20 @@ export function loadState(key: StateKey, id = currentId.value): Promise<Bag> {
   return p
 }
 
-export async function patchState(key: StateKey, part: Bag, id = currentId.value) {
-  const k = slot(key, id)
-  try {
-    await loadState(key, id)
-  } catch (e) {
-    return fail(e, 'Could not save that setting')
-  }
-  const cur = states[k]!
-  cur.value = { ...cur.value, ...JSON.parse(JSON.stringify(part)) }
-  clearTimeout(pending.get(k))
-  pending.set(
-    k,
-    setTimeout(() => {
-      pending.delete(k)
-      settingsApi.putState(key, cur.value, id).catch((e) => fail(e, 'Could not save that setting'))
-    }, 500),
-  )
+export async function saveState(key: StateKey, ns: string, value: Bag, id = currentId.value): Promise<StateSaved> {
+  const was = await loadState(key, id)
+  const next = { ...was, [ns]: { ...((was[ns] as Bag | undefined) ?? {}), ...value } }
+  const r = await settingsApi.putState(key, next, id)
+  states[slot(key, id)] = { value: next, loaded: true, error: '' }
+  return r
 }
 
-export function bindState<T extends object>(key: StateKey, ns: string, target: () => T | undefined, fields: (keyof T)[]) {
-  const id = currentId.value
-  let ready = false
-  const snap = () => {
-    const t = target()
-    return t ? Object.fromEntries(fields.map((f) => [f, (t as Record<string, unknown>)[f as string]])) : null
-  }
-  loadState(key, id)
-    .then((v) => {
-      const saved = v[ns] as Bag | undefined
-      const t = target()
-      if (saved && t) for (const f of fields) if ((f as string) in saved) (t as Record<string, unknown>)[f as string] = saved[f as string]
-    })
-    .catch(() => {})
-    .finally(() => setTimeout(() => (ready = true)))
-  watch(snap as WatchSource, (v) => ready && v && patchState(key, { [ns]: v }, id), { deep: true })
+export const nsOf = async (key: StateKey, ns: string, id = currentId.value) => ((await loadState(key, id))[ns] ?? {}) as Bag
+
+export function savedText(r: StateSaved, field: string, does: string) {
+  if (r.applied && r.applied[field] === null) return "This server's template has no setting for it, so nothing changes until an admin adds one."
+  if (r.synced === false) return `The node is away. It gets this when it is back, and ${does}`
+  return does[0]!.toUpperCase() + does.slice(1)
 }
 
 const secretCache = reactive<Record<string, Secret[]>>({})
@@ -294,12 +271,12 @@ export async function clearSecret(key: SecretKey) {
   if (x) x.set = false
 }
 
-let templateList: Template[] | null = null
+let templateList: Promise<TemplateChoice[]> | null = null
 
-export async function templateFor(game: string, software: string) {
-  if (!user.value?.admin) throw new ApiError(403, 'no_templates', 'Only an admin can see which templates this panel has, so ask an admin to switch it for you.')
-  templateList ??= (await settingsApi.templates()).map((t) => ({ id: t.id, game: t.game, software: t.software, name: t.name }))
-  const exact = templateList.find((t) => t.game === game && t.software === software) ?? templateList.find((t) => t.game === game)
-  if (!exact) throw new ApiError(404, 'no_template', 'This panel has no template for that game yet. Ask an admin to import one.')
-  return exact
+export function templates(): Promise<TemplateChoice[]> {
+  templateList ??= api.get<TemplateChoice[]>('/templates').catch((e) => {
+    templateList = null
+    throw e
+  })
+  return templateList
 }

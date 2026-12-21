@@ -1,32 +1,68 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
-import { current, currentId } from '../../lib/app/data'
+import { currentId } from '../../lib/app/data'
+import { state } from '../../lib/runtime'
+import { isMissing } from '../../lib/api/files'
+import { onBack } from '../../lib/api/health'
 import { licenseShape } from '../../lib/fivem'
 import { filesApi } from '../../lib/api/server'
 import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
-import { bindState, can, clearSecret, errorText, fail, loadSecrets, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
 
 const keyErr = ref('')
 const busy = ref(false)
 const fivem = reactive({ txadmin: false, database: null as string | null })
 const hasKey = computed(() => !!secretOf('cfx_license')?.set)
-const liveDbs = ref<{ value: string; label: string }[]>([])
-onMounted(() => {
+const server = currentId.value
+const dbOptions = ref<{ value: string; label: string }[]>([])
+const ready = ref(false)
+const stateErr = ref('')
+async function load() {
+  stateErr.value = ''
   loadSecrets().catch((e) => (keyErr.value = errorText(e)))
-  settingsApi
-    .databases()
-    .then((r) => (liveDbs.value = r.items.map((d) => ({ value: d.name, label: d.name }))))
-    .catch(() => {})
-})
-bindState('cfx', 'fivem', () => fivem, ['txadmin', 'database'])
-const dbOptions = computed(() => liveDbs.value)
+  if (can('databases.read'))
+    settingsApi
+      .databases()
+      .then((r) => (dbOptions.value = r.items.map((d) => ({ value: d.name, label: d.name }))))
+      .catch(() => {})
+  try {
+    const v = await nsOf('cfx', 'fivem', server)
+    fivem.txadmin = v.txadmin === true
+    fivem.database = typeof v.database === 'string' ? v.database : null
+    db.value = fivem.database ?? undefined
+    ready.value = true
+  } catch (e) {
+    stateErr.value = errorText(e)
+  }
+}
+onMounted(load)
+onBack(() => !ready.value && load())
+
+const saving = ref(false)
+async function put(next: Partial<typeof fivem>, title: string, does: string) {
+  if (saving.value) return
+  const was = { ...fivem }
+  Object.assign(fivem, next)
+  saving.value = true
+  try {
+    const field = Object.keys(next)[0]!
+    const r = await saveState('cfx', 'fivem', { [field]: fivem[field as keyof typeof fivem] }, server)
+    const none = r.applied?.[field] === null
+    toast({ title: none ? 'Saved, but it does nothing yet' : title, body: savedText(r, field, does), tone: none ? 'info' : undefined }, none ? 6000 : 4200)
+  } catch (e) {
+    Object.assign(fivem, was)
+    fail(e, 'Could not save that setting')
+  } finally {
+    saving.value = false
+  }
+}
 
 const key = ref('')
 const keyOk = computed(() => licenseShape.test(key.value.trim()))
@@ -45,18 +81,11 @@ async function saveKey() {
   }
 }
 
-function setTx(v: boolean) {
-  fivem.txadmin = v
-  toast({ title: v ? 'txAdmin turned on' : 'txAdmin turned off', body: v ? 'The console shows a PIN on the next start' : 'The server starts with plain FXServer' })
-}
+const setTx = (v: boolean) => put({ txadmin: v }, v ? 'txAdmin is on' : 'txAdmin is off', v ? 'the console shows a PIN on the next start.' : 'the server starts without it next time.')
 
 const db = ref<string | undefined>(undefined)
-watch(() => fivem.database, (d) => (db.value ??= d ?? undefined))
-function link() {
-  if (!db.value) return
-  fivem.database = db.value
-  toast({ title: `Linked ${db.value}`, body: 'Point mysql_connection_string in server.cfg at it if your framework does not pick it up.' })
-}
+const link = () => db.value && put({ database: db.value }, `Linked ${db.value}`, 'the server connects to it from the next start.')
+const unlink = () => put({ database: null }, 'Database unlinked', 'the server stops using it from the next start. The database itself stays.')
 
 function removeKey() {
   clearSecret('cfx_license')
@@ -64,19 +93,20 @@ function removeKey() {
     .catch((e) => fail(e, 'Could not remove the key'))
 }
 
-const offline = computed(() => current().power === 'offline')
+const offline = computed(() => state.power === 'offline')
 const clearing = ref(false)
 function clear() {
   clearing.value = false
   filesApi
-    .remove(currentId.value, '/', ['cache'])
+    .remove(server, '/', ['cache'])
     .then(() => toast({ title: 'Cache cleared', body: 'Files rebuild on the next start, which takes a little longer' }))
-    .catch((e) => fail(e, 'Could not clear the cache'))
+    .catch((e) => (isMissing(e) ? toast({ title: 'The cache is empty already', tone: 'info' }) : fail(e, 'Could not clear the cache')))
 }
 </script>
 
 <template>
   <div class="grid gap-4">
+    <p v-if="stateErr" class="flex flex-wrap items-center gap-2 text-[13px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ stateErr }}</span><button class="btn btn-quiet h-8" @click="load">Try again</button></p>
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">License key</h2>
@@ -111,7 +141,7 @@ function clear() {
             <span class="block text-[13px] font-medium">Start with txAdmin</span>
             <span class="block text-[12.5px] text-ink-3">The first start prints a PIN in the console to set it up</span>
           </span>
-          <Toggle :model-value="fivem.txadmin" @update:model-value="setTx" />
+          <Toggle :model-value="fivem.txadmin" :disabled="!ready || saving || !can('settings.game')" @update:model-value="setTx" />
         </label>
       </div>
     </Panel>
@@ -123,7 +153,8 @@ function clear() {
       </template>
       <div class="flex flex-wrap items-center gap-2 px-4 py-3.5">
         <Select v-model="db" class="min-w-[240px] flex-1" placeholder="Choose a database" :options="dbOptions" mono />
-        <button class="btn btn-quiet" :disabled="!db" @click="link">{{ fivem.database === db ? 'Link again' : 'Link' }}</button>
+        <button class="btn btn-quiet" :disabled="!db || db === fivem.database || !ready || saving || !can('settings.game')" @click="link">Link</button>
+        <button v-if="fivem.database" class="btn btn-quiet" :disabled="!ready || saving || !can('settings.game')" @click="unlink">Unlink</button>
       </div>
       <p class="border-t border-line px-4 py-3 text-[12.5px] leading-[19px] text-ink-3">
         <template v-if="fivem.database">Linked to <span class="font-mono text-ink-2">{{ fivem.database }}</span>.</template>
@@ -148,7 +179,7 @@ function clear() {
             <span class="block text-[13px] font-medium">Clear the cache</span>
             <span class="block text-[12.5px] text-ink-3">{{ offline ? 'Fixes stale streamed files and odd resource errors' : 'Stop the server first' }}</span>
           </span>
-          <button class="btn btn-quiet text-bad" :disabled="!offline" @click="clearing = true"><Ico name="trash" class="text-[14px]" />Clear</button>
+          <button class="btn btn-quiet text-bad" :disabled="!offline || !can('files.delete')" @click="clearing = true"><Ico name="trash" class="text-[14px]" />Clear</button>
         </div>
       </div>
     </Panel>
