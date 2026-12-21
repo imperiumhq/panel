@@ -60,7 +60,7 @@ export const settingsApi = {
   deploy: (id: string) => api.post<Deploy>(`${s()}/github/${id}/deploy`),
   newSecret: (id: string) => api.post<{ secret: string }>(`${s()}/github/${id}/secret`),
   deploys: (repo?: string) => api.get<{ items: Deploy[] }>(`${s()}/github/deploys`, { repo }),
-  remove: (id = currentId.value) => api.del<void>(s(id)),
+  remove: (id = currentId.value, force = false) => api.del<{ waiting?: unknown } | undefined>(`${s(id)}${force ? '?force=1' : ''}`),
   detail: (id = currentId.value) => api.get<Server>(s(id)),
 }
 
