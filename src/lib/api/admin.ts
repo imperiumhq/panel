@@ -601,17 +601,17 @@ function applySettings(s: ApiSettings) {
   Object.assign(settings.captcha, { on: s.captcha.enabled, site: s.captcha.siteKey, secret: mark(s.captcha.secret), sealed: s.captcha.secret.set })
 }
 
-const secretOut = (v: string, sealed: boolean) => (v === SET && sealed ? { set: true } : v === '' ? null : v)
+const secretOut = (v: string) => (v === SET ? { set: true } : v === '' ? null : v)
 
 export function settingsBody() {
   const s = settings
   return {
     general: { name: s.name, url: s.url },
     branding: { logo: s.logo, favicon: s.favicon, theme: s.theme },
-    mail: { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: secretOut(s.mail.password, s.mail.passwordSealed), key: secretOut(s.mail.key, s.mail.sealed) },
+    mail: { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: secretOut(s.mail.password), key: secretOut(s.mail.key) },
     registration: s.signups,
-    oauth: Object.fromEntries((['discord', 'github', 'google'] as const).map((p) => [p, { enabled: s.oauth[p].on, clientId: s.oauth[p].id, secret: secretOut(s.oauth[p].secret, s.oauth[p].sealed) }])),
-    captcha: { enabled: s.captcha.on, siteKey: s.captcha.site, secret: secretOut(s.captcha.secret, s.captcha.sealed) },
+    oauth: Object.fromEntries((['discord', 'github', 'google'] as const).map((p) => [p, { enabled: s.oauth[p].on, clientId: s.oauth[p].id, secret: secretOut(s.oauth[p].secret) }])),
+    captcha: { enabled: s.captcha.on, siteKey: s.captcha.site, secret: secretOut(s.captcha.secret) },
   }
 }
 
