@@ -596,7 +596,7 @@ function applySettings(s: ApiSettings) {
     favicon: s.branding.favicon,
     signups: s.registration,
   })
-  Object.assign(settings.mail, { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: mark(s.mail.password), key: mark(s.mail.key), sealed: s.mail.password.set || s.mail.key.set })
+  Object.assign(settings.mail, { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: mark(s.mail.password), passwordSealed: s.mail.password.set, key: mark(s.mail.key), sealed: s.mail.key.set })
   for (const p of ['discord', 'github', 'google'] as const) Object.assign(settings.oauth[p], { on: s.oauth[p].enabled, id: s.oauth[p].clientId, secret: mark(s.oauth[p].secret), sealed: s.oauth[p].secret.set })
   Object.assign(settings.captcha, { on: s.captcha.enabled, site: s.captcha.siteKey, secret: mark(s.captcha.secret), sealed: s.captcha.secret.set })
 }
@@ -608,7 +608,7 @@ export function settingsBody() {
   return {
     general: { name: s.name, url: s.url },
     branding: { logo: s.logo, favicon: s.favicon, theme: s.theme },
-    mail: { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: secretOut(s.mail.password, s.mail.sealed), key: secretOut(s.mail.key, s.mail.sealed) },
+    mail: { provider: s.mail.provider, from: s.mail.from, replyTo: s.mail.replyTo, host: s.mail.host, port: s.mail.port, user: s.mail.user, secure: s.mail.secure, password: secretOut(s.mail.password, s.mail.passwordSealed), key: secretOut(s.mail.key, s.mail.sealed) },
     registration: s.signups,
     oauth: Object.fromEntries((['discord', 'github', 'google'] as const).map((p) => [p, { enabled: s.oauth[p].on, clientId: s.oauth[p].id, secret: secretOut(s.oauth[p].secret, s.oauth[p].sealed) }])),
     captcha: { enabled: s.captcha.on, siteKey: s.captcha.site, secret: secretOut(s.captcha.secret, s.captcha.sealed) },

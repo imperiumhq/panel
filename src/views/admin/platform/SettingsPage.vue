@@ -300,7 +300,7 @@ async function testMail() {
                     <Row label="Sign in">
                       <div class="grid gap-2 sm:grid-cols-2">
                         <input v-model="d.s.mail.user" class="field h-9 font-mono text-[12.5px]" spellcheck="false" />
-                        <Sealed v-model="d.s.mail.password" v-model:sealed="d.s.mail.sealed" class="h-9" />
+                        <Sealed v-model="d.s.mail.password" v-model:sealed="d.s.mail.passwordSealed" class="h-9" />
                       </div>
                     </Row>
                   </template>
@@ -316,7 +316,7 @@ async function testMail() {
                   <div v-if="testing === 'ok' || testing === 'bad'" class="flex items-start gap-3 border-t border-line px-4 py-3 text-[12.5px]">
                     <Ico :name="testing === 'ok' ? 'check' : 'warning'" class="mt-px text-[14px]" :class="testing === 'ok' ? 'text-good' : 'text-bad'" />
                     <span v-if="testing === 'ok'"><span class="font-medium">Sent.</span><span class="text-ink-2">{{ ` It should reach ${testTo} within a minute. Check spam if it doesn’t.` }}</span></span>
-                    <span v-else><span class="font-medium">It didn’t go out.</span><span class="text-ink-2"> Check the provider details, save, then try again.</span></span>
+                    <span v-else><span class="font-medium">It didn’t go out.</span><span class="text-ink-2"> Check the mail settings, save, then try again.</span></span>
                   </div>
                 </Transition>
                 <template #foot><span class="pl-2 text-[12px] text-ink-3">Tests use the saved settings. Save first if you changed them.</span></template>

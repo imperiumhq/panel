@@ -189,6 +189,6 @@ export const settings = reactive({
     google: { on: false, id: '', secret: '', sealed: false },
   },
   signups: 'off' as 'open' | 'invite' | 'off',
-  mail: { provider: 'smtp' as 'smtp' | 'resend', from: '', replyTo: '', host: '', port: 587, user: '', secure: 'starttls', password: '', key: '', sealed: false },
+  mail: { provider: 'smtp' as 'smtp' | 'resend', from: '', replyTo: '', host: '', port: 587, user: '', secure: 'starttls', password: '', passwordSealed: false, key: '', sealed: false },
   captcha: { on: false, site: '', secret: '', sealed: false },
 })
