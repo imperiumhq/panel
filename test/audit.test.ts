@@ -16,7 +16,7 @@ test('the panel itself and deleted people are named', () => {
 })
 
 test('actions without words still read like words', () => {
-  assert.equal(textOf('api_keys.create'), 'create (api keys)')
+  assert.equal(textOf('odd_things.create'), 'create (odd things)')
   assert.equal(textOf('odd'), 'changed (odd)')
   assert.equal(kindOf('api_keys.create'), 'settings')
   assert.equal(kindOf('locations.replace'), 'nodes')
