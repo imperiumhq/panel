@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import Bone from '../components/skel/Bone.vue'
-import Line from '../components/skel/Line.vue'
+import Rows from '../components/skel/Rows.vue'
 import Loaded from '../components/skel/Loaded.vue'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../components/Ico.vue'
 import Empty from '../components/ui/Empty.vue'
 import Head from '../components/ui/Head.vue'
@@ -11,8 +10,13 @@ import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
 import Select from '../components/ui/Select.vue'
 import { initials, type Act, type ActKind } from '../lib/server'
-import { activityState, loadActivity } from '../lib/api/activity'
+import { activityState, loadActivity, wholeLog } from '../lib/api/activity'
+import { message } from '../lib/api/client'
+import { onBack } from '../lib/api/health'
+import { current, currentId } from '../lib/app/data'
+import { saveText } from '../lib/save'
 import { toast } from '../lib/toast'
+import Copy from '../components/cross/Copy.vue'
 
 type Filter = 'all' | 'power' | 'files' | 'console' | 'players' | 'access'
 const kind = ref<Filter>('all')
@@ -22,14 +26,23 @@ const open = ref<number[]>([])
 const activity = reactive<Act[]>([...activityState.items])
 watch(() => activityState.items, (v) => activity.splice(0, activity.length, ...v))
 loadActivity()
+onBack(() => activityState.error && loadActivity())
 
-function boxH(a: Act) {
-  const d = a.detail
-  if (!d) return 0
-  let h = 0
-  if (d.lines) h += (a.kind === 'files' && d.lines.some((l) => l.t === ' ') ? 36 : 0) + 8 + d.lines.length * 22
-  if (d.command) h += (d.lines ? 8 : 0) + 40
-  return h
+const exported = ref<number | null>(null)
+let left = false
+onBeforeUnmount(() => (left = true))
+async function exportAll() {
+  if (exported.value !== null) return
+  exported.value = 0
+  const name = current().name.replace(/[^\w.-]+/g, '-')
+  try {
+    const csv = await wholeLog(currentId.value, (n) => (exported.value = n), () => left)
+    if (!left) saveText(`${name}-activity-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv')
+  } catch (e) {
+    toast({ title: 'Could not export the log', body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    exported.value = null
+  }
 }
 
 const icons: Record<ActKind, IconRole> = { power: 'restart', files: 'file', console: 'console', backups: 'backups', users: 'users', settings: 'settings', players: 'players' }
@@ -53,7 +66,7 @@ const shown = computed(() => {
 })
 
 const now = new Date()
-const when = (a: Act) => new Date(now.getTime() - a.at * 60_000)
+const when = (a: Act) => new Date(a.t)
 const time = (a: Act) => when(a).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 const groups = computed(() => {
@@ -105,45 +118,18 @@ const counts = computed(() => ({
     </template>
     <template #actions>
       <Select v-model="who" class="w-[164px]" :menu-width="240" :options="people" />
-      <label class="field field-wrap w-52 text-ink-3">
+      <label class="field field-wrap min-w-0 flex-1 text-ink-3 sm:w-52 sm:flex-none">
         <Ico name="search" class="text-[14px]" />
         <input v-model="query" placeholder="Search files, commands" class="text-ink placeholder:text-ink-3" />
       </label>
     </template>
 
-    <Loaded>
-      <template #skeleton>
-        <div v-for="(g, gi) in groups" :key="g.name">
-          <div class="flex items-baseline gap-2 border-b border-line px-4 pb-1.5 text-[12px]" :class="gi ? 'border-t pt-4' : 'pt-2.5'">
-            <Line class="w-20" />
-          </div>
-          <div class="divide-y divide-line">
-            <div v-for="(a, i) in g.items" :key="a.id">
-            <div class="grid min-h-[52px] grid-cols-[48px_20px_minmax(0,1fr)_auto] items-center gap-3 px-4 text-[13px]">
-              <Line class="w-10 text-[12px]" />
-              <Bone class="size-4" />
-              <span class="flex min-w-0 items-center gap-2.5">
-                <Bone class="size-[22px] shrink-0" />
-                <Line :style="{ width: `${30 + ((a.id * 7 + i * 31) % 40)}%` }" />
-              </span>
-              <span class="w-3.5" />
-            </div>
-            <div v-if="open.includes(a.id) && a.detail" class="pb-4 pl-[99px] pr-4">
-              <Bone v-if="boxH(a)" class="w-full !rounded-[var(--r-inner)]" :style="{ height: `${boxH(a)}px` }" />
-              <div v-if="a.detail.meta || a.ip" class="relative mt-2.5 flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
-                <span v-for="[k, v] in a.detail.meta ?? []" :key="k" class="invisible">{{ k }} <span class="num">{{ v }}</span></span>
-                <span v-if="a.ip" class="invisible">From <span class="num font-mono">{{ a.ip }}</span></span>
-                <span class="absolute inset-x-0 top-0 flex h-[18px] items-center"><Bone class="h-2 w-3/5" /></span>
-              </div>
-            </div>
-            </div>
-          </div>
-        </div>
-      </template>
+    <Loaded :until="activity.length > 0 || !!activityState.error || (!activityState.loading && activityState.server === currentId)">
+      <template #skeleton><Rows :n="8" /></template>
     <Empty v-if="activityState.error && !groups.length" title="Can't load activity" :body="activityState.error">
       <button class="btn btn-quiet" :disabled="activityState.loading" @click="loadActivity()"><Ico name="restart" class="text-[15px]" />Try again</button>
     </Empty>
-    <Empty v-else-if="!groups.length" :title="query ? `Nothing matches “${query}”` : 'Nothing here yet'" body="Try another filter, or look further back by exporting the full log." />
+    <Empty v-else-if="!groups.length" :title="query ? `Nothing matches “${query}”` : 'Nothing here yet'" :body="activityState.next ? 'Try another filter, or load older entries below.' : 'What people do on this server shows up here.'" />
     <div v-for="(g, gi) in groups" :key="g.name">
       <div class="flex items-baseline gap-2 border-b border-line px-4 pb-1.5 text-[12px] font-medium text-ink-3" :class="gi ? 'border-t pt-4' : 'pt-2.5'">
         {{ g.name }}
@@ -151,7 +137,7 @@ const counts = computed(() => ({
       </div>
       <div class="divide-y divide-line">
         <div v-for="a in g.items" :key="a.id">
-          <button class="group grid min-h-[52px] w-full grid-cols-[48px_20px_minmax(0,1fr)_auto] items-center gap-3 px-4 text-left text-[13px] transition-colors hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="a.detail && toggle(a.id)">
+          <button class="group grid min-h-[52px] w-full grid-cols-[40px_18px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 text-left sm:grid-cols-[48px_20px_minmax(0,1fr)_auto] sm:gap-3 sm:px-4 text-[13px] transition-colors hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" :aria-expanded="a.detail ? open.includes(a.id) : undefined" @click="a.detail && toggle(a.id)">
             <span class="num font-mono text-[12px] text-ink-3">{{ time(a) }}</span>
             <Ico :name="icons[a.kind]" class="text-[15px] text-ink-3" />
             <span class="flex min-w-0 items-center gap-2.5">
@@ -171,7 +157,7 @@ const counts = computed(() => ({
           </button>
           <div class="grid transition-[grid-template-rows] duration-300 ease-[var(--ease-out-soft)]" :class="open.includes(a.id) && a.detail ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'">
             <div class="overflow-hidden">
-              <div v-if="a.detail" class="pb-4 pl-[99px] pr-4">
+              <div v-if="a.detail" class="pb-4 pl-4 pr-4 sm:pl-[99px]">
                 <div v-if="a.detail.lines" class="overflow-hidden rounded-[var(--r-inner)] bg-ground font-mono text-[12px] leading-[22px] shadow-[0_0_0_1px_var(--color-line)]">
                   <div v-if="a.kind === 'files' && a.detail.lines.some((l) => l.t === ' ')" class="flex h-9 items-center gap-2 border-b border-line px-3 text-[12px]">
                     <span class="text-ink-3">{{ parts(a.text).path.split('/').slice(0, -1).join('/') }}/</span><span class="-ml-2">{{ parts(a.text).path.split('/').at(-1) }}</span>
@@ -193,7 +179,7 @@ const counts = computed(() => ({
                 <div v-if="a.detail.command" class="flex items-center gap-2 rounded-[var(--r-inner)] bg-ground py-2 pl-3 pr-1.5 font-mono text-[12px] shadow-[0_0_0_1px_var(--color-line)]" :class="a.detail.lines && 'mt-2'">
                   <span class="text-ink-3">{{ a.kind === 'power' ? '!' : '/' }}</span>
                   <span class="min-w-0 flex-1 truncate" :class="a.kind === 'power' && 'text-bad'">{{ a.detail.command }}</span>
-                  <button class="icon-btn size-6" title="Copy" @click.stop="toast({ title: 'Copied' })"><Ico name="copy" class="text-[13px]" /></button>
+                  <Copy :text="a.detail.command" />
                 </div>
                 <div v-if="a.detail.meta || a.ip" class="mt-2.5 flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
                   <span v-for="[k, v] in a.detail.meta ?? []" :key="k"><span class="text-ink-3">{{ k }}</span> <span class="num text-ink-2">{{ v }}</span></span>
@@ -205,10 +191,12 @@ const counts = computed(() => ({
         </div>
       </div>
     </div>
+    <p v-if="activityState.error && groups.length" class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-[12.5px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ activityState.error }}</span></p>
     </Loaded>
     <template #foot>
-      <span class="pl-2 text-[12px] text-ink-3">Kept for 90 days</span>
-      <button class="btn btn-quiet ml-auto h-8" @click="toast({ title: 'Exporting the log', body: 'A CSV with everything from the last 90 days.' })"><Ico name="download" class="text-[14px]" />Export</button>
+      <span class="num pl-2 text-[12px] text-ink-2">{{ activity.length }} {{ activity.length === 1 ? 'entry' : 'entries' }} loaded{{ activityState.next ? '' : ', that is everything' }}</span>
+      <button v-if="activityState.next" class="btn btn-quiet ml-auto h-8" :disabled="activityState.loading" @click="loadActivity(true)">{{ activityState.loading ? 'Loading' : 'Load older' }}</button>
+      <button class="btn btn-quiet h-8" :class="!activityState.next && 'ml-auto'" :disabled="exported !== null || !activity.length" @click="exportAll"><Ico name="download" class="text-[14px]" />{{ exported === null ? 'Export' : `Exporting ${exported}` }}</button>
     </template>
   </Panel>
 </template>

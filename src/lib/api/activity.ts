@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { currentId } from '../app/data'
+import { toCsv } from '../csv'
 import type { Act, ActKind } from '../server'
 import { message } from './client'
 import type { Activity } from './contract'
@@ -80,6 +81,7 @@ function toAct(a: Activity): Act {
   return {
     id: Number(a.id),
     at: Math.max(0, Math.round((Date.now() - new Date(a.at).getTime()) / 60_000)),
+    t: new Date(a.at).getTime(),
     who,
     kind,
     text: subject ? `${base} ${subject}` : base,
@@ -102,11 +104,38 @@ export async function loadActivity(more = false) {
     const r = await activityApi.list(id, more ? (activityState.next ?? undefined) : undefined)
     if (activityState.server !== id) return
     const items = r.items.map(toAct)
-    activityState.items = more ? [...activityState.items, ...items] : items
-    activityState.next = r.next
+    if (more || !activityState.items.length) {
+      activityState.items = more ? [...activityState.items, ...items] : items
+      activityState.next = r.next
+    } else {
+      const known = new Set(activityState.items.map((x) => x.id))
+      const fresh = items.filter((x) => !known.has(x.id))
+      if (fresh.length === items.length) {
+        activityState.items = items
+        activityState.next = r.next
+      } else activityState.items = [...fresh, ...activityState.items]
+    }
   } catch (e) {
     if (activityState.server === id) activityState.error = message(e)
   } finally {
     if (activityState.server === id) activityState.loading = false
   }
+}
+
+const MOST = 20_000
+
+export async function wholeLog(id: string, onCount: (n: number) => void, stopped: () => boolean) {
+  const rows: Activity[] = []
+  let before: string | undefined
+  while (!stopped() && rows.length < MOST) {
+    const r = await activityApi.list(id, before)
+    rows.push(...r.items)
+    onCount(rows.length)
+    if (!r.next) break
+    before = r.next
+  }
+  return toCsv(
+    ['Time (UTC)', 'Who', 'What', 'Event', 'Subject', 'Details', 'IP'],
+    rows.map((a) => [a.at, a.actor?.name ?? 'Imperium', words[a.event] ?? fallback(a.event), a.event, a.subject, Object.keys(a.properties ?? {}).length ? JSON.stringify(a.properties) : '', a.ip]),
+  )
 }
