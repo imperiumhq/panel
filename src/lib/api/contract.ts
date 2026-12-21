@@ -61,9 +61,10 @@ export type PersonLimits = Record<LimitKey, number>
 export type PersonUsage = Record<LimitKey, number>
 export type MyLimits = { canCreate: boolean; staff: boolean; limits: PersonLimits; used: PersonUsage }
 export type UserLimits = { defaults: PersonLimits; own: Record<LimitKey, number | null>; used: PersonUsage; staff: boolean }
-export type NotificationPref = { event: 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node'; email: boolean; push: boolean; discord: boolean }
+export type NoticeKind = 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node' | 'plugin'
+export type NotificationPref = { event: NoticeKind; email: boolean; push: boolean; discord: boolean }
 export type QuietHours = { from: string; to: string; tz: string }
-export type NotificationSettings = { prefs: NotificationPref[]; webhookUrl: string | null; quietHours: QuietHours | null; weeklySummary: boolean }
+export type NotificationSettings = { prefs: NotificationPref[]; email: { ready: boolean; reason: 'off' | 'unverified' | null }; discord: { set: boolean; error: string | null }; quietHours: QuietHours | null }
 
 export type ServerCard = {
   id: Id
@@ -276,10 +277,10 @@ export type CustomizeValues = {
 }
 export type CustomizePolicy = { enabled: boolean; version: number; groups: Record<CustomizeGroup, boolean>; values: CustomizeValues; themes: string[] }
 export type CustomizeReset = CustomizePolicy & { cleared: number }
-export type Branding = { name: string; logoUrl: string | null; accent: string | null; hideAttribution: boolean; login: LoginLook; customize: CustomizePolicy }
+export type Branding = { name: string; logoUrl: string | null; faviconUrl: string | null; accent: string | null; hideAttribution: boolean; login: LoginLook; customize: CustomizePolicy }
 export type BrandingSettings = { name: string; logoUrl: string; accent: string; hideAttribution: boolean; hideAttributionLicensed: boolean; login: LoginLook }
 export type PublicServer = { name: string; game: string; status: 'online' | 'starting' | 'offline'; players: number | null }
-export type AuthMethods = { password: boolean; passkey: boolean; oauth: ('discord' | 'github' | 'google')[]; sso: { id: 'oidc' | 'saml'; name: string }[]; registration: 'open' | 'invite' | 'off'; setup: boolean }
+export type AuthMethods = { password: boolean; passkey: boolean; oauth: ('discord' | 'github' | 'google')[]; sso: { id: 'oidc' | 'saml'; name: string }[]; registration: 'open' | 'invite' | 'off'; setup: boolean; captcha: { siteKey: string } | null }
 
 export type UpdateChannel = 'stable' | 'beta'
 export type UpdateState = 'waiting' | 'running' | 'done' | 'failed' | 'rolled_back' | 'stuck' | 'restored'
@@ -361,3 +362,26 @@ export type AdminPlugin = (ClientPlugin | ClientTheme) & {
 export type PluginPolicy = { verifiedOnly: boolean; forced: boolean; revocations: { enabled: boolean; url: string | null; issuedAt: Time | null; checkedAt: Time | null; entries: number; error: string | null } }
 export type PluginList = { items: (ClientPlugin | ClientTheme | AdminPlugin)[]; theme: ClientTheme | null; policy?: PluginPolicy }
 export type PluginInstallResult = { plugin: AdminPlugin; update: boolean; addedPermissions: PluginPermission[]; review: { permissions: PluginPermission[]; network: string[]; signature: 'verified' | 'unverified' | 'invalid'; unverified: boolean; verification: PluginVerification } }
+
+export type AnnouncementTone = 'info' | 'warn' | 'bad'
+export type AnnouncementAudience = 'everyone' | 'servers' | 'staff'
+export type Announcement = { id: string; title: string; body: string; tone: AnnouncementTone; link: { label: string; url: string } | null; dismissible: boolean }
+export type AdminAnnouncement = Announcement & { audience: AnnouncementAudience; nodes: string[]; games: string[]; startsAt: string; endsAt: string | null; state: 'planned' | 'showing' | 'over'; dismissed: number; createdBy: string | null; createdAt: string }
+
+export type AdminDomains = { token: 'saved' | 'server' | null; zones: { zone: string; subdomains: number }[]; fromServer: boolean; failing: number }
+export type AdminSubdomain = { id: string; address: string; server: { id: string; name: string }; owner: string; state: 'waiting' | 'live' | 'failed'; error: string | null; changedAt: string }
+export type AdminCustomDomain = { id: string; domain: string; kind: 'game' | 'web'; server: { id: string; name: string }; owner: string; status: string; error: string | null; createdAt: string }
+
+export type AdminActivityKind = 'signin' | 'account' | 'server'
+export type AdminActivity = { id: string; kind: AdminActivityKind; event: string; subject: string; failed: boolean; actor: { id: string | null; name: string; kind: string }; server: { id: string; name: string } | null; properties: Record<string, unknown>; ip: string | null; at: string }
+
+export type AdminBackup = { id: string; name: string; server: { id: string; name: string }; owner: string; storage: string | null; bytes: number | null; state: 'running' | 'done' | 'failed'; stored: 'node' | 'storage' | 'sending' | 'stuck' | null; error: string | null; locked: boolean; source: string; createdAt: string }
+export type AdminBackupTotals = { count: number; bytes: number; failed: number; stuck: number }
+
+export const webhookEvents = ['server.created', 'server.installed', 'server.started', 'server.stopped', 'server.crashed', 'server.suspended', 'server.unsuspended', 'server.deleted', 'backup.finished', 'user.created', 'user.deleted', 'node.offline', 'node.online'] as const
+
+export type WebhookEvent = (typeof webhookEvents)[number]
+
+export type Webhook = { id: string; name: string; host: string; events: WebhookEvent[]; enabled: boolean; createdBy: string | null; createdAt: string; lastOkAt: string | null; failingSince: string | null; lastError: string | null; waiting: number }
+
+export type WebhookDelivery = { id: string; eventId: string; event: WebhookEvent | 'ping'; state: 'waiting' | 'sent' | 'failed'; tries: number; status: number | null; error: string | null; tookMs: number | null; nextAt: string | null; at: string; doneAt: string | null; payload: Record<string, unknown> }

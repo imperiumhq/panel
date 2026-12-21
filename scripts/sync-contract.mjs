@@ -11,5 +11,7 @@ const types = readFileSync(join(from, 'types.ts'), 'utf8')
   .replace(/^import type .*$\n?/gm, '')
   .trim()
 
-writeFileSync(to, `${permissions}\n\n${types}\n`)
+const more = ['platform', 'webhooks'].map((f) => readFileSync(join(from, `${f}.ts`), 'utf8').trim())
+
+writeFileSync(to, `${[permissions, types, ...more].join('\n\n')}\n`)
 console.log(`wrote ${to}`)
