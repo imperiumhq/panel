@@ -41,7 +41,7 @@ export const tab = computed(() => parts.value[3] ?? '')
 export const currentItem = computed<NavItem>(() => adminItems.value.find((i) => i.id === section.value) ?? pluginItem(section.value) ?? adminItems.value[0]!)
 export const currentGroup = computed(() => adminGroups.value.find((g) => g.items.some((i) => i.id === section.value)) ?? adminGroups.value[0]!)
 
-export const intent = reactive<{ status?: string; node?: string; owner?: string; invite?: boolean; add?: boolean }>({})
+export const intent = reactive<{ status?: string; node?: string; owner?: string; role?: string; invite?: boolean; add?: boolean }>({})
 
 export function goWith(to: string, i: typeof intent) {
   Object.assign(intent, i)

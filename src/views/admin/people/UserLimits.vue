@@ -8,6 +8,7 @@ import LimitField from './LimitField.vue'
 import { saveUserLimits, userLimits } from '../../../lib/api/admin-people'
 import { message } from '../../../lib/api/client'
 import type { LimitKey, UserLimits } from '../../../lib/api/contract'
+import { canAdmin } from '../../../lib/api/admin'
 import { amount, changes, limitRows } from '../../../lib/app/limits'
 import { toast } from '../../../lib/toast'
 
@@ -46,11 +47,11 @@ async function save() {
 </script>
 
 <template>
-  <Panel flush>
+  <Panel flush :lock="!!got && !canAdmin('admin.users.edit')">
     <template #head><h2 class="h2">What they may make</h2></template>
     <p v-if="problem" class="px-5 py-4 text-[12.5px] text-ink-2">{{ problem }} <button class="font-medium text-ink hover:text-accent" @click="load">Try again</button></p>
     <div v-else-if="!got" class="grid gap-4 px-5 py-5"><Bone v-for="i in 4" :key="i" class="h-8 w-full" /></div>
-    <p v-else-if="got.staff" class="px-5 py-4 text-[13px] leading-[19px] text-ink-2">Limits do not count for people who manage servers.</p>
+    <p v-else-if="got.staff" class="px-5 py-4 text-[13px] leading-[19px] text-ink-2">Limits do not count for staff who create servers.</p>
     <div v-else class="divide-y divide-line">
       <Row v-for="r in limitRows" :key="r.key" :label="r.label" :hint="`${amount(r.key, got.used[r.key])} in use`">
         <LimitField v-model="d[r.key]" :name="r.key" :fallback="got.defaults[r.key]" :error="errors[r.key]" />

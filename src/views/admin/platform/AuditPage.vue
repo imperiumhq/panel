@@ -13,7 +13,6 @@ import Avatar from '../../../shell/admin/ui/Avatar.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { auditAreas, type Audit, type AuditKind } from '../../../lib/admin/audit'
-import { userByName } from '../../../lib/admin/data'
 import { auditIcon, auditLabel } from '../../../lib/admin/ui'
 import Modal from '../../../components/ui/Modal.vue'
 import Spin from '../../../shell/ui/Spin.vue'
@@ -99,7 +98,6 @@ const { items, people, next, loading, loaded, error, more, again } = useAudit(
 )
 
 const whoOpts = computed(() => [{ value: 'everyone', label: 'Everyone' }, ...people.value.map((p) => ({ value: p.id, label: p.name, group: 'Staff' })), { value: 'system', label: 'Imperium', hint: 'Things the panel did by itself', group: 'Automatic' }])
-const roleOfName = (name: string) => userByName(name)?.role
 
 const time = (a: Audit) => a.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const groups = computed(() => {
@@ -180,7 +178,7 @@ function reset() {
           <div class="sticky top-[var(--nav-h)] z-[1] border-b border-line bg-surface/95 px-4 py-2 text-[12px] font-medium text-ink-3 backdrop-blur">{{ g.name }}</div>
           <div v-for="a in g.items" :key="a.id" class="border-b border-line last:border-b-0">
             <button class="flex w-full items-center gap-3 px-4 py-2.5 text-left hov" :aria-expanded="open.includes(a.id)" @click="toggle(a.id)">
-              <Avatar v-if="!a.system" :name="a.who" :size="26" :strong="roleOfName(a.who) === 'admin'" />
+              <Avatar v-if="!a.system" :name="a.who" :size="26" />
               <span v-else class="grid size-[26px] shrink-0 place-items-center"><Ico name="server" class="text-[15px] text-ink-3" /></span>
               <span class="min-w-0 flex-1 text-[13px] leading-[19px]">
                 <span class="font-medium">{{ a.who }}</span>

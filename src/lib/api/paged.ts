@@ -2,7 +2,7 @@ import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { message } from './client'
 import type { Page } from './contract'
 
-export function usePaged<T extends { id: string }, X extends object = object>(read: (cursor?: string) => Promise<Page<T> & X>, key: () => unknown = () => '', wait = 250) {
+export function usePaged<T extends { id: string | number }, X extends object = object>(read: (cursor?: string) => Promise<Page<T> & X>, key: () => unknown = () => '', wait = 250) {
   const items = shallowRef<T[]>([])
   const extra = shallowRef<X | null>(null)
   const next = ref<string | null>(null)

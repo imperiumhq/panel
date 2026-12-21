@@ -4,11 +4,11 @@ import { toast } from '../toast'
 import {
   locations,
   nodes,
+  peopleTotal,
   roles,
   servers,
   settings,
   templates,
-  users,
   type AdminNode,
   type AdminServer,
   type AdminUser,
@@ -26,7 +26,7 @@ import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
 import { holdsAdmin } from './contract'
-import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, PersonLimits, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
+import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, PeopleCounts, PersonLimits, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -195,8 +195,9 @@ export const adminApi = {
   settings: () => api.get<ApiSettings>('/admin/settings'),
   saveSettings: (b: Record<string, unknown>) => api.put<ApiSettings>('/admin/settings', b),
   mailTest: (to?: string) => api.post<{ sent: boolean; id?: string }>('/admin/settings/mail/test', to ? { to } : {}),
-  users: (q?: { q?: string; status?: string; cursor?: string; limit?: number }) => api.get<Page<ApiUser>>('/admin/users', q),
-  createUser: (b: { username: string; email: string; name?: string; admin?: boolean; password?: string }) => api.post<{ user: ApiUser; invite: { sent: boolean; url?: string; reason?: string } | null }>('/admin/users', b),
+  users: (q?: { q?: string; status?: string; role?: string; twoFactor?: string; cursor?: string; limit?: number }) => api.get<Page<ApiUser> & { counts?: PeopleCounts }>('/admin/users', q),
+  user: (id: string) => api.get<ApiUser>(`/admin/users/${enc(id)}`),
+  createUser: (b: { username?: string; email: string; name?: string; admin?: boolean; password?: string }) => api.post<{ user: ApiUser; invite: { sent: boolean; url?: string; reason?: string } | null }>('/admin/users', b),
   updateUser: (id: string, b: { name?: string; email?: string; username?: string; admin?: boolean; suspended?: boolean; reason?: string; emailVerified?: true; externalId?: string | null; note?: string }) => api.patch<ApiUser>(`/admin/users/${enc(id)}`, b),
   resetTwoFactor: (id: string) => api.post<ApiUser>(`/admin/users/${enc(id)}/reset-2fa`, {}),
   endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
@@ -297,7 +298,7 @@ export async function deleteRole(id: string) {
 
 export async function setUserRole(u: AdminUser, role: string | null) {
   const r = await run('Could not change their role', () => adminApi.setUserRole(String(u.id), role))
-  if (r) u.role = r.adminRole?.id ?? null
+  if (r) Object.assign(u, { role: r.adminRole?.id ?? null, roleName: r.adminRole?.name })
   return r
 }
 
@@ -392,13 +393,14 @@ function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
   }
 }
 
-function toUser(u: ApiUser): AdminUser {
+export function toUser(u: ApiUser): AdminUser {
   return {
     id: Number(u.id),
     name: u.username,
     display: u.name && u.name !== u.username ? u.name : '',
     email: u.email,
     role: u.admin ? 'admin' : (u.adminRole?.id ?? null),
+    roleName: u.admin ? 'Admin' : u.adminRole?.name,
     status: u.status,
     twofa: u.twoFactor,
     passkeys: u.passkeys,
@@ -621,12 +623,11 @@ async function fill<A extends { id: string }, T extends { id: string | number }>
   work.catch((e) => fail(e, 'Could not load the whole list'))
 }
 
-export const loadUsers = () => fill(users, (cursor, limit) => adminApi.users({ cursor, limit }), toUser, users.length > 0)
-
 export const loadServers = () => fill(servers, (cursor, limit) => adminApi.servers({ cursor, limit, live: 1 }), toServer, servers.length > 0)
 
 export async function loadOverview() {
   overview.value = await adminApi.overview()
+  peopleTotal.value = overview.value.users.total
 }
 
 export async function loadTemplates() {
@@ -648,7 +649,6 @@ export async function loadAdmin() {
     part('admin.nodes.read', 'Locations', loadLocations),
     templatesIn,
     part('admin.nodes.read', 'Nodes', loadNodes),
-    part('admin.users.read', 'People', loadUsers),
     part('admin', 'Roles', loadRoles),
     templatesIn.catch(() => {}).then(() => part('admin.servers.read', 'Servers', loadServers)),
     part('admin', 'Updates', loadUpdates),
@@ -663,12 +663,10 @@ export async function loadAdmin() {
   toast({ title: what.length === 1 ? `${what[0]} did not load` : 'Some of the admin area did not load', body: message(failed[0]), tone: 'bad' }, 6000)
 }
 
-export async function createUser(f: { username: string; email: string; name?: string; admin?: boolean; password?: string }) {
+export async function createUser(f: { username?: string; email: string; name?: string; admin?: boolean; password?: string }) {
   const r = await run('Could not add them', () => adminApi.createUser(f))
   if (!r) return null
-  const u = toUser(r.user)
-  users.unshift(u)
-  return { user: u, invite: r.invite }
+  return { user: reactive(toUser(r.user)), invite: r.invite }
 }
 
 export async function updateUser(u: AdminUser, b: Parameters<typeof adminApi.updateUser>[1]) {
@@ -690,8 +688,6 @@ export async function endSessions(u: AdminUser) {
 export async function deleteUser(u: AdminUser, transferTo?: number) {
   const ok = await run(`Could not delete ${u.name}`, () => adminApi.deleteUser(String(u.id), transferTo ? String(transferTo) : undefined).then(() => true))
   if (!ok) return false
-  const i = users.indexOf(u)
-  if (i >= 0) users.splice(i, 1)
   if (transferTo) servers.filter((s) => s.owner === u.id).forEach((s) => (s.owner = transferTo))
   return true
 }

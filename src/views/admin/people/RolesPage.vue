@@ -13,18 +13,18 @@ import Toggle from '../../../components/ui/Toggle.vue'
 import Dialog from '../../../shell/ui/Dialog.vue'
 import Field from '../../../shell/ui/Field.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
-import { go } from '../../../lib/app/route'
+import { goWith } from '../../../lib/admin/nav'
 import { toast } from '../../../lib/toast'
-import { roles, users, type AdminRole } from '../../../lib/admin/data'
+import { roles, type AdminRole } from '../../../lib/admin/data'
 import { adminPermGroups, allAdminPerms, onlyLooking, spread, switched, type PermGroup } from '../../../lib/admin/rights'
-import { createRole, deleteRole, saveRole } from '../../../lib/api/admin'
+import { createRole, deleteRole, overview, saveRole } from '../../../lib/api/admin'
 
 const view = ref<'edit' | 'compare'>('edit')
 const selId = ref(roles.find((r) => !r.locked)?.id ?? roles[0]?.id ?? '')
 const sel = computed(() => roles.find((r) => r.id === selId.value))
 const draft = ref<string[]>([])
 watch(sel, (r) => (draft.value = r ? [...r.perms] : []), { immediate: true })
-const members = (r: AdminRole) => (r.members !== undefined ? Array.from({ length: r.members }) : users.filter((u) => u.role === r.id))
+const members = (r: AdminRole) => r.members ?? (r.id === 'admin' ? (overview.value?.users.admins ?? 0) : 0)
 
 const added = computed(() => draft.value.filter((p) => !sel.value?.perms.includes(p)))
 const removed = computed(() => (sel.value?.perms ?? []).filter((p) => !draft.value.includes(p)))
@@ -81,7 +81,7 @@ async function create() {
   toast({ title: `Made ${made.name}`, body: 'Pick what it can do, then save.' })
 }
 async function remove(r: AdminRole) {
-  const n = members(r).length
+  const n = members(r)
   if (n) return toast({ title: `${n} ${n === 1 ? 'person has' : 'people have'} ${r.name}`, body: 'Give them another role first.', tone: 'bad' })
   if (!(await deleteRole(r.id))) return
   if (selId.value === r.id) selId.value = roles.find((x) => !x.locked)?.id ?? roles[0]?.id ?? ''
@@ -134,7 +134,7 @@ function duplicate(r: AdminRole) {
             <span class="flex min-w-0 items-center gap-2 text-[13px] font-medium"><Ico v-if="r.id === 'owner'" name="crown" class="text-[13px] text-warn" />{{ r.name }}<Ico v-if="r.locked" name="lock" class="text-[12px] text-ink-3" title="Can’t be changed" /></span>
             <span class="truncate text-[12.5px] text-ink-3 max-md:hidden">{{ r.desc }}</span>
             <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ r.perms.length }} of {{ allAdminPerms.length }}</span>
-            <button class="num w-max text-left text-[12.5px] text-ink-2 hover:text-ink max-md:hidden" @click.stop="go('admin/users')">{{ members(r).length }} {{ members(r).length === 1 ? 'person' : 'people' }}</button>
+            <button class="num w-max text-left text-[12.5px] text-ink-2 hover:text-ink max-md:hidden" @click.stop="goWith('admin/users', { role: r.id })">{{ members(r) }} {{ members(r) === 1 ? 'person' : 'people' }}</button>
             <span class="flex justify-end" @click.stop>
               <Menu v-if="!r.locked" :items="[{ label: 'Rename', icon: 'edit', run: () => (renaming = { id: r.id, name: r.name, desc: r.desc }) }, { label: 'Duplicate', icon: 'copy', run: () => duplicate(r) }, { sep: true, label: '' }, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(r) }]" />
             </span>
@@ -208,7 +208,7 @@ function duplicate(r: AdminRole) {
       </div>
     </Loaded>
 
-    <Modal v-if="reviewing && sel" :title="`Change ${sel.name}?`" :body="`${members(sel).length} people have this role. ${added.length} added, ${removed.length} taken away.`" :width="440" @close="reviewing = false">
+    <Modal v-if="reviewing && sel" :title="`Change ${sel.name}?`" :body="`${members(sel)} people have this role. ${added.length} added, ${removed.length} taken away.`" :width="440" @close="reviewing = false">
       <div class="divide-y divide-line rounded-[var(--r-inner)] shadow-[0_0_0_1px_var(--color-line)]">
         <div v-for="p in added" :key="p" class="flex items-center gap-3 px-3.5 py-2.5 text-[13px]">
           <Ico name="plus" class="text-[14px] text-good" /><span class="flex-1">{{ permLabel(p) }}</span><span class="text-[12px] text-ink-3">{{ groupOf(p) }}</span>

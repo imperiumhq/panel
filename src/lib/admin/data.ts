@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 import type { GameId } from '../app/games'
 import type { NodeHost } from '../api/admin'
 import type { ServerStatus } from './live'
@@ -87,6 +87,7 @@ export type AdminUser = {
   display: string
   email: string
   role: string | null
+  roleName?: string
   status: UserStatus
   twofa: boolean
   passkeys: number
@@ -100,11 +101,8 @@ export type AdminUser = {
   note?: string
 }
 
-export const users = reactive<AdminUser[]>([])
-
-const usersById = computed(() => firstBy(users, (u) => u.id))
-export const userOf = (id?: number) => usersById.value.get(id!)
-export const userByName = (n?: string) => users.find((u) => u.name === n)
+export const peopleTotal = ref<number>()
+export const openPerson = shallowRef<AdminUser | null>(null)
 export const roleOf = (id?: string | null) => roles.find((r) => r.id === id)
 
 export type { ServerStatus } from './live'
