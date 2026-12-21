@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Ico from '../Ico.vue'
 import Empty from '../ui/Empty.vue'
 import Menu, { type MenuItem } from '../ui/Menu.vue'

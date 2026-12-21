@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { currentId, serverById, servers } from '../app/data'
+import { currentId, serverById } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
 import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AddonIcon from '../../components/ui/AddonIcon.vue'
 import Rows from '../../components/skel/Rows.vue'

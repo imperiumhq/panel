@@ -174,7 +174,7 @@ async function remove() {
 
         <div v-if="tab !== 'browse' && outdated.length" class="flex items-center gap-3 border-b border-line px-4 py-3 text-[13px]">
           <span class="text-ink-2">{{ outdated.length }} plugin{{ outdated.length === 1 ? ' has' : 's have' }} a newer version on uMod.</span>
-          <button class="btn btn-primary ml-auto h-8" :disabled="!!busy" @click="updateAll"><Ico name="restart" class="text-[14px]" />Update all</button>
+          <button class="btn btn-primary ml-auto h-8" :disabled="!!busy || !can('content.install')" @click="updateAll"><Ico name="restart" class="text-[14px]" />Update all</button>
         </div>
 
         <template v-if="tab === 'browse'">
@@ -191,7 +191,7 @@ async function remove() {
                 <p class="mt-0.5 text-[12px] text-ink-2">by {{ u.author }} · {{ compact(u.downloads) }} downloads</p>
               </div>
               <span v-if="have.has(u.projectId)" class="flex items-center gap-1 text-[12.5px] text-ink-2"><Ico name="check" class="text-[13px] text-good" />Installed</span>
-              <button v-else class="btn btn-quiet h-8" :disabled="!!busy" @click="install(u)">
+              <button v-else class="btn btn-quiet h-8" :disabled="!!busy || !can('content.install')" @click="install(u)">
                 <span v-if="busy === u.projectId" class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
                 {{ busy === u.projectId ? 'Installing' : 'Install' }}
               </button>
@@ -217,11 +217,11 @@ async function remove() {
                   {{ p.source !== 'umod' ? 'Not from uMod, so updates are up to you' : p.latest && p.latest !== p.versionId ? `v${latest[p.id] ?? p.latestName ?? p.latest} is out` : 'Up to date' }}
                 </p>
               </div>
-              <button v-if="p.latest && p.latest !== p.versionId" class="btn btn-quiet h-8" :disabled="!!busy" @click="update(p)">
+              <button v-if="p.latest && p.latest !== p.versionId" class="btn btn-quiet h-8" :disabled="!!busy || !can('content.install')" @click="update(p)">
                 <span v-if="busy === p.projectId" class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
                 Update
               </button>
-              <button class="icon-btn" title="Remove" @click="removing = p"><Ico name="trash" class="text-[15px]" /></button>
+              <button class="icon-btn" title="Remove" :aria-label="`Remove ${p.name}`" :disabled="!can('content.remove')" @click="removing = p"><Ico name="trash" class="text-[15px]" /></button>
             </div>
           </div>
         </template>
