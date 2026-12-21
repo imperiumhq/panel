@@ -76,11 +76,14 @@ function applyTokens(t: ThemeInfo | null) {
 }
 
 const loadedFonts = new Map<string, FontFace>()
+let faces: { family: string; url: string; weight: string; style: string }[] = []
+export const themeFaces = () => faces
 const familyRe = /^[A-Za-z0-9 _-]{1,64}$/
 
 async function applyFonts(t: ThemeInfo | null) {
   let sans = ''
   let mono = ''
+  const now: typeof faces = []
   for (const f of t?.theme.fonts ?? []) {
     if (!familyRe.test(f.family) || typeof f.url !== 'string') continue
     const url = absolute(f.url)
@@ -94,9 +97,11 @@ async function applyFonts(t: ThemeInfo | null) {
         continue
       }
     }
+    now.push({ family: f.family, url, weight: f.weight ?? '100 900', style: f.style ?? 'normal' })
     if (/mono|code/i.test(f.family)) mono ||= `"${f.family}"`
     else sans ||= `"${f.family}"`
   }
+  faces = now
   themeLayer.sans = sans
   themeLayer.mono = mono
 }
