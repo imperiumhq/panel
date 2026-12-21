@@ -12,7 +12,6 @@ import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import PluginMount from '../../../components/plugins/PluginMount.vue'
-import type { IconRole } from '../../../components/Ico.vue'
 import { CORE, settings as settingsRegistry } from '../../../lib/plugins/registry'
 import { ext } from '../../../lib/plugins/host'
 import Row from '../../../shell/admin/ui/Row.vue'
@@ -30,21 +29,13 @@ import { toast } from '../../../lib/toast'
 import { settings } from '../../../lib/admin/data'
 import { pageFor } from '../../../lib/admin/areas'
 import { sub } from '../../../lib/admin/nav'
+import type { SettingsId } from '../../../lib/admin/settings-sections'
+import '../../../lib/admin/settings-sections'
 import { demo } from '../../../lib/api/demo'
 import { user } from '../../../lib/api/session'
 import { errorFor, mailTest, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
 
-type S = 'general' | 'personalization' | 'sign-in' | 'sign-ups' | 'servers' | 'email' | 'captcha'
-const sections: { id: S; label: string; i: string; hint: string }[] = [
-  { id: 'general', label: 'General', i: 'settings', hint: 'Name, address, logo and defaults' },
-  { id: 'personalization', label: 'Personalization', i: 'palette', hint: 'How much people can change the look of the panel' },
-  { id: 'sign-in', label: 'Sign-in', i: 'key', hint: 'Passwords, two-factor and single sign-on' },
-  { id: 'sign-ups', label: 'Sign-ups', i: 'invite', hint: 'Who can make an account' },
-  { id: 'servers', label: 'Creating servers', i: 'server', hint: 'Who can make new servers' },
-  { id: 'email', label: 'Email', i: 'mail', hint: 'How the panel sends mail' },
-  { id: 'captcha', label: 'Captcha', i: 'shield', hint: 'Stop bots at sign-in and sign-up' },
-]
-for (const x of sections) settingsRegistry.add({ id: x.id, area: 'admin', title: x.label, icon: x.i as IconRole, hint: x.hint, mount: { kind: 'inline' } })
+type S = SettingsId
 const shown = computed(() =>
   settingsRegistry.list((e) => e.area === 'admin').map((e) => ({ id: e.id as S, label: e.title, i: e.icon as string, hint: e.hint ?? (e.owner === CORE ? '' : `Added by ${ext.runtimes[e.owner]?.info.name ?? e.owner}`), entry: e })),
 )
@@ -349,7 +340,7 @@ async function testMail() {
       <Transition name="bar">
         <div v-if="dirty" class="fixed inset-x-0 bottom-5 z-30 flex justify-center px-4 md:left-[var(--side-w)]">
           <div class="raised flex w-full max-w-[560px] items-center gap-3 rounded-[var(--r-card)] py-2 pl-4 pr-2">
-            <span class="min-w-0 flex-1 truncate text-[13px]">{{ bad ? 'Fix the marked fields to save' : `Unsaved changes in ${changed.map((c) => sections.find((s) => s.id === c)!.label).join(', ')}` }}</span>
+            <span class="min-w-0 flex-1 truncate text-[13px]">{{ bad ? 'Fix the marked fields to save' : `Unsaved changes in ${changed.map((c) => shown.find((s) => s.id === c)?.label ?? c).join(', ')}` }}</span>
             <button class="btn btn-quiet h-8" @click="discard">Discard</button>
             <button class="btn btn-primary h-8" :disabled="bad || saving" @click="save"><Spin v-if="saving" />Save</button>
           </div>

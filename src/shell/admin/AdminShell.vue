@@ -19,6 +19,7 @@ import { loadAdmin } from '../../lib/api/admin'
 import { useAdminLive } from '../../lib/api/admin-live'
 import { booted, user } from '../../lib/api/session'
 import { toast } from '../../lib/toast'
+import '../../lib/admin/search'
 import './admin.css'
 
 const props = defineProps<{ crumbs: { n: string; to?: string }[] }>()
@@ -84,7 +85,7 @@ const topUser = computed(() => ({
 const deep = computed(() => props.crumbs.length > 2)
 
 function onKey(e: KeyboardEvent) {
-  if (top.value && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     palette.value = !palette.value
   }
@@ -132,6 +133,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </template>
           </nav>
           <div class="ml-auto flex shrink-0 items-center gap-1">
+            <button class="btn btn-quiet mr-1.5 h-8 gap-2 px-2.5 text-[12.5px] max-sm:hidden" title="Search the panel" @click="palette = true"><Ico name="search" class="text-[14px]" />Search<span class="kbd kbd-combo">⌘K</span></button>
+            <button class="icon-btn size-8 sm:hidden" title="Search the panel" @click="palette = true"><Ico name="search" class="text-[17px]" /></button>
             <ThemeSwitch v-if="canChange('mode')" class="mr-1.5 hidden sm:flex" />
             <button class="btn hidden h-8 px-2.5 text-ink-2 hover:text-ink md:inline-flex" @click="go('home')"><Ico name="home" class="text-[15px]" />My servers</button>
             <Bell />
@@ -142,6 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <slot />
       </main>
     </div>
+    <Palette />
   </div>
 </template>
 

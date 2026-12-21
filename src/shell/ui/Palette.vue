@@ -3,8 +3,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import { palette } from '../../lib/app/ui'
-import { palette as registry, type PaletteItem } from '../../lib/plugins/registry'
+import { CORE, palette as registry, type PaletteItem } from '../../lib/plugins/registry'
 import '../../lib/plugins/core'
+import { root } from '../../lib/app/route'
+import { find, grouped } from '../../lib/admin/find'
 
 type Item = PaletteItem
 
@@ -13,12 +15,13 @@ const active = ref(0)
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
 
-const all = computed<Item[]>(() => registry.list().flatMap((e) => e.items()))
+const admin = computed(() => root.value === 'admin')
+const everywhere = ['go', 'actions']
+const entries = computed(() => registry.list((e) => (admin.value ? e.area === 'admin' || e.owner !== CORE || everywhere.includes(e.id) : e.area !== 'admin')))
+const typing = computed(() => !!q.value.trim())
+const all = computed<Item[]>(() => (palette.value ? entries.value.filter((e) => typing.value || !e.typed).flatMap((e) => e.items()) : []))
 
-const shown = computed(() => {
-  const t = q.value.trim().toLowerCase()
-  return t ? all.value.filter((i) => `${i.label} ${i.hint ?? ''} ${i.group}`.toLowerCase().includes(t)) : all.value
-})
+const shown = computed(() => grouped(find(all.value, q.value, typing.value ? 60 : 200)))
 const groups = computed(() => {
   const out: { name: string; items: { it: Item; i: number }[] }[] = []
   shown.value.forEach((it, i) => {
@@ -62,7 +65,7 @@ function key(e: KeyboardEvent) {
         <div class="pal-card w-full max-w-[560px] overflow-hidden rounded-[16px] bg-ground text-ink shadow-[0_0_0_1px_rgb(23_23_23/0.08),0_24px_64px_-16px_rgb(23_23_23/0.35),0_4px_12px_-4px_rgb(23_23_23/0.12)]" @keydown="key">
           <label class="flex h-[52px] items-center gap-3 border-b border-line px-4">
             <Ico name="search" class="text-[17px] text-ink-3" />
-            <input ref="input" v-model="q" placeholder="Jump to a server or page" class="h-full min-w-0 flex-1 bg-transparent text-[14.5px] outline-none placeholder:text-ink-3" />
+            <input ref="input" v-model="q" :placeholder="admin ? 'Find a page, server, person or node' : 'Jump to a server or page'" class="h-full min-w-0 flex-1 bg-transparent text-[14.5px] outline-none placeholder:text-ink-3" />
             <span class="kbd">esc</span>
           </label>
           <div ref="list" class="scroll-thin max-h-[min(420px,60vh)] overflow-y-auto p-1.5">
@@ -82,7 +85,7 @@ function key(e: KeyboardEvent) {
                 <Ico v-else-if="it.icon" :name="it.icon" class="text-[16px] text-ink-3" />
                 <span class="truncate">{{ it.label }}</span>
                 <span v-if="it.dot" class="size-1.5 shrink-0 rounded-full" :class="it.dot" />
-                <span v-if="it.hint" class="ml-auto truncate pl-3 text-[12.5px] text-ink-3" :class="it.game && 'font-mono text-[12px]'">{{ it.hint }}</span>
+                <span v-if="it.hint" class="ml-auto truncate pl-3 text-[12.5px] text-ink-3" :class="it.game && !it.plain && 'font-mono text-[12px]'">{{ it.hint }}</span>
                 <Ico name="arrowright" class="shrink-0 text-[14px] text-ink-3 transition-opacity duration-100" :class="[!it.hint && 'ml-auto', i === active ? 'opacity-100' : 'opacity-0']" />
               </button>
             </template>

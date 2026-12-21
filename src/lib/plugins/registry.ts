@@ -32,8 +32,8 @@ export type SidebarEntry = Base & {
 export type PageEntry = Base & { area: Area; title: string; icon?: IconRole; mount: Mount }
 export type WidgetEntry = Base & { slot: WidgetSlot; title?: string; size: 'full' | 'half'; mount: Mount }
 export type ActionEntry = Base & { where: 'player.menu'; label: string; icon?: IconRole; danger?: boolean; sep?: boolean; run?: (ctx: ActionContext) => void | Promise<void> }
-export type PaletteItem = { id: string; group: string; label: string; hint?: string; icon?: IconRole; game?: string; loader?: string; src?: string; dot?: string; run: () => void }
-export type PaletteEntry = Base & { items: () => PaletteItem[] }
+export type PaletteItem = { id: string; group: string; label: string; hint?: string; words?: string; plain?: boolean; icon?: IconRole; game?: string; loader?: string; src?: string; dot?: string; run: () => void }
+export type PaletteEntry = Base & { items: () => PaletteItem[]; area?: 'admin'; typed?: boolean }
 export type SettingsEntry = Base & { area: Area; title: string; icon: IconRole; hint?: string; sep?: boolean; danger?: boolean; mount: Mount }
 
 type In<T extends Base> = Omit<T, 'owner' | 'seq'>
