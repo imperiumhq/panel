@@ -46,6 +46,8 @@ export function fmtUptime(s: number) {
   return h ? `${h}h ${m}m ${sec}s` : `${m}m ${sec}s`
 }
 
+const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium', hour12: false })
+
 export function fmtClock(t: number) {
-  return new Date(t).toLocaleTimeString('en-GB', { hour12: false })
+  return clock.format(t)
 }

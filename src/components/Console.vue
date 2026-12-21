@@ -162,6 +162,7 @@ const segs = computed(() => [
         <div
           v-for="l in shown"
           :key="l.id"
+          v-memo="[l.id, tweaks.timestamps]"
           class="line grid gap-2 px-3.5 hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)]"
           :class="tweaks.timestamps ? 'grid-cols-[calc(5.6em)_1fr]' : 'grid-cols-1'"
         >
