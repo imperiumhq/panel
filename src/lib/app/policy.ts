@@ -1,29 +1,16 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive } from 'vue'
 
-export type Creation = 'anyone' | 'limited' | 'admins' | 'billing'
+export type Creation = 'anyone' | 'admins'
 
-type Policy = { creation: Creation; perUser: number; billingUrl: string; admin: boolean; staff?: boolean }
+type Policy = { creation: Creation; admin: boolean; staff: boolean; create: boolean }
 
-const saved = JSON.parse(localStorage.getItem('iq:policy') ?? '{}') as Partial<Policy>
+localStorage.removeItem('iq:policy')
 
-export const policy = reactive<Policy>({
-  creation: saved.creation ?? 'anyone',
-  perUser: saved.perUser ?? 3,
-  billingUrl: saved.billingUrl ?? '',
-  admin: saved.admin ?? true,
-})
-
-watch(policy, (p) => localStorage.setItem('iq:policy', JSON.stringify(p)), { deep: true })
+export const policy = reactive<Policy>({ creation: 'admins', admin: false, staff: false, create: false })
 
 export const creationModes: { value: Creation; label: string; hint: string }[] = [
-  { value: 'anyone', label: 'Anyone can create', hint: 'Good for a private or internal panel' },
-  { value: 'limited', label: 'Anyone, up to a limit', hint: 'Each person gets a set number of free servers' },
-  { value: 'admins', label: 'Only admins', hint: 'People get servers when an admin makes them one' },
-  { value: 'billing', label: 'Through billing only', hint: 'For paid hosting. New server is hidden from people' },
+  { value: 'anyone', label: 'Anyone can create', hint: 'Up to the limits below, which you can change per person' },
+  { value: 'admins', label: 'Only admins', hint: 'People get servers when staff make them one' },
 ]
 
-export const canCreate = computed(() => {
-  if (policy.creation === 'billing') return false
-  if (policy.creation === 'admins') return policy.admin
-  return true
-})
+export const canCreate = computed(() => policy.create)

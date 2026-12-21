@@ -31,6 +31,7 @@ export function signedIn(u: Me) {
   me.role = u.admin ? 'Admin' : (u.adminRole?.name ?? 'Member')
   policy.admin = u.admin
   policy.staff = !u.admin && !!u.adminRole?.permissions.length
+  policy.create = u.canCreate
 }
 
 function adoptLinks() {
@@ -51,6 +52,7 @@ export async function bootSession(after: () => Promise<void>) {
   } catch (e) {
     user.value = null
     if (e instanceof ApiError && e.status === 401) {
+      if (sessionStorage.getItem(ACTING) && (await goBackToSelf(true))) return
       if (!onAuthRoute()) go('login')
     } else if (!onAuthRoute()) toast({ title: 'Could not reach the panel', body: message(e), tone: 'bad' }, 6000)
   } finally {
@@ -58,7 +60,32 @@ export async function bootSession(after: () => Promise<void>) {
   }
 }
 
+const ACTING = 'imperium:acting'
+
+export async function goBackToSelf(quiet = false) {
+  sessionStorage.removeItem(ACTING)
+  try {
+    await auth.comeBack()
+  } catch (e) {
+    if (!quiet) toast({ title: 'Your own sign-in has ended', body: message(e), tone: 'info' })
+    user.value = null
+    guest.value = null
+    go('login')
+    return false
+  }
+  location.hash = '#/admin/users'
+  location.reload()
+  return true
+}
+
+export function startActing() {
+  sessionStorage.setItem(ACTING, '1')
+  location.hash = '#/home'
+  location.reload()
+}
+
 export async function signOut() {
+  if (user.value?.staff) return void (await goBackToSelf())
   try {
     await auth.logout()
   } catch {}

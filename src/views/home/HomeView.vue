@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { canCreate, policy } from '../../lib/app/policy'
+import { canCreate } from '../../lib/app/policy'
 import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Spark from '../../components/Spark.vue'
@@ -91,14 +91,12 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
       <div class="ml-auto flex items-center gap-2">
         
         <button v-if="canCreate" class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />New server</button>
-        <a v-else-if="policy.billingUrl" class="btn btn-primary" :href="policy.billingUrl"><Ico name="plus" class="text-[15px]" />Order a server</a>
       </div>
     </section>
 
     <div v-if="!list.length" class="sheet">
-      <Empty title="No servers yet" body="Create your first one in about a minute, or bring your servers over from Pterodactyl or Pelican.">
+      <Empty title="No servers yet" :body="canCreate ? 'Create your first one in about a minute.' : 'Someone who runs this panel makes servers here. Yours show up once they do.'">
         <button v-if="canCreate" class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />Create a server</button>
-        <a v-else-if="policy.billingUrl" class="btn btn-primary" :href="policy.billingUrl"><Ico name="plus" class="text-[15px]" />Order a server</a>
       </Empty>
       <p class="border-t border-line px-6 py-4 text-center text-[12.5px] text-ink-3">Waiting on an invite? Servers shared with you show up here too.</p>
     </div>

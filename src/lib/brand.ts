@@ -17,13 +17,24 @@ function cached(): LoginLook {
   }
 }
 
-export const brand = reactive<Omit<Branding, 'customize'>>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false, login: cached() })
+export const brand = reactive<Omit<Branding, 'customize'>>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false, faviconUrl: null, login: cached() })
 
-type Shown = Omit<Branding, 'login' | 'customize'> & { login?: Partial<LoginLook> }
+type Shown = Omit<Branding, 'login' | 'customize' | 'faviconUrl'> & { login?: Partial<LoginLook>; faviconUrl?: string | null }
+
+let ownIcons: { el: HTMLLinkElement; href: string }[] | null = null
+
+function showIcon(url: string | null) {
+  ownIcons ??= [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')].map((el) => ({ el, href: el.href }))
+  for (const i of ownIcons) {
+    i.el.removeAttribute('type')
+    i.el.href = url || i.href
+  }
+}
 
 export function showBrand(b: Shown) {
   Object.assign(brand, b, { login: { ...look(), ...(b.login ?? brand.login) } })
   setBrandAccent(b.accent ?? '')
+  if (b.faviconUrl !== undefined) showIcon(b.faviconUrl)
 }
 
 export function applyBrand(b: Shown & { customize?: Branding['customize'] }) {

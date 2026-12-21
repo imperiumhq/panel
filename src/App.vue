@@ -4,6 +4,7 @@ import DemoBar from './components/DemoBar.vue'
 import TweaksPanel from './components/TweaksPanel.vue'
 import Toasts from './components/ui/Toasts.vue'
 import PluginDialogs from './components/plugins/PluginDialogs.vue'
+import ActingBar from './shell/ui/ActingBar.vue'
 import { startPlugins } from './lib/plugins/host'
 import AppRoot from './shell/AppRoot.vue'
 import { views, warm, whenQuiet } from './shell/views'
@@ -33,6 +34,7 @@ watch(ready, (r) => r && whenQuiet(() => warm(NewPanel)), { immediate: true })
 
 <template>
   <DemoBar />
+  <ActingBar />
   <template v-if="ready">
     <AppRoot v-if="root" />
     <NewPanel v-else :key="tweaks.layout" :layout="tweaks.layout" />
