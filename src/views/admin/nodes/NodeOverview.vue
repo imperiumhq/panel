@@ -5,14 +5,18 @@ import Panel from '../../../components/ui/Panel.vue'
 import Stats from '../../../shell/admin/ui/Stats.vue'
 import Meter from '../../../shell/ui/Meter.vue'
 import { ago } from '../../../lib/app/data'
-import { audit, diskPct, memPct, portCount, portsUsed, serversOn, type AdminNode } from '../../../lib/admin/data'
+import { diskPct, memPct, portCount, portsUsed, serversOn, type AdminNode } from '../../../lib/admin/data'
+import { canAdmin } from '../../../lib/api/admin'
+import { useAudit } from '../../../lib/api/admin-audit'
 import { auditIcon, beat, nodeText, usageTone } from '../../../lib/admin/ui'
 
 const props = defineProps<{ node: AdminNode }>()
 const n = computed(() => props.node)
 const off = computed(() => n.value.status === 'offline' || n.value.status === 'unlinked')
 const dash = (v: string | number) => (v === '' || v === 0 ? '–' : String(v))
-const events = computed(() => audit.filter((a) => a.target === n.value.name || (a.meta ?? []).some(([, v]) => v.includes(n.value.name))).slice(0, 5))
+const { items } = useAudit(() => ({ action: 'nodes', target: n.value.name, limit: 20 }))
+const events = computed(() => items.value.filter((a) => a.target === n.value.name).slice(0, 5))
+const minutes = (at: Date) => Math.max(0, Math.round((Date.now() - at.getTime()) / 60_000))
 const memAlloc = computed(() => serversOn(n.value.id).reduce((a, s) => a + s.memory, 0))
 </script>
 
@@ -55,15 +59,15 @@ const memAlloc = computed(() => serversOn(n.value.id).reduce((a, s) => a + s.mem
           </div>
         </dl>
       </Panel>
-      <Panel title="Recent events" flush>
+      <Panel v-if="canAdmin('admin.audit')" title="Recent events" flush>
         <div v-if="!events.length" class="px-4 py-10 text-center text-[12.5px] text-ink-3">Nothing has happened on this node lately.</div>
         <div v-for="a in events" :key="a.id" class="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0">
           <Ico :name="auditIcon[a.kind]" class="mt-0.5 text-[15px]" :class="a.danger ? 'text-bad' : 'text-ink-3'" />
           <div class="min-w-0 flex-1 text-[13px]">
-            <div class="truncate"><span class="font-medium">{{ a.who === 'System' ? 'Imperium' : a.who }}</span><span class="text-ink-2">{{ ' ' + a.text }}</span><span v-if="a.target" class="font-medium">{{ ' ' + a.target }}</span></div>
-            <div v-if="a.meta" class="num truncate text-[12px] text-ink-3">{{ a.meta.map(([k, v]) => `${k}: ${v}`).join(' · ') }}</div>
+            <div class="truncate"><span class="font-medium">{{ a.who }}</span><span class="text-ink-2">{{ ' ' + a.text }}</span><span v-if="a.target" class="font-medium">{{ ' ' + a.target }}</span></div>
+            <div v-if="a.changes.length" class="num truncate text-[12px] text-ink-3">{{ a.changes.map((x) => `${x.name}: ${x.to}`).join(' · ') }}</div>
           </div>
-          <span class="num shrink-0 text-[12px] text-ink-3">{{ ago(a.at) }}</span>
+          <span class="num shrink-0 text-[12px] text-ink-3">{{ ago(minutes(a.at)) }}</span>
         </div>
       </Panel>
     </div>

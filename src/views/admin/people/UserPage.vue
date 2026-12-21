@@ -16,8 +16,9 @@ import Avatar from '../../../shell/admin/ui/Avatar.vue'
 import { go } from '../../../lib/app/route'
 import { user as me } from '../../../lib/api/session'
 import { canAdmin, deleteUser, endSessions, errorFor, resetTwoFactor, sendReset, setUserRole, updateUser } from '../../../lib/api/admin'
+import { useAudit } from '../../../lib/api/admin-audit'
 import { toast } from '../../../lib/toast'
-import { audit, nodeOf, roleOf, roles, serversOf, userOf } from '../../../lib/admin/data'
+import { nodeOf, roleOf, roles, serversOf, userOf } from '../../../lib/admin/data'
 import { goWith, sub } from '../../../lib/admin/nav'
 import { days, seen, serverDot, serverText, softwareName } from '../../../lib/admin/ui'
 
@@ -46,7 +47,9 @@ async function save() {
   sync()
 }
 
-const history = computed(() => audit.filter((a) => a.who === u.value?.name || a.target === u.value?.name).slice(0, 6))
+const { items: logged } = useAudit(() => (u.value ? { q: u.value.name, limit: 50 } : null))
+const history = computed(() => logged.value.filter((a) => a.who === u.value?.name || a.target === u.value?.name).slice(0, 6))
+const minutes = (at: Date) => Math.max(0, Math.round((Date.now() - at.getTime()) / 60_000))
 
 async function suspend() {
   const x = u.value
@@ -138,13 +141,13 @@ async function remove() {
             </button>
           </Panel>
 
-          <Panel flush>
+          <Panel v-if="canAdmin('admin.audit')" flush>
             <template #head><h2 class="h2">Recent activity</h2></template>
             <template #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/audit')">Audit log<Ico name="right" class="text-[13px]" /></button></template>
             <div v-if="!history.length" class="px-4 py-8 text-center text-[12.5px] text-ink-3">Nothing logged yet.</div>
             <div v-for="a in history" :key="a.id" class="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[12.5px] last:border-b-0">
               <span class="min-w-0 flex-1 truncate"><span class="font-medium">{{ a.who }}</span>{{ ' ' + a.text }}<span v-if="a.target" class="font-medium">{{ ' ' + a.target }}</span></span>
-              <span class="shrink-0 text-ink-3">{{ seen(a.at) }}</span>
+              <span class="shrink-0 text-ink-3">{{ minutes(a.at) < 5 ? 'Just now' : seen(minutes(a.at)) }}</span>
             </div>
           </Panel>
         </div>

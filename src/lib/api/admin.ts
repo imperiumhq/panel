@@ -3,12 +3,10 @@ import type { GameId } from '../app/games'
 import { cloudConfig, keySaved } from '../storage-form'
 import { toast } from '../toast'
 import {
-  audit,
   dbHosts,
   locations,
   mounts,
   nodes,
-  problems,
   roles,
   servers,
   settings,
@@ -19,21 +17,20 @@ import {
   type AdminNode,
   type AdminServer,
   type AdminUser,
-  type Audit,
-  type AuditKind,
   type DbHost,
   type Location,
   type Mount,
   type NodeStatus,
   type PortRange,
-  type ServerStatus,
   type Storage,
   type Template,
 } from '../admin/data'
+import type { AuditEntry } from '../admin/audit'
+import { mergeById, statusFrom, type LiveState } from '../admin/live'
 import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
+import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -107,6 +104,7 @@ export type ApiServer = {
   installedAt: string | null
   createdAt: string
   synced?: boolean
+  live?: { power: LiveState; players: number; cpuPct: number; memMiB: number; diskMiB: number }
 }
 export type ApiTemplateVar = { env: string; name: string; description: string; defaultValue: string; rules: string; userViewable: boolean; userEditable: boolean }
 export type ApiTemplate = {
@@ -138,12 +136,13 @@ export type ApiLocation = { id: string; short: string; name: string; country: st
 export type ApiDbHost = { id: string; name: string; host: string; port: number; username: string; password: Secret; nodeId: string | null; node: string | null; maxDatabases: number | null; databases: number }
 export type ApiDestination = { id: string; name: string; kind: 'local' | 's3' | 'b2'; isDefault: boolean; config: Record<string, unknown>; backups: number; nodes?: string[]; failing?: { since: string; error: string } | null }
 export type ApiMount = { id: string; name: string; description: string; source: string; target: string; readOnly: boolean; userMountable: boolean; nodes: string[]; templates: string[] }
-export type ApiAudit = { id: string; actor: { id: string; username: string | null } | null; action: string; target: string; before: unknown; after: unknown; ip: string | null; at: string }
+export type ApiOverviewNode = { id: string; name: string; fqdn: string; location: string | null; online: boolean; linked: boolean; maintenance: boolean; version: string | null; lastSeenAt: string | null; servers: number; memory: { usedMiB: number; totalMiB: number }; disk: { usedMiB: number; totalMiB: number } }
 export type ApiOverview = {
   users: { total: number; suspended: number; admins: number }
-  servers: { total: number; byStatus: Record<string, number> }
-  nodes: { total: number; online: number; list: unknown[] }
-  audit: ApiAudit[]
+  servers: { total: number; byStatus: Record<string, number>; live: LiveCounts; players: number }
+  problems: Problem[]
+  nodes: { total: number; online: number; list: ApiOverviewNode[] }
+  audit: AuditEntry[]
 }
 type Provider = { enabled: boolean; clientId: string; secret: Secret }
 export type ApiSettings = {
@@ -163,6 +162,7 @@ const enc = encodeURIComponent
 
 export const adminApi = {
   overview: () => api.get<ApiOverview>('/admin/overview'),
+  live: () => api.get<AdminLive>('/admin/live'),
   settings: () => api.get<ApiSettings>('/admin/settings'),
   saveSettings: (b: Record<string, unknown>) => api.put<ApiSettings>('/admin/settings', b),
   mailTest: (to?: string) => api.post<{ sent: boolean; id?: string }>('/admin/settings/mail/test', to ? { to } : {}),
@@ -172,7 +172,7 @@ export const adminApi = {
   resetTwoFactor: (id: string) => api.post<ApiUser>(`/admin/users/${enc(id)}/reset-2fa`, {}),
   endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
-  servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number }) => api.get<Page<ApiServer>>('/admin/servers', q),
+  servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number; live?: 1 }) => api.get<Page<ApiServer>>('/admin/servers', q),
   createServer: (b: CreateServerBody) => api.post<ServerCard>('/servers', b),
   updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean; public?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
   suspendServer: (id: string, suspended: boolean, reason?: string) => api.post<ApiServer>(`/admin/servers/${enc(id)}/suspend`, { suspended, reason }),
@@ -199,7 +199,7 @@ export const adminApi = {
   testDestination: (id: string) => api.post<StorageTest>(`/admin/backup-destinations/${enc(id)}/test`),
   mounts: () => api.get<ApiMount[]>('/admin/mounts'),
   saveMounts: (mounts: unknown[]) => api.put<ApiMount[]>('/admin/mounts', { mounts }),
-  audit: (q?: { cursor?: string; action?: string; actor?: string; target?: string; since?: string; limit?: number }) => api.get<Page<ApiAudit>>('/admin/audit', q),
+  audit: (q?: { cursor?: string; action?: string; actor?: string; target?: string; q?: string; ip?: string; risky?: 1; since?: string; until?: string; limit?: number }) => api.get<Page<AuditEntry> & { people?: { id: string; name: string }[] }>('/admin/audit', q),
   license: () => api.get<LicenseStatus>('/admin/license'),
   setLicense: (license: string) => api.put<LicenseStatus>('/admin/license', { license }),
   removeLicense: () => api.del<void>('/admin/license'),
@@ -275,9 +275,10 @@ export async function setUserRole(u: AdminUser, role: string | null) {
   return r
 }
 
-export const adminState = reactive({ loading: false, loaded: false, error: '' })
+export const adminState = reactive({ loading: false, loaded: false, filling: false, error: '' })
+export const overview = ref<ApiOverview | null>(null)
+export const poke = ref(0)
 export const fieldErrors = reactive<Record<string, string>>({})
-export const counts = reactive({ users: 0, suspendedUsers: 0, admins: 0, servers: 0 })
 export const rawSettings = ref<ApiSettings | null>(null)
 export const SET = '•'
 
@@ -382,9 +383,6 @@ function toUser(u: ApiUser): AdminUser {
   }
 }
 
-const statusOf = (s: string | null): ServerStatus =>
-  s === 'suspended' ? 'suspended' : s === 'installing' || s === 'restoring' ? 'installing' : s === 'transferring' ? 'moving' : s === 'install_failed' || s === 'reinstall_failed' ? 'crashed' : 'offline'
-
 function toServer(s: ApiServer): AdminServer {
   rawServers.set(s.id, s)
   const port = Number(s.address.split(':').pop()) || 0
@@ -397,13 +395,14 @@ function toServer(s: ApiServer): AdminServer {
     game: s.game as GameId,
     software: s.software,
     version: s.version,
-    status: statusOf(s.status),
+    status: statusFrom(s.status, s.live?.power),
     memory: gib(s.limits.memoryMiB),
     cpu: s.limits.cpuPct,
     disk: gib(s.limits.diskMiB),
-    memUsed: 0,
-    cpuUsed: 0,
-    diskUsed: 0,
+    memUsed: gib(s.live?.memMiB ?? 0),
+    cpuUsed: Math.round(s.live?.cpuPct ?? 0),
+    diskUsed: gib(s.live?.diskMiB ?? 0),
+    players: s.live?.players ?? 0,
     port,
     ports: port ? [port] : [],
     databases: s.limits.databases,
@@ -500,90 +499,6 @@ const toStorage = (d: ApiDestination): Storage => ({
   failing: d.failing ?? null,
 })
 
-const kindOf = (action: string): AuditKind => {
-  const p = action.split('.')[0]
-  if (p === 'nodes' || p === 'locations' || p === 'database_hosts' || p === 'mounts' || p === 'backup_destinations') return 'nodes'
-  if (p === 'servers') return 'servers'
-  if (p === 'users') return 'users'
-  if (p === 'templates') return 'templates'
-  if (p === 'auth' || p === 'sessions') return 'auth'
-  if (p === 'updates') return 'updates'
-  return 'settings'
-}
-
-const words: Record<string, string> = {
-  'settings.update': 'changed settings',
-  'setup.step': 'went through setup steps',
-  'setup.later': 'left the setup for later',
-  'setup.finish': 'finished the setup',
-  'settings.mail_test': 'sent a test mail',
-  'users.create': 'made a user',
-  'users.update': 'edited a user',
-  'users.suspend': 'suspended a user',
-  'users.unsuspend': 'unsuspended a user',
-  'users.delete': 'deleted a user',
-  'users.first_admin': 'became the first admin',
-  'servers.update': 'edited a server',
-  'servers.suspend': 'suspended a server',
-  'servers.unsuspend': 'unsuspended a server',
-  'servers.transfer': 'started moving a server',
-  'nodes.create': 'added a node',
-  'nodes.update': 'edited a node',
-  'nodes.maintenance_on': 'put a node in maintenance',
-  'nodes.maintenance_off': 'took a node out of maintenance',
-  'nodes.enrol_token': 'made a node token',
-  'nodes.allocations_add': 'added ports',
-  'nodes.allocations_delete': 'removed a port',
-  'locations.replace': 'changed locations',
-  'templates.create': 'made a template',
-  'templates.import': 'imported a template',
-  'templates.update': 'edited a template',
-  'templates.delete': 'deleted a template',
-  'database_hosts.replace': 'changed database hosts',
-  'backup_destinations.replace': 'changed backup storage',
-  'backup_destinations.test': 'tested backup storage',
-  'mounts.replace': 'changed mounts',
-  'users.role': 'changed the admin role of',
-  'roles.create': 'made the role',
-  'roles.update': 'edited the role',
-  'roles.delete': 'deleted the role',
-  'license.set': 'added a license for',
-  'license.remove': 'removed the license for',
-  'settings.branding': 'changed branding',
-  'settings.customize': 'changed what people can customize',
-  'settings.customize_reset': 'reset everyone’s look choices',
-  'settings.sso': 'changed single sign-on',
-  'scim.token_create': 'made a SCIM token',
-  'scim.token_rotate': 'replaced the SCIM token',
-  'scim.token_revoke': 'turned off SCIM',
-  'audit.export': 'exported the audit log as',
-  'updates.settings': 'changed how updates are checked',
-  'updates.panel': 'started updating the panel to',
-  'updates.nodes': 'started updating the nodes',
-  'updates.finish': 'finished an update to',
-  'audit.retention': 'changed how long the audit log is kept',
-}
-
-const short = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
-
-function toAudit(a: ApiAudit): Audit {
-  const meta: [string, string][] = []
-  const after = a.after && typeof a.after === 'object' && !Array.isArray(a.after) ? (a.after as Record<string, unknown>) : null
-  const before = a.before && typeof a.before === 'object' && !Array.isArray(a.before) ? (a.before as Record<string, unknown>) : null
-  if (after) for (const [k, v] of Object.entries(after).filter(([, x]) => x !== null && x !== undefined && x !== '').slice(0, 8)) if (!before || short(before[k]) !== short(v)) meta.push([k, before && k in before ? `${short(before[k])} → ${short(v)}` : short(v)])
-  return {
-    id: Number(a.id),
-    at: mins(a.at),
-    who: a.actor?.username ?? 'System',
-    kind: kindOf(a.action),
-    text: words[a.action] ?? a.action,
-    target: a.target || undefined,
-    ip: a.ip ?? undefined,
-    meta: meta.length ? meta : undefined,
-    danger: /delete|suspend|maintenance_on|transfer/.test(a.action),
-  }
-}
-
 function applySettings(s: ApiSettings) {
   rawSettings.value = s
   const mark = (x: Secret) => (x.set ? SET : '')
@@ -618,12 +533,26 @@ function replace<T>(arr: T[], next: T[]) {
   arr.splice(0, arr.length, ...next)
 }
 
-async function loadNodes() {
+const WIDTH = 6
+
+export async function loadNodes() {
   const list = await adminApi.nodes()
-  const details = await Promise.all(list.map((n) => adminApi.node(n.id).catch(() => undefined)))
-  replace(
+  mergeById(
     nodes,
-    list.map((n, i) => toNode(n, nodes.find((x) => x.id === n.id), details[i])),
+    list.map((n) => {
+      const was = nodes.find((x) => x.id === n.id)
+      const next = toNode(n, was)
+      return was ? { ...next, daemon: next.daemon || was.daemon, cpuModel: was.cpuModel, cores: next.cores || was.cores, os: was.os, kernel: was.kernel } : next
+    }),
+  )
+}
+
+export async function loadNodeDetails() {
+  const ids = nodes.map((n) => n.id)
+  await Promise.all(
+    Array.from({ length: Math.min(WIDTH, ids.length) }, async () => {
+      for (let id = ids.shift(); id; id = ids.shift()) await refreshNode(id)
+    }),
   )
 }
 
@@ -640,44 +569,61 @@ export async function refreshNode(id: string) {
   }
 }
 
-const LIST_MAX = 2000
 let pageSize = 500
 
-async function allPages<T extends { id: string }>(f: (cursor: string | undefined, limit: number) => Promise<Page<T>>) {
-  const out: T[] = []
+async function pages<T>(read: (cursor: string | undefined, limit: number) => Promise<Page<T>>, each: (items: T[], first: boolean) => void) {
   let cursor: string | undefined
-  while (out.length < LIST_MAX) {
+  let first = true
+  for (;;) {
     let p: Page<T>
     try {
-      p = await f(cursor, pageSize)
+      p = await read(cursor, pageSize)
     } catch (e) {
       if (pageSize === 100 || !(e instanceof ApiError) || e.field !== 'limit') throw e
       pageSize = 100
       continue
     }
-    out.push(...p.items)
-    if (!p.next) break
+    each(p.items, first)
+    first = false
+    if (!p.next) return
     cursor = p.next
   }
-  return out
 }
 
-export async function loadUsers() {
-  replace(users, (await allPages((cursor, limit) => adminApi.users({ cursor, limit }))).map(toUser))
+let reads = 0
+
+async function fill<A extends { id: string }, T extends { id: string | number }>(list: T[], read: (cursor: string | undefined, limit: number) => Promise<Page<A>>, to: (a: A) => T, whole: boolean) {
+  const all: T[] = []
+  const seen = new Set<string | number>()
+  reads++
+  adminState.filling = true
+  let shown: (() => void) | undefined
+  const firstPage = new Promise<void>((done) => (shown = done))
+  const work = pages(read, (items, first) => {
+    for (const x of items.map(to)) if (!seen.has(x.id)) (seen.add(x.id), all.push(x))
+    if (!whole && (first || all.length > list.length)) mergeById(list, all)
+    shown!()
+  })
+    .then(() => mergeById(list, all))
+    .finally(() => {
+      reads--
+      adminState.filling = reads > 0
+    })
+  if (whole) return work
+  await Promise.race([work, firstPage])
+  work.catch((e) => fail(e, 'Could not load the whole list'))
 }
 
-export async function loadServers(after?: Promise<unknown> | null) {
-  const [list] = await Promise.all([allPages((cursor, limit) => adminApi.servers({ cursor, limit })), after])
-  replace(servers, list.map(toServer))
+export const loadUsers = () => fill(users, (cursor, limit) => adminApi.users({ cursor, limit }), toUser, users.length > 0)
+
+export const loadServers = () => fill(servers, (cursor, limit) => adminApi.servers({ cursor, limit, live: 1 }), toServer, servers.length > 0)
+
+export async function loadOverview() {
+  overview.value = await adminApi.overview()
 }
 
 export async function loadTemplates() {
   replace(templates, (await adminApi.templates()).map(toTemplate))
-}
-
-export async function loadAudit() {
-  const p = await adminApi.audit({ limit: 100 })
-  replace(audit, p.items.map(toAudit))
 }
 
 const syncers: (() => void)[] = []
@@ -723,60 +669,63 @@ const storagesOut = (list: Storage[]) =>
     return { id: /^\d+$/.test(s.id) ? s.id : null, name: s.name, kind: s.kind, isDefault: !!s.isDefault, nodes: s.isDefault ? [] : (s.nodes ?? []), config }
   })
 
-async function reload() {
-  const [loc, hosts, dest, mnt] = await Promise.all([adminApi.locations(), adminApi.dbHosts(), adminApi.destinations(), adminApi.mounts()])
-  replace(locations, loc.map(toLocation))
+async function loadLocations() {
+  replace(locations, (await adminApi.locations()).map(toLocation))
+}
+
+async function loadResources() {
+  const [hosts, dest, mnt] = await Promise.all([adminApi.dbHosts(), adminApi.destinations(), adminApi.mounts()])
   replace(dbHosts, hosts.map(toDbHost))
   replace(storages, dest.map(toStorage))
   replace(mounts, mnt.map(toMount))
-  syncers.forEach((m) => m())
 }
 
-let started = false
+const syncing = new Set<string>()
+
+function syncLocations() {
+  if (syncing.has('locations')) return
+  syncing.add('locations')
+  listSync(locations, (l) => adminApi.saveLocations(locationsOut(l)), toLocation, 'Could not save the locations')
+}
+
+function syncResources() {
+  if (syncing.has('resources')) return
+  syncing.add('resources')
+  listSync(dbHosts, (l) => adminApi.saveDbHosts(dbHostsOut(l)), toDbHost, 'Could not save the database hosts')
+  listSync(mounts, (l) => adminApi.saveMounts(mountsOut(l)), toMount, 'Could not save the mounts')
+}
+
+async function reload() {
+  const done = await Promise.allSettled([canAdmin('admin.nodes') ? loadLocations().then(syncLocations) : null, canAdmin('admin.resources') ? loadResources().then(syncResources) : null])
+  syncers.forEach((m) => m())
+  const failed = done.find((d) => d.status === 'rejected')
+  if (failed) throw (failed as PromiseRejectedResult).reason
+}
 
 export async function loadAdmin() {
   adminState.loading = true
   adminState.error = ''
-  try {
-    const templatesIn = canAdmin('admin.templates') ? loadTemplates() : null
-    await Promise.all([
-      canAdmin('admin.overview') ? adminApi.overview().then((ov) => Object.assign(counts, { users: ov.users.total, suspendedUsers: ov.users.suspended, admins: ov.users.admins, servers: ov.servers.total })) : null,
-      canAdmin('admin.settings') ? adminApi.settings().then(applySettings) : null,
-      canAdmin('admin.nodes') ? (canAdmin('admin.resources') ? reload() : adminApi.locations().then((l) => replace(locations, l.map(toLocation)))) : null,
-      templatesIn,
-      canAdmin('admin.nodes') ? loadNodes() : null,
-      canAdmin('admin.users') ? loadUsers() : null,
-      canAdmin('admin.audit') ? loadAudit() : null,
-      loadRoles(),
-      canAdmin('admin.servers') ? loadServers(templatesIn) : null,
-      canAdmin('admin') ? loadUpdates() : null,
-    ])
-    findProblems()
-    adminState.loaded = true
-    if (!started && canAdmin('admin.nodes') && canAdmin('admin.resources')) {
-      started = true
-      listSync(locations, (l) => adminApi.saveLocations(locationsOut(l)), toLocation, 'Could not save the locations')
-      listSync(dbHosts, (l) => adminApi.saveDbHosts(dbHostsOut(l)), toDbHost, 'Could not save the database hosts')
-      listSync(mounts, (l) => adminApi.saveMounts(mountsOut(l)), toMount, 'Could not save the mounts')
-    }
-  } catch (e) {
-    adminState.error = message(e)
-    toast({ title: titleFor(e, 'Could not load the admin area'), body: message(e), tone: 'bad' }, 6000)
-  } finally {
-    adminState.loading = false
-  }
-}
-
-export function findProblems() {
-  let id = 0
-  const out: (typeof problems)[number][] = []
-  for (const n of nodes) {
-    const on = servers.filter((s) => s.node === n.id).length
-    if (n.status === 'offline') out.push({ id: ++id, tone: 'bad', kind: 'node', title: `${n.name} is offline`, body: on ? `${on} ${on === 1 ? 'server is' : 'servers are'} down with it.` : 'No servers are on it.', ago: n.heartbeat > 0 ? Math.round(n.heartbeat / 60) : 0, to: `nodes/${n.id}` })
-    else if (n.status === 'unlinked') out.push({ id: ++id, tone: 'warn', kind: 'node', title: `${n.name} has never connected`, body: on ? `${on} ${on === 1 ? 'server waits' : 'servers wait'} for its daemon.` : 'Run the install command on the machine.', ago: 0, to: `nodes/${n.id}/maintenance` })
-  }
-  for (const s of servers) if (s.status === 'crashed') out.push({ id: ++id, tone: 'bad', kind: 'crash', title: `${s.name} ${s.rawStatus === 'failed' ? 'failed to install' : 'crashed'}`, body: 'Open it to see what happened.', ago: 0, to: `servers/${s.id}` })
-  replace(problems, out)
+  const part = (perm: AdminPermission | 'admin', what: string, load: () => Promise<unknown>) => (canAdmin(perm) ? load().catch((e) => Promise.reject(Object.assign(e as Error, { what }))) : Promise.resolve())
+  const templatesIn = part('admin.templates', 'Templates', loadTemplates)
+  const done = await Promise.allSettled([
+    part('admin.overview', 'The overview', loadOverview),
+    part('admin.settings', 'Settings', () => adminApi.settings().then(applySettings)),
+    reload(),
+    templatesIn,
+    part('admin.nodes', 'Nodes', loadNodes),
+    part('admin.users', 'People', loadUsers),
+    part('admin', 'Roles', loadRoles),
+    templatesIn.catch(() => {}).then(() => part('admin.servers', 'Servers', loadServers)),
+    part('admin', 'Updates', loadUpdates),
+  ])
+  const failed = done.flatMap((d) => (d.status === 'rejected' ? [d.reason as Error & { what?: string }] : []))
+  adminState.loaded = true
+  adminState.loading = false
+  if (canAdmin('admin.nodes')) loadNodeDetails().catch(() => {})
+  if (!failed.length) return
+  adminState.error = message(failed[0])
+  const what = failed.map((f) => f.what).filter(Boolean)
+  toast({ title: what.length === 1 ? `${what[0]} did not load` : 'Some of the admin area did not load', body: message(failed[0]), tone: 'bad' }, 6000)
 }
 
 export async function createUser(f: { username: string; email: string; name?: string; admin?: boolean; password?: string }) {
@@ -813,9 +762,10 @@ export async function deleteUser(u: AdminUser, transferTo?: number) {
 }
 
 function putServer(r: ApiServer) {
-  const next = toServer(r)
+  const { memUsed, cpuUsed, diskUsed, players, ...next } = toServer(r)
   const s = servers.find((x) => x.id === r.id)
   if (s) Object.assign(s, next)
+  poke.value++
   return next
 }
 
@@ -843,6 +793,7 @@ export async function transferServer(s: AdminServer, node: string) {
   const r = await run(`Could not move ${s.name}`, () => adminApi.transferServer(s.id, node))
   if (!r) return null
   s.status = 'moving'
+  poke.value++
   return r
 }
 
@@ -923,7 +874,6 @@ export async function saveSettings() {
   const r = await run('Could not save the settings', () => adminApi.saveSettings(settingsBody()))
   if (!r) return false
   applySettings(r)
-  loadAudit().catch(() => {})
   return true
 }
 
@@ -940,7 +890,10 @@ export async function mailTest(to?: string) {
 
 export async function reinstallServer(s: AdminServer) {
   const ok = await run(`Could not reinstall ${s.name}`, () => api.post(`/servers/${enc(s.id)}/reinstall`, {}).then(() => true))
-  if (ok) s.status = 'installing'
+  if (ok) {
+    s.status = 'installing'
+    poke.value++
+  }
   return !!ok
 }
 

@@ -1,15 +1,16 @@
 import type { IconRole } from '../../components/Ico.vue'
 import { gameOf, softwareOf } from '../app/games'
-import type { AdminNode, AuditKind, NodeStatus, ServerStatus } from './data'
+import type { AuditKind } from './audit'
+import type { AdminNode, NodeStatus, ServerStatus } from './data'
 
 export const nodeDot: Record<NodeStatus, string> = { online: 'bg-good', offline: 'bg-bad', draining: 'bg-warn', updating: 'bg-accent', unlinked: 'bg-edge', maintenance: 'bg-warn' }
 export const nodeText: Record<NodeStatus, string> = { online: 'Online', offline: 'Offline', draining: 'Draining', updating: 'Updating', unlinked: 'Not connected', maintenance: 'Maintenance' }
 
-export const serverDot: Record<ServerStatus, string> = { running: 'bg-good', offline: 'bg-edge', starting: 'bg-warn', installing: 'bg-accent', suspended: 'bg-ink-3', crashed: 'bg-bad', moving: 'bg-accent' }
-export const serverText: Record<ServerStatus, string> = { running: 'Running', offline: 'Offline', starting: 'Starting', installing: 'Installing', suspended: 'Suspended', crashed: 'Crashed', moving: 'Moving' }
+export const serverDot: Record<ServerStatus, string> = { running: 'bg-good', offline: 'bg-edge', starting: 'bg-warn', installing: 'bg-accent', suspended: 'bg-ink-3', crashed: 'bg-bad', moving: 'bg-accent', stopping: 'bg-warn', failed: 'bg-bad', unknown: 'bg-ink-3' }
+export const serverText: Record<ServerStatus, string> = { running: 'Running', offline: 'Offline', starting: 'Starting', installing: 'Installing', suspended: 'Suspended', crashed: 'Crashed', moving: 'Moving', stopping: 'Stopping', failed: 'Install failed', unknown: 'No answer' }
 
-export const auditIcon: Record<AuditKind, IconRole> = { nodes: 'server', servers: 'gamepad', users: 'users', templates: 'tools', settings: 'settings', auth: 'shield', updates: 'update' }
-export const auditLabel: Record<AuditKind, string> = { nodes: 'Nodes', servers: 'Servers', users: 'People', templates: 'Templates', settings: 'Settings', auth: 'Sign-ins', updates: 'Updates' }
+export const auditIcon: Record<AuditKind, IconRole> = { nodes: 'server', servers: 'gamepad', users: 'users', templates: 'tools', plugins: 'plugins', settings: 'settings', updates: 'update' }
+export const auditLabel: Record<AuditKind, string> = { nodes: 'Nodes', servers: 'Servers', users: 'People', templates: 'Templates', plugins: 'Plugins', settings: 'Settings', updates: 'Updates' }
 
 export function beat(s: number) {
   if (s < 0) return 'Never'

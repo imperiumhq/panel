@@ -16,6 +16,7 @@ import { signOut } from '../../lib/api/session'
 import { tweaks } from '../../lib/tweaks'
 import { go, path } from '../../lib/app/route'
 import { loadAdmin } from '../../lib/api/admin'
+import { useAdminLive } from '../../lib/api/admin-live'
 import { booted, user } from '../../lib/api/session'
 import { toast } from '../../lib/toast'
 import './admin.css'
@@ -41,6 +42,8 @@ watch(
   },
   { immediate: true },
 )
+
+useAdminLive()
 
 const top = computed(() => tweaks.layout === 'top')
 

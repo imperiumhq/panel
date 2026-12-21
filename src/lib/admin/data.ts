@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import type { GameId } from '../app/games'
+import type { ServerStatus } from './live'
 import type { Parser } from './template-config'
 
 function firstBy<T, K>(list: T[], key: (t: T) => K) {
@@ -111,7 +112,7 @@ export const userOf = (id?: number) => usersById.value.get(id!)
 export const userByName = (n?: string) => users.find((u) => u.name === n)
 export const roleOf = (id?: string | null) => roles.find((r) => r.id === id)
 
-export type ServerStatus = 'running' | 'offline' | 'starting' | 'installing' | 'suspended' | 'crashed' | 'moving'
+export type { ServerStatus } from './live'
 
 export type AdminServer = {
   id: string
@@ -128,6 +129,7 @@ export type AdminServer = {
   memUsed: number
   cpuUsed: number
   diskUsed: number
+  players?: number
   port: number
   ports: number[]
   databases: number
@@ -193,15 +195,6 @@ export type StorageKind = 'local' | 's3' | 'b2'
 export type Storage = { id: string; name: string; kind: StorageKind; bucket: string; region: string; endpoint: string; keyId: string; sealed: boolean; keepDaily: number; keepWeekly: number; keepMonthly: number; maxPerServer: number; secret?: string; isDefault?: boolean; backups?: number; prefix?: string; pathStyle?: boolean; privateNetwork?: boolean; nodes?: string[]; failing?: { since: string; error: string } | null }
 
 export const storages = reactive<Storage[]>([])
-
-export type AuditKind = 'nodes' | 'servers' | 'users' | 'templates' | 'settings' | 'auth' | 'updates'
-export type Audit = { id: number; at: number; who: string; kind: AuditKind; text: string; target?: string; ip?: string; meta?: [string, string][]; danger?: boolean }
-
-export const audit = reactive<Audit[]>([])
-
-export type Problem = { id: number; tone: 'bad' | 'warn'; kind: 'crash' | 'node' | 'backup' | 'disk' | 'update'; title: string; body: string; ago: number; to: string }
-
-export const problems = reactive<Problem[]>([])
 
 export const settings = reactive({
   name: '',

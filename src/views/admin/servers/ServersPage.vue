@@ -32,7 +32,7 @@ const shown = computed(() => {
   const t = q.value.trim().toLowerCase()
   return servers.filter(
     (s) =>
-      (status.value === 'all' || (status.value === 'problems' ? s.status === 'crashed' || nodeOf(s.node)?.status === 'offline' : s.status === status.value)) &&
+      (status.value === 'all' || (status.value === 'problems' ? s.status === 'crashed' || s.status === 'failed' || nodeOf(s.node)?.status === 'offline' : s.status === status.value)) &&
       (node.value === 'all' || s.node === node.value) &&
       (owner.value === 'all' || String(s.owner) === owner.value) &&
       (game.value === 'all' || s.game === game.value) &&
@@ -63,8 +63,8 @@ function reset() {
 
 const statusOpts = [
   { value: 'all', label: 'Any status' },
-  { value: 'problems', label: 'Needs attention', hint: 'Crashed, or on an offline node' },
-  ...(['running', 'offline', 'starting', 'installing', 'moving', 'crashed', 'suspended'] as ServerStatus[]).map((s) => ({ value: s, label: serverText[s], dot: undefined })),
+  { value: 'problems', label: 'Needs attention', hint: 'Crashed, failed to install, or on an offline node' },
+  ...(['running', 'starting', 'stopping', 'offline', 'installing', 'moving', 'crashed', 'failed', 'suspended', 'unknown'] as ServerStatus[]).map((s) => ({ value: s, label: serverText[s], dot: undefined })),
 ]
 
 async function suspend(list: AdminServer[], on: boolean) {

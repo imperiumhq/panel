@@ -4,41 +4,87 @@ import { computed } from 'vue'
 import Ico, { type IconRole } from '../../components/Ico.vue'
 import Bone from '../../components/skel/Bone.vue'
 import Loaded from '../../components/skel/Loaded.vue'
+import Empty from '../../components/ui/Empty.vue'
 import Panel from '../../components/ui/Panel.vue'
 import SlotOutlet from '../../components/plugins/SlotOutlet.vue'
 import PageHead from '../../shell/admin/ui/PageHead.vue'
 import Usage from '../../shell/admin/ui/Usage.vue'
 import { go } from '../../lib/app/route'
 import { ago } from '../../lib/app/data'
-import { audit, diskPct, locationOf, memPct, nodes, problems, servers, serversOn, settings, users, type ServerStatus } from '../../lib/admin/data'
+import { toAudit } from '../../lib/admin/audit'
+import type { NodeStatus, ServerStatus } from '../../lib/admin/data'
+import { adminState, canAdmin, loadAdmin, overview, type ApiOverviewNode } from '../../lib/api/admin'
+import { brand } from '../../lib/brand'
 import { goWith } from '../../lib/admin/nav'
-import { auditIcon, beat, nodeDot, nodeText, serverDot, serverText } from '../../lib/admin/ui'
+import { auditIcon, beat, gb, nodeDot, nodeText, serverDot, serverText } from '../../lib/admin/ui'
 
-const order: ServerStatus[] = ['running', 'starting', 'installing', 'moving', 'offline', 'crashed', 'suspended']
-const byStatus = computed(() => order.map((s) => ({ s, n: servers.filter((x) => x.status === s).length })).filter((x) => x.n))
-const online = computed(() => nodes.filter((n) => n.status !== 'offline' && n.status !== 'unlinked').length)
-const memAlloc = computed(() => servers.reduce((a, s) => a + s.memory, 0))
-const memTotal = computed(() => nodes.reduce((a, n) => a + n.memory, 0))
-const memText = (v: number) => String(Math.round(v * 10) / 10)
-const recent = computed(() => audit.filter((a) => a.who !== 'System').slice(0, 7))
+const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+const ov = computed(() => overview.value)
+const total = computed(() => ov.value?.servers.total ?? 0)
+const players = computed(() => ov.value?.servers.players ?? 0)
+const people = computed(() => ov.value?.users)
+const problems = computed(() => ov.value?.problems ?? [])
+const byStatus = computed(() => {
+  const s = ov.value?.servers
+  if (!s) return []
+  const b = s.byStatus
+  const all: [ServerStatus, number][] = [
+    ['running', s.live.running],
+    ['starting', s.live.starting],
+    ['stopping', s.live.stopping],
+    ['installing', (b.installing ?? 0) + (b.restoring ?? 0)],
+    ['moving', b.transferring ?? 0],
+    ['offline', s.live.offline],
+    ['crashed', s.live.crashed],
+    ['failed', (b.install_failed ?? 0) + (b.reinstall_failed ?? 0)],
+    ['suspended', b.suspended ?? 0],
+    ['unknown', s.live.unknown],
+  ]
+  return all.map(([id, n]) => ({ s: id, n })).filter((x) => x.n)
+})
 
-const quick: { n: string; d: string; i: IconRole; run: () => void }[] = [
-  { n: 'Add a node', d: 'One command on a fresh machine', i: 'server', run: () => go('admin/nodes/new') },
-  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', run: () => go('admin/servers/new') },
-  { n: 'Invite someone', d: 'Users, support or admins', i: 'invite', run: () => goWith('admin/users', { invite: true }) },
+type Row = ApiOverviewNode & { status: NodeStatus; seen: number; mem: number; full: number }
+const pct = (x: { usedMiB: number; totalMiB: number }) => (x.totalMiB ? Math.round((x.usedMiB / x.totalMiB) * 100) : 0)
+const nodes = computed<Row[]>(() =>
+  (ov.value?.nodes.list ?? []).map((n) => ({
+    ...n,
+    status: n.maintenance ? 'maintenance' : !n.linked ? 'unlinked' : n.online ? 'online' : 'offline',
+    seen: n.lastSeenAt ? Math.max(0, Math.round((Date.now() - new Date(n.lastSeenAt).getTime()) / 1000)) : -1,
+    mem: pct(n.memory),
+    full: pct(n.disk),
+  })),
+)
+const online = computed(() => nodes.value.filter((n) => n.status === 'online').length)
+const memAlloc = computed(() => nodes.value.reduce((a, n) => a + n.memory.usedMiB, 0) / 1024)
+const memTotal = computed(() => nodes.value.reduce((a, n) => a + n.memory.totalMiB, 0) / 1024)
+const since = (at: string | Date) => Math.max(1, Math.round((Date.now() - new Date(at).getTime()) / 60_000))
+const about = computed(() => {
+  const places = new Set(nodes.value.map((n) => n.location).filter(Boolean)).size
+  return `${brand.name}. ${count(nodes.value.length, 'node')}${places ? ` in ${count(places, 'location')}` : ''}, ${count(total.value, 'server')} and ${count(people.value?.total ?? 0, 'person', 'people')}.`
+})
+const recent = computed(() => (ov.value?.audit ?? []).map(toAudit).filter((a) => !a.system).slice(0, 7))
+
+const quick = computed(() => actions.filter((q) => canAdmin(q.perm)))
+const actions: { n: string; d: string; i: IconRole; perm: 'admin.nodes' | 'admin.servers' | 'admin.users'; run: () => void }[] = [
+  { n: 'Add a node', d: 'One command on a fresh machine', i: 'server', perm: 'admin.nodes', run: () => go('admin/nodes/new') },
+  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', perm: 'admin.servers', run: () => go('admin/servers/new') },
+  { n: 'Invite someone', d: 'Users, support or admins', i: 'invite', perm: 'admin.users', run: () => goWith('admin/users', { invite: true }) },
 ]
 
-const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server', backup: 'backups', disk: 'disk', update: 'update' }
+const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server', backup: 'backups', disk: 'disk', update: 'update', ports: 'network', mail: 'mail' }
 </script>
 
 <template>
   <div>
-    <PageHead title="Overview" :body="`${settings.name}. ${nodes.length} nodes in ${new Set(nodes.map((n) => n.location)).size} locations, ${servers.length} servers and ${users.length} people.`">
-      <button class="btn btn-quiet" @click="go('admin/nodes/new')"><Ico name="server" class="text-[15px]" />Add node</button>
-      <button class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
+    <PageHead title="Overview" :body="about">
+      <button v-if="canAdmin('admin.nodes')" class="btn btn-quiet" @click="go('admin/nodes/new')"><Ico name="server" class="text-[15px]" />Add node</button>
+      <button v-if="canAdmin('admin.servers')" class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
-    <Loaded>
+    <div v-if="!ov && adminState.error" class="sheet flow-root">
+      <Empty title="The overview did not load" :body="adminState.error"><button class="btn btn-quiet" :disabled="adminState.loading" @click="loadAdmin()">Try again</button></Empty>
+    </div>
+    <Loaded v-else :until="!!ov">
       <template #skeleton>
         <div class="grid gap-4">
           <div class="sheet grid h-[86px] grid-cols-2 md:grid-cols-4">
@@ -56,10 +102,11 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
           <div class="raised grid grid-cols-2 md:grid-cols-4">
             <div class="border-b border-r border-line px-4 pb-3.5 pt-3.5 md:border-b-0">
               <div class="text-[12.5px] text-ink-3">Servers running</div>
-              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ servers.filter((s) => s.status === 'running').length }}<span class="text-[14px] font-medium text-ink-3"> of {{ servers.length }}</span></div>
+              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ ov?.servers.live.running ?? 0 }}<span class="text-[14px] font-medium text-ink-3"> of {{ total }}</span></div>
               <div class="mt-2.5 flex h-1.5 gap-[2px] overflow-hidden rounded-full">
                 <i v-for="b in byStatus" :key="b.s" class="h-full" :class="serverDot[b.s]" :style="{ flex: b.n }" :title="`${serverText[b.s]}: ${b.n}`" />
               </div>
+              <div v-if="players" class="num mt-2 text-[12px] text-ink-2">{{ count(players, 'player') }} online</div>
             </div>
             <div class="border-b border-line px-4 pb-3.5 pt-3.5 md:border-b-0 md:border-r">
               <div class="text-[12.5px] text-ink-3">Nodes online</div>
@@ -70,13 +117,13 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
             </div>
             <div class="border-r border-line px-4 pb-3.5 pt-3.5">
               <div class="text-[12.5px] text-ink-3">Memory given out</div>
-              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ memText(memAlloc) }}<span class="text-[14px] font-medium text-ink-3"> / {{ memText(memTotal) }} GB</span></div>
+              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ gb(memAlloc) }}<span class="text-[14px] font-medium text-ink-3"> of {{ gb(memTotal) }}</span></div>
               <div class="mt-2.5 h-1.5 overflow-hidden rounded-full well-fill"><i class="block h-full rounded-full bg-ink-2" :style="{ width: `${memTotal ? Math.min(100, (memAlloc / memTotal) * 100) : 0}%` }" /></div>
             </div>
             <div class="px-4 pb-3.5 pt-3.5">
               <div class="text-[12.5px] text-ink-3">People</div>
-              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ users.length }}<span class="text-[14px] font-medium text-ink-3"> · {{ users.filter((u) => u.role).length }} {{ users.filter((u) => u.role).length === 1 ? 'admin' : 'admins' }}</span></div>
-              <div v-if="users.some((u) => u.status === 'suspended')" class="mt-1 text-[12px] text-ink-2">{{ users.filter((u) => u.status === 'suspended').length }} suspended</div>
+              <div class="num mt-1 text-[24px] font-semibold tracking-[-0.03em]">{{ people?.total ?? 0 }}<span class="text-[14px] font-medium text-ink-3"> · {{ count(people?.admins ?? 0, 'admin') }}</span></div>
+              <div v-if="people?.suspended" class="mt-1 text-[12px] text-ink-2">{{ people.suspended }} suspended</div>
             </div>
           </div>
         </section>
@@ -84,29 +131,30 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <Panel flush>
             <template #head>
-              <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Node health</h2>
+              <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Nodes</h2>
             </template>
-            <template #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/nodes')">All nodes<Ico name="right" class="text-[13px]" /></button></template>
-            <div class="hidden grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))_44px] items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3 md:grid">
-              <span>Node</span><span>Memory</span><span>Disk</span><span class="text-right">Servers</span>
+            <template #actions><button v-if="canAdmin('admin.nodes')" class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/nodes')">All nodes<Ico name="right" class="text-[13px]" /></button></template>
+            <div class="hidden grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))_44px] items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3 md:grid">
+              <span>Node</span><span>Memory given out</span><span>Disk given out</span><span class="text-right">Servers</span>
             </div>
             <button
               v-for="n in nodes"
               :key="n.id"
               class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3 border-b border-line px-4 py-3 text-left last:border-b-0 hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)] md:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))_44px]"
+              :disabled="!canAdmin('admin.nodes')"
               @click="go(`admin/nodes/${n.id}`)"
             >
               <span class="flex min-w-0 items-center gap-3">
                 <StateIcon :tone="nodeDot[n.status]" />
                 <span class="min-w-0">
                   <span class="block truncate text-[13px] font-medium">{{ n.name }}</span>
-                  <span class="num block truncate text-[12px] text-ink-3">{{ locationOf(n.location)?.name }} · <span :class="n.status === 'offline' || n.status === 'unlinked' ? 'text-bad' : ''">{{ n.status === 'online' ? `seen ${beat(n.heartbeat)}` : nodeText[n.status].toLowerCase() + (n.status === 'offline' ? ` ${beat(n.heartbeat)}` : '') }}</span></span>
+                  <span class="num block truncate text-[12px] text-ink-3"><template v-if="n.location">{{ n.location }} · </template><span :class="n.status === 'offline' || n.status === 'unlinked' ? 'text-bad' : ''">{{ n.status === 'online' ? `seen ${beat(n.seen)}` : nodeText[n.status].toLowerCase() + (n.status === 'offline' ? ` ${beat(n.seen)}` : '') }}</span></span>
                 </span>
               </span>
-              <span class="num text-[12.5px] text-ink-2 md:hidden">{{ serversOn(n.id).length }} servers</span>
-              <Usage class="max-md:hidden" :value="memPct(n)" :text="`${memText(n.mem)} / ${n.memory} GB`" />
-              <Usage class="max-md:hidden" :value="diskPct(n)" :text="`${diskPct(n)}%`" />
-              <span class="num text-right text-[13px] text-ink-2 max-md:hidden">{{ serversOn(n.id).length }}</span>
+              <span class="num text-[12.5px] text-ink-2 md:hidden">{{ count(n.servers, 'server') }}</span>
+              <Usage class="max-md:hidden" :value="n.mem" :text="`${gb(n.memory.usedMiB / 1024)} of ${gb(n.memory.totalMiB / 1024)}`" />
+              <Usage class="max-md:hidden" :value="n.full" :text="`${gb(n.disk.usedMiB / 1024)} of ${gb(n.disk.totalMiB / 1024)}`" />
+              <span class="num text-right text-[13px] text-ink-2 max-md:hidden">{{ n.servers }}</span>
             </button>
           </Panel>
 
@@ -118,7 +166,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
             <div v-if="!problems.length" class="grid justify-items-center gap-1 px-6 py-10 text-center">
               <Ico name="check" class="text-[18px] text-good" />
               <div class="mt-1 text-[13px] font-medium">Nothing to look at</div>
-              <div class="text-[12.5px] text-ink-2">Crashes and offline nodes show up here.</div>
+              <div class="text-[12.5px] text-ink-2">Crashes, offline nodes and failing backups show up here.</div>
             </div>
             <button v-for="p in problems" :key="p.id" class="group flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left last:border-b-0 hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="go(`admin/${p.to}`)">
               <Ico :name="problemIcon[p.kind]" class="mt-0.5 text-[15px]" :class="p.tone === 'bad' ? 'text-bad' : 'text-warn'" />
@@ -126,7 +174,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
                 <span class="block text-[13px] font-medium leading-[19px]">{{ p.title }}</span>
                 <span class="block text-[12.5px] leading-[18px] text-ink-3">{{ p.body }}</span>
               </span>
-              <span v-if="p.ago" class="num shrink-0 pt-px text-[11.5px] text-ink-3">{{ ago(p.ago).replace(' ago', '') }}</span>
+              <span v-if="p.at" class="num shrink-0 pt-px text-[11.5px] text-ink-3">{{ ago(since(p.at)).replace(' ago', '') }}</span>
             </button>
           </Panel>
         </div>
@@ -134,7 +182,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <Panel flush>
             <template #head><h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Recent admin activity</h2></template>
-            <template #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/audit')">Audit log<Ico name="right" class="text-[13px]" /></button></template>
+            <template #actions><button v-if="canAdmin('admin.audit')" class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/audit')">Audit log<Ico name="right" class="text-[13px]" /></button></template>
             <div class="divide-y divide-line">
               <div v-if="!recent.length" class="px-4 py-6 text-[12.5px] text-ink-2">Nothing yet. Changes staff make show up here.</div>
               <div v-for="a in recent" :key="a.id" class="grid min-h-[48px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-[13px]">
@@ -144,7 +192,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
                   <span class="text-ink-2">{{ ' ' + a.text }}</span>
                   <span v-if="a.target" class="font-medium">{{ ' ' + a.target }}</span>
                 </span>
-                <span class="num text-[12px] text-ink-3">{{ ago(a.at) }}</span>
+                <span class="num text-[12px] text-ink-3">{{ ago(since(a.at)) }}</span>
               </div>
             </div>
           </Panel>
@@ -152,7 +200,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
           <div class="grid h-max gap-4">
             <Panel title="Servers by status" flush>
               <div class="divide-y divide-line">
-                <button v-for="b in byStatus" :key="b.s" class="flex h-10 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="goWith('admin/servers', { status: b.s })">
+                <button v-for="b in byStatus" :key="b.s" class="flex h-10 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" :disabled="!canAdmin('admin.servers')" @click="goWith('admin/servers', { status: b.s })">
                   <StateIcon :tone="serverDot[b.s]" />
                   <span class="flex-1">{{ serverText[b.s] }}</span>
                   <span class="num text-ink-2">{{ b.n }}</span>
@@ -162,7 +210,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
           </div>
         </div>
 
-        <Panel title="Quick actions" flush>
+        <Panel v-if="quick.length" title="Quick actions" flush>
           <div class="grid sm:grid-cols-2 lg:grid-cols-3">
             <button v-for="(q, i) in quick" :key="q.n" class="group flex items-start gap-3 border-line px-4 py-3.5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" :class="[i < quick.length - 1 && 'max-lg:border-b lg:border-r']" @click="q.run()">
               <Ico :name="q.i" class="mt-px text-[16px] text-ink-3 transition-colors group-hover:text-accent" />
