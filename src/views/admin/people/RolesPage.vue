@@ -85,6 +85,18 @@ async function remove(r: AdminRole) {
   if (selId.value === r.id) selId.value = roles.find((x) => !x.locked)?.id ?? roles[0]?.id ?? ''
   toast({ title: `Deleted ${r.name}`, tone: 'info' })
 }
+const renaming = ref<{ id: string; name: string; desc: string } | null>(null)
+const renameTaken = computed(() => !!renaming.value && roles.some((r) => r.id !== renaming.value!.id && r.name.toLowerCase() === renaming.value!.name.trim().toLowerCase()))
+async function rename() {
+  const r = renaming.value
+  if (!r || !r.name.trim() || renameTaken.value || busy.value) return
+  busy.value = true
+  const ok = await saveRole(r.id, { name: r.name.trim(), description: r.desc.trim() })
+  busy.value = false
+  if (!ok) return
+  renaming.value = null
+  toast({ title: `Saved ${r.name.trim()}` })
+}
 function duplicate(r: AdminRole) {
   nr.value = { name: `${r.name} copy`, desc: r.desc, from: r.id }
   creating.value = true
@@ -122,7 +134,7 @@ function duplicate(r: AdminRole) {
             <span class="num text-[12.5px] text-ink-2 max-md:hidden">{{ r.perms.length }} of {{ allAdminPerms.length }}</span>
             <button class="num w-max text-left text-[12.5px] text-ink-2 hover:text-ink max-md:hidden" @click.stop="go('admin/users')">{{ members(r).length }} {{ members(r).length === 1 ? 'person' : 'people' }}</button>
             <span class="flex justify-end" @click.stop>
-              <Menu v-if="!r.locked" :items="[{ label: 'Duplicate', icon: 'copy', run: () => duplicate(r) }, { sep: true, label: '' }, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(r) }]" />
+              <Menu v-if="!r.locked" :items="[{ label: 'Rename', icon: 'edit', run: () => (renaming = { id: r.id, name: r.name, desc: r.desc }) }, { label: 'Duplicate', icon: 'copy', run: () => duplicate(r) }, { sep: true, label: '' }, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(r) }]" />
             </span>
           </div>
         </Panel>
@@ -207,6 +219,17 @@ function duplicate(r: AdminRole) {
         <button class="btn btn-primary ml-auto h-8" :disabled="busy" @click="save"><Ico name="check" class="text-[14px]" />Save role</button>
       </template>
     </Modal>
+
+    <Dialog v-if="renaming" title="Rename the role" :width="460" @close="renaming = null">
+      <div class="grid gap-4">
+        <Field label="Name" :error="renameTaken ? 'A role already has this name.' : ''"><input v-model="renaming.name" class="field h-9" maxlength="64" @keydown.enter="rename" /></Field>
+        <Field label="What it’s for"><input v-model="renaming.desc" class="field h-9" maxlength="255" @keydown.enter="rename" /></Field>
+      </div>
+      <template #foot>
+        <button class="btn btn-quiet h-8" @click="renaming = null">Cancel</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!renaming.name.trim() || renameTaken || busy" @click="rename">Save</button>
+      </template>
+    </Dialog>
 
     <Dialog v-if="creating" title="New role" :width="460" @close="creating = false">
       <div class="grid gap-4">
