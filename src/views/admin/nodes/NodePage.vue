@@ -28,7 +28,7 @@ const { node, error, gone, load, changed } = useNode(id)
 const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, configuration: NodeConfig, logs: NodeLogs, maintenance: NodeMaint }
 type T = keyof typeof views
 const current = computed<T>({
-  get: () => (Object.hasOwn(views, tab.value) ? (tab.value as T) : 'overview'),
+  get: () => tabs.value.find((t) => t.id === tab.value)?.id ?? 'overview',
   set: (t) => go(`admin/nodes/${id}${t === 'overview' ? '' : `/${t}`}`),
 })
 const tabs = computed<{ id: T; label: string; count?: number }[]>(() => [
@@ -37,7 +37,7 @@ const tabs = computed<{ id: T; label: string; count?: number }[]>(() => [
   { id: 'ports', label: 'Ports', count: node.value?.allocations.total ?? 0 },
   { id: 'configuration', label: 'Configuration' },
   { id: 'logs', label: 'Log' },
-  { id: 'maintenance', label: 'Maintenance' },
+  ...(canAdmin('admin.nodes.edit') || canAdmin('admin.nodes.delete') ? [{ id: 'maintenance' as const, label: 'Maintenance' }] : []),
 ])
 const seen = computed(() => (node.value?.lastSeenAt ? beat(Math.max(0, Math.round((Date.now() - Date.parse(node.value.lastSeenAt)) / 1000))) : ''))
 
@@ -97,7 +97,7 @@ const notes = computed<Note[]>(() => {
           <template #body>
             <span class="font-mono text-[12.5px]">{{ node.fqdn }}</span>{{ node.location ? `, ${node.location.name}` : '' }}, {{ seen ? `last seen ${seen}` : 'never connected' }}
           </template>
-          <button v-if="canAdmin('admin.servers')" class="btn btn-primary" :disabled="node.maintenance || !node.linked" @click="goWith('admin/servers/new', { node: node.id })"><Ico name="plus" class="text-[15px]" />Create server here</button>
+          <button v-if="canAdmin('admin.servers.create')" class="btn btn-primary" :disabled="node.maintenance || !node.linked" @click="goWith('admin/servers/new', { node: node.id })"><Ico name="plus" class="text-[15px]" />Create server here</button>
         </PageHead>
 
         <section v-if="notes.length" class="sheet mb-4 p-1.5">
@@ -108,7 +108,7 @@ const notes = computed<Note[]>(() => {
                 <h2 class="text-[13.5px] font-medium tracking-[-0.01em]">{{ n.title }}</h2>
                 <p class="mt-0.5 break-words text-[13px] leading-[19px] text-ink-2">{{ n.body }}</p>
               </div>
-              <button v-if="n.act" class="btn btn-quiet h-8" :disabled="n.id === 'waiting' && sending" @click="n.act.run">{{ n.act.label }}</button>
+              <button v-if="n.act && canAdmin('admin.nodes.edit')" class="btn btn-quiet h-8" :disabled="n.id === 'waiting' && sending" @click="n.act.run">{{ n.act.label }}</button>
             </div>
           </div>
         </section>

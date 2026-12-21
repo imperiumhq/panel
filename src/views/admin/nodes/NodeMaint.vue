@@ -8,7 +8,7 @@ import Note from '../../../shell/ui/Note.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { go } from '../../../lib/app/route'
-import { adminApi, deleteNode, enrolToken, run, type ApiNodeDetail } from '../../../lib/api/admin'
+import { adminApi, canAdmin, deleteNode, enrolToken, run, type ApiNodeDetail } from '../../../lib/api/admin'
 import { nodeOf } from '../../../lib/admin/data'
 import { commandWarning } from '../../../lib/admin/node-connection'
 import { toast } from '../../../lib/toast'
@@ -77,7 +77,7 @@ async function remove(force = false) {
               </ul>
             </div>
           </div>
-          <button class="btn btn-quiet justify-self-start" :disabled="busy" @click="maintenance(!node.maintenance)"><Spin v-if="busy" />{{ node.maintenance ? 'Turn it off' : 'Turn it on' }}</button>
+          <button v-if="canAdmin('admin.nodes.edit')" class="btn btn-quiet justify-self-start" :disabled="busy" @click="maintenance(!node.maintenance)"><Spin v-if="busy" />{{ node.maintenance ? 'Turn it off' : 'Turn it on' }}</button>
         </section>
 
         <section class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -88,7 +88,7 @@ async function remove(force = false) {
               <p class="mt-1 text-[12.5px] leading-[18px] text-ink-2">{{ node.linked ? 'If its key leaked, or you moved it to a new machine. The old key stops working once the command ran.' : 'Make a one-time token and run the command on the machine. It works for an hour.' }}</p>
             </div>
           </div>
-          <button class="btn btn-quiet justify-self-start" :disabled="making" @click="node.linked ? (asking = true) : reset()"><Spin v-if="making" />Make a token</button>
+          <button v-if="canAdmin('admin.nodes.edit')" class="btn btn-quiet justify-self-start" :disabled="making" @click="node.linked ? (asking = true) : reset()"><Spin v-if="making" />Make a token</button>
           <div v-if="command" class="grid min-w-0 gap-1.5 sm:col-span-2 sm:pl-7"><Cmd :text="command" /><span class="text-[12px] text-ink-2">Works once, until {{ expires }}. Run it as root on the machine.</span><Note v-if="open" tone="warn" :title="commandWarning.title" :body="commandWarning.body" /></div>
         </section>
 
@@ -101,7 +101,7 @@ async function remove(force = false) {
             </div>
           </div>
           <button v-if="node.servers" class="btn btn-quiet justify-self-start" @click="go(`admin/nodes/${node.id}/servers`)">See its servers</button>
-          <button v-else class="btn btn-quiet justify-self-start text-bad" @click="removing = true">Remove node</button>
+          <button v-else-if="canAdmin('admin.nodes.delete')" class="btn btn-quiet justify-self-start text-bad" @click="removing = true">Remove node</button>
         </section>
       </div>
     </Panel>

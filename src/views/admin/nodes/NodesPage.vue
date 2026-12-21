@@ -16,7 +16,7 @@ import { toast } from '../../../lib/toast'
 import { locationOf, locations, nodes, portCount, portsUsed, type AdminNode } from '../../../lib/admin/data'
 import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
 import { size } from '../../../lib/admin/server-form'
-import { adminState, loadNodes, updateNode } from '../../../lib/api/admin'
+import { adminState, canAdmin, loadNodes, updateNode } from '../../../lib/api/admin'
 import { message } from '../../../lib/api/client'
 
 const view = ref<'all' | 'attention'>('all')
@@ -52,7 +52,7 @@ function items(n: AdminNode): MenuItem[] {
     { label: 'Ports', icon: 'network', run: () => go(`admin/nodes/${n.id}/ports`) },
     { label: 'Copy address', icon: 'copy', run: () => (navigator.clipboard?.writeText(n.fqdn).catch(() => {}), toast({ title: 'Address copied', body: n.fqdn })) },
     { sep: true, label: '' },
-    { label: n.status === 'maintenance' ? 'End maintenance' : 'Maintenance', icon: n.status === 'maintenance' ? 'play' : 'pause', run: () => updateNode(n, { maintenance: n.status !== 'maintenance' }).then((ok) => ok && toast({ title: n.status === 'maintenance' ? `${n.name} is in maintenance` : `${n.name} takes new servers again` })) },
+    ...(canAdmin('admin.nodes.edit') ? [{ label: n.status === 'maintenance' ? 'End maintenance' : 'Maintenance', icon: n.status === 'maintenance' ? 'play' : 'pause', run: () => updateNode(n, { maintenance: n.status !== 'maintenance' }).then((ok) => ok && toast({ title: n.status === 'maintenance' ? `${n.name} is in maintenance` : `${n.name} takes new servers again` })) } as MenuItem] : []),
   ]
 }
 </script>
@@ -60,7 +60,7 @@ function items(n: AdminNode): MenuItem[] {
 <template>
   <div>
     <PageHead title="Nodes" body="The machines your servers run on. The panel asks each one every minute how it is doing.">
-      <button class="btn btn-primary" @click="go('admin/nodes/new')"><Ico name="plus" class="text-[15px]" />Add node</button>
+      <button v-if="canAdmin('admin.nodes.edit')" class="btn btn-primary" @click="go('admin/nodes/new')"><Ico name="plus" class="text-[15px]" />Add node</button>
     </PageHead>
 
     <Loaded>

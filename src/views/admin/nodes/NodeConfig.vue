@@ -8,7 +8,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import NodeConnection from './NodeConnection.vue'
 import { toast } from '../../../lib/toast'
-import { adminApi, errorFor, run, type ApiLocation, type ApiNodeDetail } from '../../../lib/api/admin'
+import { adminApi, canAdmin, errorFor, run, type ApiLocation, type ApiNodeDetail } from '../../../lib/api/admin'
 import type { NodeChange } from '../../../lib/api/admin-nodes'
 import { size } from '../../../lib/admin/server-form'
 
@@ -94,7 +94,7 @@ async function save() {
 
 <template>
   <form class="grid grid-cols-[minmax(0,1fr)] gap-4" novalidate @submit.prevent="save">
-    <Panel title="Node" flush>
+    <Panel title="Node" flush :lock="!canAdmin('admin.nodes.edit')">
       <div class="divide-y divide-line">
         <Row label="Name"><input v-model="d.name" class="field h-9 w-full" maxlength="64" /><p v-if="bad.name || errorFor('name')" class="mt-1.5 text-[12px] text-bad">{{ bad.name || errorFor('name') }}</p></Row>
         <Row label="Location"><Select v-model="d.location" class="h-9 w-full" :options="locationOptions" /></Row>
@@ -103,7 +103,7 @@ async function save() {
         <Row label="Daemon address"><input v-model="d.apiUrl" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" placeholder="https://node1.example.com:8090" /><p class="mt-1.5 text-[12px] leading-[17px]" :class="errorFor('apiUrl') ? 'text-bad' : 'text-ink-2'">{{ errorFor('apiUrl') || (node.connection?.state === 'encrypted' ? 'Where the panel reaches the node. At a new address it still has to show the same certificate.' : 'Where the panel reaches the node. The node fills it in when it connects.') }}</p></Row>
       </div>
     </Panel>
-    <Panel title="Room for servers" flush>
+    <Panel title="Room for servers" flush :lock="!canAdmin('admin.nodes.edit')">
       <div class="divide-y divide-line">
         <Row label="Memory and disk">
           <div class="grid grid-cols-2 gap-2">

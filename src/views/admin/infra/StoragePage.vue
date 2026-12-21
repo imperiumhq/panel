@@ -16,7 +16,7 @@ import Row from '../../../shell/admin/ui/Row.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
 import { toast } from '../../../lib/toast'
-import { errorFor, fieldErrors, run, type ApiDestination } from '../../../lib/api/admin'
+import { canAdmin, errorFor, fieldErrors, run, type ApiDestination } from '../../../lib/api/admin'
 import { infraApi, useLoad } from '../../../lib/api/admin-infra'
 import { message } from '../../../lib/api/client'
 import { withStorage } from '../../../lib/admin/storage-list'
@@ -163,7 +163,7 @@ const retention = computed(() => {
 <template>
   <div>
     <PageHead title="Backup storage" body="Where server backups go. Each node sends its backups to one place. In cloud storage they outlive the node.">
-      <button class="btn btn-primary" :disabled="!data || sel === NEW" @click="choose(NEW)"><Ico name="plus" class="text-[15px]" />Add storage</button>
+      <button v-if="canAdmin('admin.resources.edit')" class="btn btn-primary" :disabled="!data || sel === NEW" @click="choose(NEW)"><Ico name="plus" class="text-[15px]" />Add storage</button>
     </PageHead>
     <Loaded :until="!!data || !!error">
       <template #skeleton>
@@ -188,9 +188,9 @@ const retention = computed(() => {
           </template>
         </Panel>
 
-        <Panel v-if="sel" :key="sel" flush>
+        <Panel v-if="sel" :key="sel" flush :lock="!canAdmin('admin.resources.edit')">
           <template #head><h2 class="h2">{{ sel === NEW ? 'New storage' : saved?.name }}</h2></template>
-          <template v-if="saved" #actions><button class="btn h-8 px-2 text-[12.5px] text-bad" @click="removing = saved"><Ico name="trash" class="text-[14px]" />Remove</button></template>
+          <template v-if="saved && canAdmin('admin.resources.delete')" #actions><button class="btn h-8 px-2 text-[12.5px] text-bad" @click="removing = saved"><Ico name="trash" class="text-[14px]" />Remove</button></template>
           <div class="divide-y divide-line">
             <p v-if="saved?.failing" class="flex items-start gap-2 px-5 py-3.5 text-[13px] leading-[19px]" role="alert">
               <Ico name="warning" class="mt-[3px] shrink-0 text-[14px] text-bad" /><span class="min-w-0 break-words">Uploads have failed since {{ when(saved.failing.since) }}. {{ saved.failing.error }} Until this works, backups stay on the nodes, and each server keeps only its newest three unsent scheduled ones.</span>

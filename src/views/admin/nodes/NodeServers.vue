@@ -17,7 +17,8 @@ import { gb, serverDot, serverText, softwareName } from '../../../lib/admin/ui'
 import { useGrow } from '../../../lib/grow'
 
 const props = defineProps<{ node: ApiNodeDetail }>()
-const may = canAdmin('admin.servers')
+const may = canAdmin('admin.servers.read')
+const mayMove = canAdmin('admin.servers.edit')
 const list = computed(() => sorted(serversOn(props.node.id), { key: 'name', down: false }))
 const end = ref<HTMLElement>()
 const rows = useGrow(list, end)
@@ -36,7 +37,7 @@ const cols = '20px minmax(0,1.6fr) minmax(0,1fr) 110px minmax(0,1fr) 64px'
     <Panel v-if="!may" flush><Empty title="Not part of your role" :body="`${node.servers} ${node.servers === 1 ? 'server is' : 'servers are'} on this node. Ask an admin for the Servers area to see them.`" /></Panel>
     <Panel v-else flush>
       <template #head><h2 class="h2">Servers on {{ node.name }}</h2><span class="num text-[12.5px] text-ink-2">{{ list.length }}</span></template>
-      <template #actions><button v-if="list.length" class="btn btn-quiet" @click="moving = true"><Ico name="swap" class="text-[14px]" />{{ chosen.length ? `Move ${chosen.length} away` : 'Move all away' }}</button></template>
+      <template #actions><button v-if="list.length && mayMove" class="btn btn-quiet" @click="moving = true"><Ico name="swap" class="text-[14px]" />{{ chosen.length ? `Move ${chosen.length} away` : 'Move all away' }}</button></template>
       <Empty v-if="!list.length" title="No servers here" :body="node.servers ? 'The list is still loading.' : 'New servers go to the node with the most room in the location people pick.'" />
       <template v-else>
         <div class="ahead items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-2" :style="{ '--cols': cols }">

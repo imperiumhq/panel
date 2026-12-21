@@ -4,7 +4,7 @@ import Ico from '../../../components/Ico.vue'
 import Copy from '../../../components/cross/Copy.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
 import Empty from '../../../components/ui/Empty.vue'
-import Menu from '../../../components/ui/Menu.vue'
+import Menu, { type MenuItem } from '../../../components/ui/Menu.vue'
 import Modal from '../../../components/ui/Modal.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Toggle from '../../../components/ui/Toggle.vue'
@@ -14,7 +14,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
-import { errorFor, run, type ApiMount } from '../../../lib/api/admin'
+import { canAdmin, errorFor, run, type ApiMount } from '../../../lib/api/admin'
 import { infraApi, useLoad, type ResourceOptions } from '../../../lib/api/admin-infra'
 import { toast } from '../../../lib/toast'
 
@@ -71,12 +71,17 @@ async function save() {
   load()
 }
 const removing = ref<ApiMount | null>(null)
+const menu = (m: ApiMount): MenuItem[] => [
+  ...(canAdmin('admin.resources.edit') ? [{ label: 'Edit', icon: 'edit', run: () => open(m) } as MenuItem] : []),
+  { sep: true, label: '' },
+  ...(canAdmin('admin.resources.delete') ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => (removing.value = m) } as MenuItem] : []),
+]
 </script>
 
 <template>
   <div>
     <PageHead title="Mounts" body="Share a folder of a node with its servers, like maps or a mod cache. Only the servers you pick get it.">
-      <button class="btn btn-primary" :disabled="!data" @click="open()"><Ico name="plus" class="text-[15px]" />Add mount</button>
+      <button v-if="canAdmin('admin.resources.edit')" class="btn btn-primary" :disabled="!data" @click="open()"><Ico name="plus" class="text-[15px]" />Add mount</button>
     </PageHead>
     <Loaded :until="!!data || !!error">
       <template #skeleton><SkelTable :cols="cols" :n="4" :rows="3" :h="76" :toolbar="false" /></template>
@@ -97,7 +102,7 @@ const removing = ref<ApiMount | null>(null)
               <div class="break-words text-ink-2">On {{ names(m.nodes, (id) => nodeName.get(id)?.name, 'no node, so nobody gets it') }}</div>
               <div v-if="old(m).length" class="flex items-start gap-1.5 text-ink-2"><Ico name="warning" class="mt-[3px] text-[12px] text-warn" />{{ old(m).join(', ') }} needs a newer daemon for mounts</div>
             </div>
-            <span class="flex justify-end"><Menu :items="[{ label: 'Edit', icon: 'edit', run: () => open(m) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => (removing = m) }]" /></span>
+            <span class="flex justify-end"><Menu :items="menu(m)" /></span>
           </div>
         </template>
         <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Each node also has to allow the folder in its own settings. If it does not, the server page says so.</span></template>

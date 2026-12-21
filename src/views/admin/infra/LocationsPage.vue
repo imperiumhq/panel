@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
 import Empty from '../../../components/ui/Empty.vue'
-import Menu from '../../../components/ui/Menu.vue'
+import Menu, { type MenuItem } from '../../../components/ui/Menu.vue'
 import Modal from '../../../components/ui/Modal.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Field from '../../../shell/ui/Field.vue'
@@ -12,7 +12,7 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
 import { toast } from '../../../lib/toast'
-import { errorFor, loadLocations, run, type ApiLocation } from '../../../lib/api/admin'
+import { canAdmin, errorFor, loadLocations, run, type ApiLocation } from '../../../lib/api/admin'
 import { infraApi, useLoad } from '../../../lib/api/admin-infra'
 
 const cols = 'minmax(0,1.4fr) 140px minmax(0,1.2fr) 90px 32px'
@@ -46,12 +46,17 @@ async function save() {
 }
 const removing = ref<ApiLocation | null>(null)
 const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`
+const menu = (l: ApiLocation): MenuItem[] => [
+  ...(canAdmin('admin.nodes.edit') ? [{ label: 'Edit', icon: 'edit', run: () => open(l) } as MenuItem] : []),
+  { sep: true, label: '' },
+  ...(canAdmin('admin.nodes.delete') ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => (removing.value = l) } as MenuItem] : []),
+]
 </script>
 
 <template>
   <div>
     <PageHead title="Locations" body="Group nodes by where they are. People pick a location when they make a server, and the panel picks the node with the most room there.">
-      <button class="btn btn-primary" @click="open()"><Ico name="plus" class="text-[15px]" />Add location</button>
+      <button v-if="canAdmin('admin.nodes.edit')" class="btn btn-primary" @click="open()"><Ico name="plus" class="text-[15px]" />Add location</button>
     </PageHead>
     <Loaded :until="!!list || !!error">
       <template #skeleton><SkelTable :cols="cols" :n="4" :rows="4" :toolbar="false" /></template>
@@ -66,7 +71,7 @@ const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`
             <span class="truncate font-mono text-[12px] text-ink-2 max-md:hidden">{{ l.short }}</span>
             <span class="truncate text-ink-2 max-md:hidden">{{ l.note || 'None' }}</span>
             <span class="num text-ink-2 max-md:hidden">{{ l.nodes }}</span>
-            <span class="flex justify-end"><Menu :items="[{ label: 'Edit', icon: 'edit', run: () => open(l) }, { sep: true, label: '' }, { label: 'Remove', icon: 'trash', danger: true, run: () => (removing = l) }]" /></span>
+            <span class="flex justify-end"><Menu :items="menu(l)" /></span>
           </div>
         </template>
       </Panel>

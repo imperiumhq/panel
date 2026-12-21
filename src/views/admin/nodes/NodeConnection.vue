@@ -41,7 +41,7 @@ const allowed = computed({ get: () => passwords.value === 'allowed', set: (on: b
 </script>
 
 <template>
-  <Panel v-if="c && words" title="Connection to the panel" flush>
+  <Panel v-if="c && words" title="Connection to the panel" flush :lock="!canAdmin('admin.nodes.edit')">
     <div class="divide-y divide-line">
       <Row label="Traffic">
         <div class="flex items-start gap-2.5 text-[13px] leading-[19px]">
@@ -53,7 +53,7 @@ const allowed = computed({ get: () => passwords.value === 'allowed', set: (on: b
         <p class="select-all break-words font-mono text-[12.5px] leading-[20px]">{{ printed(c.fingerprint) }}</p>
         <p class="mt-1.5 text-[12px] leading-[17px] text-ink-2">To compare it, run <code class="font-mono">imperiumd games fingerprint</code> on the machine.<template v-if="c.since"> Encrypted since {{ day(c.since) }}.</template></p>
       </Row>
-      <Row v-if="safeWay && canAdmin('admin.nodes')" label="Node key" hint="Change it if someone may have seen it.">
+      <Row v-if="safeWay && canAdmin('admin.nodes.edit')" label="Node key" hint="Change it if someone may have seen it.">
         <button type="button" class="btn btn-quiet h-9" :disabled="busy || !node.online" @click="asking = 'key'"><Spin v-if="busy" /><Ico v-else name="key" class="text-[14px]" />Change key</button>
         <p class="mt-1.5 text-[12px] leading-[17px] text-ink-2">{{ !node.online ? 'The node has to be online for that.' : c.keyChangedAt ? `Last changed ${day(c.keyChangedAt)}.` : 'The panel changes the key from the pairing by itself.' }}</p>
       </Row>

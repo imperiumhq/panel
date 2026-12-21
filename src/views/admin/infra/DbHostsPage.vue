@@ -14,7 +14,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
-import { errorFor, run } from '../../../lib/api/admin'
+import { canAdmin, errorFor, run } from '../../../lib/api/admin'
 import { infraApi, useLoad, type DbCheck, type DbHost, type DbHostBody } from '../../../lib/api/admin-infra'
 import { ApiError } from '../../../lib/api/client'
 import { toast } from '../../../lib/toast'
@@ -127,10 +127,9 @@ const removeText = computed(() => {
   return 'No server has a database on it. Nothing on the database server itself changes.'
 })
 const menu = (h: DbHost): MenuItem[] => [
-  { label: 'Edit', icon: 'edit', run: () => open(h) },
-  { label: 'Test the connection', icon: 'link', run: () => void check(h) },
+  ...(canAdmin('admin.resources.edit') ? ([{ label: 'Edit', icon: 'edit', run: () => open(h) }, { label: 'Test the connection', icon: 'link', run: () => void check(h) }] as MenuItem[]) : []),
   { sep: true, label: '' },
-  { label: 'Remove', icon: 'trash', danger: true, run: () => (removing.value = { h, force: false }) },
+  ...(canAdmin('admin.resources.delete') ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => (removing.value = { h, force: false }) } as MenuItem] : []),
 ]
 const placeOptions = computed(() => [{ value: '', label: 'Every node' }, ...(data.value?.options.nodes ?? []).map((n) => ({ value: `n${n.id}`, label: n.name, group: 'One node' })), ...(data.value?.options.locations ?? []).map((l) => ({ value: `l${l.id}`, label: l.name, group: 'Nodes in a location' }))])
 </script>
@@ -138,7 +137,7 @@ const placeOptions = computed(() => [{ value: '', label: 'Every node' }, ...(dat
 <template>
   <div>
     <PageHead title="Database hosts" body="MySQL and MariaDB servers where people can make databases for plugins like LuckPerms and CoreProtect.">
-      <button class="btn btn-primary" :disabled="!data" @click="open()"><Ico name="plus" class="text-[15px]" />Add host</button>
+      <button v-if="canAdmin('admin.resources.edit')" class="btn btn-primary" :disabled="!data" @click="open()"><Ico name="plus" class="text-[15px]" />Add host</button>
     </PageHead>
     <Loaded :until="!!data || !!error">
       <template #skeleton><SkelTable :cols="cols" :n="6" :rows="3" :toolbar="false" /></template>
