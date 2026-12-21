@@ -1,10 +1,10 @@
 import { api } from './client'
-import type { Schedule, ScheduleStep } from './contract'
+import type { Schedule, ScheduleRun, ScheduleStep } from './contract'
 
-export type StepKind = 'say' | 'command' | 'wait' | 'backup' | 'restart' | 'power'
-export type Step = { id: number; kind: StepKind; value: string }
+export type StepKind = 'say' | 'command' | 'wait' | 'backup' | 'restart' | 'power' | 'files'
+export type Step = { id: number; kind: StepKind; value: string; go?: boolean }
 export type When = { mode: 'every' | 'daily' | 'weekly'; hours: number; at: string; days: number[] }
-export type Task = { id: number; name: string; when: When; steps: Step[]; on: boolean; last?: { ok: boolean; ago: number }; color: string; cron?: string; tz?: string; next?: string | null; onlyOnline?: boolean }
+export type Task = { id: number; name: string; when: When; steps: Step[]; on: boolean; last?: { ok: boolean | null; ago: number; error: string | null }; waiting?: string; color: string; cron?: string; tz?: string; next?: string | null; onlyOnline?: boolean }
 
 const s = (id: string) => `/servers/${encodeURIComponent(id)}/schedules`
 
@@ -13,6 +13,7 @@ export const schedulesApi = {
   create: (id: string, b: Body) => api.post<Schedule>(s(id), b),
   update: (id: string, schedule: number, b: Body) => api.put<Schedule>(`${s(id)}/${schedule}`, b),
   remove: (id: string, schedule: number) => api.del<{ ok: boolean }>(`${s(id)}/${schedule}`, {}),
+  runs: (id: string, schedule: number) => api.get<{ items: ScheduleRun[] }>(`${s(id)}/${schedule}/runs`),
   run: (id: string, schedule: number) => api.post<Schedule>(`${s(id)}/${schedule}/run`, {}),
 }
 
@@ -50,18 +51,20 @@ export function fromCron(cron: string): When | null {
 }
 
 let sid = 10_000
-const step = (kind: StepKind, value = ''): Step => ({ id: sid++, kind, value })
+const step = (kind: StepKind, value = '', go = false): Step => ({ id: sid++, kind, value, go })
 const colors = ['#2563ff', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d']
 
 export function toTask(x: Schedule, i: number): Task {
   const steps: Step[] = []
   for (const st of x.steps) {
     if (st.delaySecs > 0) steps.push(step('wait', String(st.delaySecs)))
-    if (st.action === 'announce') steps.push(step('say', st.payload))
-    else if (st.action === 'command') steps.push(step('command', st.payload))
-    else if (st.action === 'wait') steps.push(step('wait', st.payload))
-    else if (st.action === 'backup') steps.push(step('backup', st.payload))
-    else if (st.action === 'power') steps.push(st.payload === 'restart' ? step('restart') : step('power', st.payload))
+    const go = st.continueOnFailure
+    if (st.action === 'announce') steps.push(step('say', st.payload, go))
+    else if (st.action === 'command') steps.push(step('command', st.payload, go))
+    else if (st.action === 'wait') steps.push(step('wait', st.payload, go))
+    else if (st.action === 'backup') steps.push(step('backup', st.payload, go))
+    else if (st.action === 'delete_files') steps.push(step('files', st.payload, go))
+    else if (st.action === 'power') steps.push(st.payload === 'restart' ? step('restart', '', go) : step('power', st.payload, go))
   }
   const when = fromCron(x.cron)
   return {
@@ -70,7 +73,8 @@ export function toTask(x: Schedule, i: number): Task {
     when: when ?? { mode: 'daily', hours: 6, at: '04:00', days: [] },
     steps,
     on: x.enabled,
-    last: x.lastRunAt ? { ok: true, ago: Math.max(0, Math.round((Date.now() - new Date(x.lastRunAt).getTime()) / 60000)) } : undefined,
+    last: x.lastRunAt ? { ok: x.lastOk ?? null, ago: Math.max(0, Math.round((Date.now() - new Date(x.lastRunAt).getTime()) / 60000)), error: x.lastError ?? null } : undefined,
+    waiting: x.waiting ? (x.waiting.reason ?? 'The node gets this schedule when it is back.') : undefined,
     color: colors[i % colors.length]!,
     cron: when ? undefined : x.cron,
     tz: x.timezone,
@@ -80,11 +84,12 @@ export function toTask(x: Schedule, i: number): Task {
 }
 
 const toStep = (st: Step): ScheduleStep => {
-  const base = { delaySecs: 0, continueOnFailure: false }
+  const base = { delaySecs: 0, continueOnFailure: !!st.go }
   if (st.kind === 'say') return { action: 'announce', payload: st.value.trim(), ...base }
   if (st.kind === 'command') return { action: 'command', payload: st.value.trim().replace(/^\//, ''), ...base }
   if (st.kind === 'wait') return { action: 'wait', payload: String(Math.round(Number(st.value) || 0)), ...base }
   if (st.kind === 'backup') return { action: 'backup', payload: st.value, ...base }
+  if (st.kind === 'files') return { action: 'delete_files', payload: st.value.split('\n').map((x) => x.trim()).filter(Boolean).join('\n'), ...base }
   if (st.kind === 'restart') return { action: 'power', payload: 'restart', ...base }
   return { action: 'power', payload: st.value || 'restart', ...base }
 }
@@ -101,7 +106,7 @@ export function problem(t: Task) {
   if (t.when.mode === 'weekly' && !t.when.days.length && !t.cron) return 'Pick some days'
   let waited = 0
   for (const x of t.steps) {
-    if ((x.kind === 'say' || x.kind === 'command') && !x.value.trim()) return 'Fill in every step'
+    if ((x.kind === 'say' || x.kind === 'command' || x.kind === 'files') && !x.value.trim()) return 'Fill in every step'
     if (x.kind === 'wait') {
       const n = Number(x.value)
       if (!Number.isInteger(n) || n < 1 || n > 900) return 'Waits are 1 to 900 seconds'

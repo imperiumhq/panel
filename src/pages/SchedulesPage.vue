@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import Bone from '../components/skel/Bone.vue'
-import Line from '../components/skel/Line.vue'
+import Rows from '../components/skel/Rows.vue'
 import Loaded from '../components/skel/Loaded.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../components/Ico.vue'
@@ -13,6 +12,9 @@ import Select from '../components/ui/Select.vue'
 import TimePicker from '../components/ui/TimePicker.vue'
 import { toast } from '../lib/toast'
 import { message, titleFor } from '../lib/api/client'
+import type { ScheduleRun } from '../lib/api/contract'
+import { onBack } from '../lib/api/health'
+import { can } from '../lib/api/settings'
 import { currentId } from '../lib/app/data'
 import { localZone, problem, schedulesApi, toBody, toTask, type Step, type StepKind, type Task, type When } from '../lib/api/automation'
 
@@ -29,7 +31,8 @@ const kinds: Record<StepKind, { label: string; icon: IconRole; hint: string }> =
   wait: { label: 'Wait', icon: 'hourglass', hint: 'Seconds' },
   backup: { label: 'Back up', icon: 'backups', hint: 'Waits until it finishes' },
   restart: { label: 'Restart', icon: 'restart', hint: 'Stops and starts the server' },
-  power: { label: 'Power', icon: 'restart', hint: 'Start, stop or kill' },
+  power: { label: 'Start or stop', icon: 'play', hint: 'Turns the server on or off' },
+  files: { label: 'Delete files', icon: 'trash', hint: 'One path on each line' },
 }
 
 const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -127,6 +130,10 @@ const toMin = (at: string) => {
 const todayIdx = computed(() => (now.value.getDay() + 6) % 7)
 
 function firesToday(t: Task) {
+  if (t.cron) {
+    const d = t.next ? new Date(t.next) : null
+    return d && d.toDateString() === now.value.toDateString() ? [d.getHours() * 60 + d.getMinutes()] : []
+  }
   if (t.when.mode === 'every') {
     const out: number[] = []
     for (let m = toMin(t.when.at) % (t.when.hours * 60); m < 1440; m += t.when.hours * 60) out.push(m)
@@ -136,30 +143,18 @@ function firesToday(t: Task) {
   return [toMin(t.when.at)]
 }
 
+const unsaved = (t: Task) => saved.get(t.id) !== snap(t)
+
 function nextRun(t: Task) {
   if (!t.on) return 'Paused'
-  if (t.cron) {
-    if (!t.next) return 'Never'
-    const diff = Math.round((new Date(t.next).getTime() - Date.now()) / 60000)
-    return diff < 60 ? `in ${Math.max(0, diff)} min` : diff < 1440 ? `in ${Math.floor(diff / 60)}h ${diff % 60}m` : new Date(t.next).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
-  }
-  for (let d = 0; d < 8; d++) {
-    const dayIdx = (todayIdx.value + d) % 7
-    let fires: number[]
-    if (t.when.mode === 'every') {
-      fires = []
-      for (let m = toMin(t.when.at) % (t.when.hours * 60); m < 1440; m += t.when.hours * 60) fires.push(m)
-    } else if (t.when.mode === 'weekly' && !t.when.days.includes(dayIdx)) fires = []
-    else fires = [toMin(t.when.at)]
-    const f = fires.find((m) => d > 0 || m > nowMin.value)
-    if (f !== undefined) {
-      const diff = d * 1440 + f - nowMin.value
-      if (diff < 60) return `in ${diff} min`
-      if (diff < 1440) return `in ${Math.floor(diff / 60)}h ${diff % 60}m`
-      return d === 1 ? `tomorrow at ${fmt(f)}` : `${dayNames[dayIdx]} at ${fmt(f)}`
-    }
-  }
-  return 'Never'
+  if (unsaved(t) || saving[t.id] === 'saving') return 'Once it is saved'
+  if (!t.next) return 'Never'
+  const at = new Date(t.next)
+  const diff = Math.round((at.getTime() - now.value.getTime()) / 60_000)
+  if (diff < 1) return 'Any moment now'
+  if (diff < 60) return `in ${diff} min`
+  if (diff < 1440) return `in ${Math.floor(diff / 60)}h ${diff % 60}m`
+  return at.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -180,15 +175,48 @@ function ago(m: number) {
   return `${Math.floor(m / 1440)} days ago`
 }
 
+const runs = ref<ScheduleRun[] | null>(null)
+const runsErr = ref('')
+async function loadRuns() {
+  const id = selId.value
+  if (!id) return
+  runsErr.value = ''
+  try {
+    const r = await schedulesApi.runs(server, id)
+    if (selId.value === id) runs.value = r.items
+  } catch (e) {
+    if (selId.value === id) runsErr.value = message(e)
+  }
+}
+watch(selId, () => ((runs.value = null), loadRuns()))
+
+let away = false
+onBeforeUnmount(() => (away = true))
+async function settle() {
+  if (away) return
+  const fresh = await schedulesApi.list(server).catch(() => null)
+  fresh?.map(toTask).forEach((n) => {
+    const t = tasks.find((x) => x.id === n.id)
+    if (t) Object.assign(t, { last: n.last, next: n.next, waiting: n.waiting })
+  })
+  void loadRuns()
+}
+const refresher = setInterval(() => document.visibilityState === 'visible' && tasks.length && settle(), 60_000)
+onBeforeUnmount(() => clearInterval(refresher))
+onBack(() => (loadError.value ? load() : settle()))
+
+const mayWrite = computed(() => can('schedules.write'))
+const mayRun = computed(() => can('schedules.run'))
+
 async function runNow(t: Task) {
   if (running.value) return
   running.value = { id: t.id, at: 0 }
   try {
     const r = toTask(await schedulesApi.run(server, t.id), tasks.indexOf(t))
-    t.last = r.last ?? { ok: true, ago: 0 }
+    t.last = r.last
+    setTimeout(settle, 8000)
     toast({ title: `${t.name} is running`, body: 'The node runs the steps now. Watch the console for what they do.' })
   } catch (e) {
-    t.last = { ok: false, ago: 0 }
     fail(`Could not run ${t.name}`)(e)
   } finally {
     running.value = null
@@ -196,10 +224,10 @@ async function runNow(t: Task) {
 }
 
 function addStep(kind: StepKind) {
-  sel.value.steps.push(step(kind, kind === 'wait' ? '30' : ''))
+  sel.value.steps.push(step(kind, kind === 'wait' ? '30' : kind === 'power' ? 'start' : ''))
 }
 
-const addItems = computed<MenuItem[]>(() => (Object.keys(kinds) as StepKind[]).filter((k) => k !== 'power').map((k) => ({ label: kinds[k].label, icon: kinds[k].icon, run: () => addStep(k) })))
+const addItems = computed<MenuItem[]>(() => (Object.keys(kinds) as StepKind[]).filter((k) => k !== 'files' || sel.value?.steps.some((x) => x.kind === 'files')).map((k) => ({ label: kinds[k].label, icon: kinds[k].icon, run: () => addStep(k) })))
 
 const starters: { id: string; label: string; hint: string; icon: IconRole; name: string; steps: () => Step[] }[] = [
   { id: 'blank', label: 'Blank', hint: 'Add your own steps', icon: 'plus', name: 'New schedule', steps: () => [step('say', '')] },
@@ -248,10 +276,12 @@ async function makeTask() {
 async function remove(t: Task) {
   try {
     await schedulesApi.remove(server, t.id)
+    clearTimeout(timers.get(t.id))
+    timers.delete(t.id)
     tasks.splice(tasks.indexOf(t), 1)
     saved.delete(t.id)
     if (selId.value === t.id) selId.value = tasks[0]?.id ?? 0
-    toast({ title: `Deleted ${t.name}`, tone: 'info' })
+    toast({ title: `Deleted ${t.name}`, tone: 'info', action: { label: 'Undo', run: () => void createLive(t, `Put ${t.name} back`) } }, 6000)
   } catch (e) {
     fail(`Could not delete ${t.name}`)(e)
   }
@@ -259,10 +289,12 @@ async function remove(t: Task) {
 
 function rowItems(t: Task): MenuItem[] {
   return [
-    { label: 'Run now', icon: 'play', run: () => runNow(t) },
-    { label: 'Duplicate', icon: 'copy', run: () => void createLive({ ...JSON.parse(JSON.stringify(t)), name: `${t.name} copy` }, 'Duplicated') },
+    ...(mayRun.value ? [{ label: 'Run now', icon: 'play' as const, run: () => runNow(t) }] : []),
+    ...(!mayWrite.value ? [] : [
+    { label: 'Duplicate', icon: 'copy' as const, run: () => void createLive({ ...JSON.parse(JSON.stringify(t)), name: `${t.name} copy` }, 'Duplicated') },
     { sep: true, label: '' },
-    { label: 'Delete', icon: 'trash', danger: true, run: () => remove(t) },
+    { label: 'Delete', icon: 'trash' as const, danger: true, run: () => remove(t) },
+    ]),
   ]
 }
 
@@ -273,20 +305,7 @@ function toggleDay(d: number) {
   else s.push(d)
 }
 
-const upcoming = computed(() => {
-  const out: { t: Task; at: number; day: number }[] = []
-  for (const t of tasks) {
-    if (!t.on) continue
-    for (let d = 0; d < 2; d++) {
-      const dayIdx = (todayIdx.value + d) % 7
-      if (t.when.mode === 'weekly' && !t.when.days.includes(dayIdx)) continue
-      const fires = t.when.mode === 'every' ? firesToday(t) : [toMin(t.when.at)]
-      for (const f of fires) if (d * 1440 + f > nowMin.value) out.push({ t, at: d * 1440 + f, day: d })
-    }
-  }
-  return out.sort((a, b) => a.at - b.at).slice(0, 5)
-})
-
+const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t)).sort((a, b) => a.next!.localeCompare(b.next!))[0])
 </script>
 
 <template>
@@ -295,15 +314,15 @@ const upcoming = computed(() => {
       <Panel flush>
         <template #head>
           <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Schedules</h2>
-          <span v-if="upcoming[0]" class="num text-[12.5px] text-ink-3">Next is {{ upcoming[0].t.name.toLowerCase() }} at {{ fmt(upcoming[0].at % 1440) }}{{ upcoming[0].day ? ' tomorrow' : '' }}</span>
+          <span v-if="upcoming" class="num text-[12.5px] text-ink-2">Next is {{ upcoming.name }}, {{ nextRun(upcoming) }}</span>
         </template>
         <template #actions>
-          <button class="btn btn-primary" @click="newTask"><Ico name="plus" class="text-[15px]" />New schedule</button>
+          <button v-if="mayWrite" class="btn btn-primary" @click="newTask"><Ico name="plus" class="text-[15px]" />New schedule</button>
         </template>
 
-        <div class="grid grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_128px_88px] items-end border-b border-line px-4 pb-2 pt-2.5 text-[12px] text-ink-3">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto_88px] md:grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_140px_88px] items-end border-b border-line px-4 pb-2 pt-2.5 text-[12px] text-ink-2">
           <span>Name</span>
-          <span class="num relative block h-4 text-[11px]">
+          <span class="num relative hidden h-4 text-[11px] md:block">
             <span v-for="hr in [0, 6, 12, 18, 24]" :key="hr" class="absolute top-0" :class="hr === 0 ? '' : hr === 24 ? '-translate-x-full' : '-translate-x-1/2'" :style="{ left: `${(hr / 24) * 100}%` }">{{ String(hr % 24).padStart(2, '0') }}:00</span>
           </span>
           <span class="text-right">Next run</span>
@@ -314,33 +333,13 @@ const upcoming = computed(() => {
           <template v-if="loadError">{{ loadError }} <button class="ml-1 font-medium text-ink hover:text-accent" @click="load">Try again</button></template>
           <template v-else>No schedules yet. Make one to restart, back up or announce on a timer.</template>
         </div>
-        <Loaded v-else>
-          <template #skeleton>
-            <div class="divide-y divide-line">
-              <div v-for="(t, i) in tasks" :key="t.id" class="grid h-[60px] grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_128px_88px] items-center px-4">
-                <div class="flex min-w-0 items-center gap-2.5 pr-4">
-                  <Bone class="size-2 shrink-0" />
-                  <div class="min-w-0 flex-1">
-                    <Line class="text-[13px]" :style="{ width: `${50 + ((i * 29) % 35)}%` }" />
-                    <Line class="w-2/5 text-[12px]" />
-                  </div>
-                </div>
-                <div class="relative h-full">
-                  <span class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
-                </div>
-                <div class="flex flex-col items-end">
-                  <Line class="w-16 text-[12.5px]" />
-                  <Line v-if="t.last" class="w-20 text-[12px]" />
-                </div>
-                <div class="flex justify-end"><Bone class="h-5 w-9 !rounded-full" /></div>
-              </div>
-            </div>
-          </template>
+        <Loaded v-else :until="!loading || tasks.length > 0">
+          <template #skeleton><Rows :n="4" tall /></template>
         <div class="divide-y divide-line">
           <div
             v-for="t in tasks"
             :key="t.id"
-            class="group grid h-[60px] cursor-pointer grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_128px_88px] items-center px-4 transition-colors"
+            class="group grid min-h-[60px] cursor-pointer grid-cols-[minmax(0,1fr)_auto_88px] md:grid-cols-[minmax(180px,1fr)_minmax(240px,1.6fr)_140px_88px] items-center px-4 transition-colors"
             :class="selId === t.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]'"
             @click="selId = t.id"
           >
@@ -348,11 +347,11 @@ const upcoming = computed(() => {
               <span class="size-2 shrink-0 rounded-[2px]" :style="{ background: t.on ? t.color : 'var(--color-edge)' }" />
               <div class="min-w-0">
                 <div class="truncate text-[13px] font-medium" :class="!t.on && 'text-ink-2'">{{ t.name }}</div>
-                <div class="truncate text-[12px] text-ink-3">{{ human(t.when, t.cron) }}</div>
+                <div class="truncate text-[12px] text-ink-2">{{ human(t.when, t.cron) }}</div>
               </div>
             </div>
 
-            <div class="relative h-full">
+            <div class="relative hidden h-full md:block">
               <i v-for="hr in [6, 12, 18]" :key="hr" class="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-line" :style="{ left: `${(hr / 24) * 100}%` }" />
               <span class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
               <span class="absolute inset-y-0 w-px bg-ink/70" :style="{ left: `${(nowMin / 1440) * 100}%` }" />
@@ -370,13 +369,13 @@ const upcoming = computed(() => {
                 <span class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Running
               </div>
               <template v-else>
-                <div class="num text-[12.5px]" :class="t.on ? 'text-ink' : 'text-ink-3'">{{ nextRun(t) }}</div>
-                <div v-if="t.last" class="num text-[12px]" :class="t.last.ok ? 'text-ink-3' : 'text-bad'">{{ t.last.ok ? 'Ran' : 'Failed' }} {{ ago(t.last.ago) }}</div>
+                <div class="num text-[12.5px]" :class="t.on ? 'text-ink' : 'text-ink-2'">{{ nextRun(t) }}</div>
+                <div v-if="t.last" class="num text-[12px]" :class="t.last.ok === false ? 'text-bad' : 'text-ink-2'" :title="t.last.error ?? undefined">{{ t.last.ok === false ? 'Failed' : 'Ran' }} {{ ago(t.last.ago) }}</div>
               </template>
             </div>
 
             <div class="flex items-center justify-end gap-1.5" @click.stop>
-              <Toggle v-model="t.on" />
+              <Toggle v-model="t.on" :disabled="!mayWrite" :aria-label="`${t.name} on`" />
               <Menu :items="rowItems(t)" />
             </div>
           </div>
@@ -389,7 +388,8 @@ const upcoming = computed(() => {
       <template #head>
         <input v-model="sel.name" class="-ml-1.5 min-w-0 flex-1 rounded-[6px] bg-transparent px-1.5 py-0.5 text-[13.5px] font-semibold tracking-[-0.01em] outline-none hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)] focus:bg-ground focus:shadow-[0_0_0_1px_var(--color-accent),0_0_0_4px_var(--color-accent-tint)]" />
       </template>
-      <div class="divide-y divide-line">
+      <p v-if="sel.waiting" class="flex items-start gap-2 border-b border-line px-4 py-3 text-[12.5px] leading-[19px]"><Ico name="clock" class="mt-[3px] text-[14px] text-warn" /><span class="min-w-0">Not on the node yet. {{ sel.waiting }}</span></p>
+      <div class="divide-y divide-line" :inert="!mayWrite">
         <div class="px-4 py-3.5">
           <div class="mb-2 text-[13px] font-medium">When</div>
           <Seg
@@ -413,21 +413,21 @@ const upcoming = computed(() => {
                 v-for="(d, i) in dayNames"
                 :key="d"
                 class="h-7 rounded-[calc(var(--r-ctl)-1px)] text-[12px] font-medium transition-[background-color,color,box-shadow]"
-                :class="sel.when.days.includes(i) ? 'bg-ground text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_9%,transparent),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-ink-3 hover:text-ink'"
+                :class="sel.when.days.includes(i) ? 'bg-ground text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_9%,transparent),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-ink-2 hover:text-ink'"
                 @click="toggleDay(i)"
               >
                 {{ d }}
               </button>
             </div>
-            <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="sel.when.at" /> <span class="text-ink-3">{{ (sel.tz ?? localZone()).replace(/_/g, ' ') }}</span></div>
+            <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="sel.when.at" /> <span class="text-ink-2">{{ (sel.tz ?? localZone()).replace(/_/g, ' ') }}</span></div>
           </template>
-          <div class="mt-3 text-[12px] text-ink-3">Next: <span class="num text-ink-2">{{ nextRun(sel) }}</span></div>
+          <div class="mt-3 text-[12px] text-ink-2">Next: <span class="num text-ink-2">{{ nextRun(sel) }}</span></div>
         </div>
 
         <div class="px-4 pb-4 pt-3.5">
           <div class="mb-2.5 flex items-center">
             <span class="text-[13px] font-medium">Steps</span>
-            <span class="ml-2 text-[12px] text-ink-3">Run top to bottom</span>
+            <span class="ml-2 text-[12px] text-ink-2">Run top to bottom</span>
           </div>
           <TransitionGroup name="row" tag="ol" class="relative">
             <li v-for="(s, i) in sel.steps" :key="s.id" class="group relative flex gap-3 pb-2.5 last:pb-0">
@@ -447,13 +447,15 @@ const upcoming = computed(() => {
               <div class="min-w-0 flex-1 pt-[3px]">
                 <div class="flex items-center gap-2">
                   <span class="text-[13px] font-medium">{{ kinds[s.kind].label }}</span>
-                  <span class="text-[12px] text-ink-3">{{ kinds[s.kind].hint }}</span>
-                  <button class="icon-btn ml-auto size-6 opacity-0 transition-opacity group-hover:opacity-100" title="Remove step" @click="sel.steps.splice(i, 1)"><Ico name="close" class="text-[13px]" /></button>
+                  <span class="text-[12px] text-ink-2">{{ kinds[s.kind].hint }}</span>
+                  <button class="icon-btn ml-auto size-6" title="Remove step" aria-label="Remove step" @click="sel.steps.splice(i, 1)"><Ico name="close" class="text-[13px]" /></button>
                 </div>
                 <input v-if="s.kind === 'say'" v-model="s.value" placeholder="What should players read?" class="field mt-1.5 w-full" />
                 <label v-else-if="s.kind === 'command'" class="field field-wrap mt-1.5 font-mono text-[12px]">
-                  <span class="text-ink-3">/</span><input v-model="s.value" placeholder="time set day" />
+                  <span class="text-ink-2">/</span><input v-model="s.value" placeholder="time set day" />
                 </label>
+                <Select v-else-if="s.kind === 'power'" v-model="s.value" class="mt-1.5 w-full" :options="[{ value: 'start', label: 'Start' }, { value: 'stop', label: 'Stop' }, { value: 'kill', label: 'Force stop' }]" />
+                <textarea v-else-if="s.kind === 'files'" v-model="s.value" rows="2" placeholder="logs/*.gz" spellcheck="false" class="field mt-1.5 block h-auto w-full resize-y py-2 font-mono text-[12px] leading-[18px]" />
                 <div v-else-if="s.kind === 'wait'" class="mt-1.5 flex items-center gap-2 text-[12.5px] text-ink-2">
                   <input v-model="s.value" type="number" min="1" class="field num w-20 text-right" />
                   seconds
@@ -467,10 +469,30 @@ const upcoming = computed(() => {
             </template>
           </Menu>
         </div>
+        <label class="flex cursor-pointer items-center gap-4 px-4 py-3.5">
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] font-medium">Only while the server runs</span>
+            <span class="block text-[12px] text-ink-2">Skips it when the server is off</span>
+          </span>
+          <Toggle :model-value="!!sel.onlyOnline" aria-label="Only while the server runs" @update:model-value="sel.onlyOnline = $event" />
+        </label>
+      </div>
+      <div class="border-t border-line px-4 py-3.5">
+        <div class="mb-1.5 text-[13px] font-medium">Last runs</div>
+        <p v-if="runsErr" class="text-[12.5px] leading-[19px]" role="alert">{{ runsErr }} <button class="font-medium underline underline-offset-2" @click="loadRuns">Try again</button></p>
+        <p v-else-if="!runs" class="text-[12.5px] text-ink-2">Loading</p>
+        <p v-else-if="!runs.length" class="text-[12.5px] text-ink-2">It has not run yet.</p>
+        <ul v-else class="scroll-thin max-h-[196px] space-y-1.5 overflow-y-auto">
+          <li v-for="r in runs" :key="r.id" class="flex items-start gap-2 text-[12.5px] leading-[18px]">
+            <Ico :name="r.skipped ? 'pause' : !r.finishedAt ? 'clock' : r.ok ? 'check' : 'warning'" class="mt-[2px] text-[13px]" :class="r.skipped || !r.finishedAt ? 'text-ink-2' : r.ok ? 'text-good' : 'text-bad'" />
+            <span class="min-w-0 flex-1 break-words">{{ r.skipped ? 'Skipped' : !r.finishedAt ? 'Running' : r.ok ? 'Done' : 'Failed' }}<span v-if="r.error" class="text-ink-2">. {{ r.error }}</span></span>
+            <span class="num shrink-0 text-ink-2">{{ new Date(r.startedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}</span>
+          </li>
+        </ul>
       </div>
       <template #foot>
-        <span class="pl-2 text-[12px]" :class="sel && (problem(sel) || saving[sel.id] === 'error') ? 'text-warn' : 'text-ink-3'">{{ footNote }}</span>
-        <button class="btn btn-quiet ml-auto h-8" :disabled="!!running" @click="runNow(sel)"><Ico name="play" class="text-[14px]" />Run now</button>
+        <span class="pl-2 text-[12px]" :class="sel && (problem(sel) || saving[sel.id] === 'error') ? 'text-warn' : 'text-ink-2'">{{ footNote }}</span>
+        <button class="btn btn-quiet ml-auto h-8" :disabled="!!running || !mayRun" @click="runNow(sel)"><Ico name="play" class="text-[14px]" />Run now</button>
       </template>
     </Panel>
     <Modal v-if="making" title="New schedule" body="Name it and pick when it runs. You can change the steps after." :width="480" @close="making = false">
@@ -486,10 +508,10 @@ const upcoming = computed(() => {
           :class="draft.start === st.id ? 'bg-ground shadow-[0_0_0_1.5px_var(--color-accent)]' : 'shadow-[0_0_0_1px_var(--color-line)] hover:bg-surface'"
           @click="draft.start = st.id"
         >
-          <Ico :name="st.icon" class="mt-px shrink-0 text-[15px]" :class="draft.start === st.id ? 'text-accent' : 'text-ink-3'" />
+          <Ico :name="st.icon" class="mt-px shrink-0 text-[15px]" :class="draft.start === st.id ? 'text-accent' : 'text-ink-2'" />
           <span class="min-w-0">
             <span class="block text-[13px] font-medium">{{ st.label }}</span>
-            <span class="block text-[12px] text-ink-3">{{ st.hint }}</span>
+            <span class="block text-[12px] text-ink-2">{{ st.hint }}</span>
           </span>
         </button>
       </div>
@@ -516,13 +538,13 @@ const upcoming = computed(() => {
             v-for="(d, i) in dayNames"
             :key="d"
             class="h-7 rounded-[calc(var(--r-ctl)-1px)] text-[12px] font-medium transition-[background-color,color,box-shadow]"
-            :class="draft.when.days.includes(i) ? 'bg-ground text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_9%,transparent),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-ink-3 hover:text-ink'"
+            :class="draft.when.days.includes(i) ? 'bg-ground text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_9%,transparent),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-ink-2 hover:text-ink'"
             @click="toggleDraftDay(i)"
           >
             {{ d }}
           </button>
         </div>
-        <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="draft.when.at" /> <span class="text-ink-3">{{ localZone().replace(/_/g, ' ') }}</span></div>
+        <div class="mt-3 flex items-center gap-2.5 text-[13px] text-ink-2">At <TimePicker v-model="draft.when.at" /> <span class="text-ink-2">{{ localZone().replace(/_/g, ' ') }}</span></div>
       </template>
 
       <template #foot>
