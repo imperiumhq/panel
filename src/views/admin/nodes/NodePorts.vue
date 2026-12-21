@@ -1,166 +1,250 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Empty from '../../../components/ui/Empty.vue'
-import Menu from '../../../components/ui/Menu.vue'
+import Menu, { type MenuItem } from '../../../components/ui/Menu.vue'
+import Modal from '../../../components/ui/Modal.vue'
 import Panel from '../../../components/ui/Panel.vue'
+import Seg from '../../../components/ui/Seg.vue'
+import Check from '../../../shell/ui/Check.vue'
+import Field from '../../../shell/ui/Field.vue'
 import Meter from '../../../shell/ui/Meter.vue'
+import Spin from '../../../shell/ui/Spin.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
-import { serversOn, type AdminNode, type PortRange } from '../../../lib/admin/data'
-import { addPorts, errorFor, removeRange } from '../../../lib/api/admin'
+import { canAdmin, errorFor, run, type ApiNodeDetail } from '../../../lib/api/admin'
+import { nodesApi } from '../../../lib/api/admin-nodes'
+import { groupPorts, isIp, MOST_PORTS, rangeText, readPorts, type Port, type PortGroup } from '../../../lib/admin/ports'
 
-const props = defineProps<{ node: AdminNode }>()
+const props = defineProps<{ node: ApiNodeDetail }>()
+const emit = defineEmits<{ changed: [] }>()
 const n = computed(() => props.node)
 
-const adding = ref(false)
-const ip = ref(n.value.ip)
-const text = ref('')
-const alias = ref('')
-const open = ref<number[]>([])
-const field = ref<HTMLInputElement>()
-
-const parsed = computed(() => {
-  const out: { from: number; to: number }[] = []
-  const bad: string[] = []
-  for (const part of text.value.split(/[\s,]+/).filter(Boolean)) {
-    const m = part.match(/^(\d{2,5})(?:\s*[-–]\s*(\d{2,5}))?$/)
-    if (!m) {
-      bad.push(part)
-      continue
-    }
-    const a = +m[1]
-    const b = m[2] ? +m[2] : a
-    if (a < 1024 || b > 65535 || b < a) bad.push(part)
-    else out.push({ from: a, to: b })
-  }
-  return { out, bad }
+const show = ref<'all' | 'free' | 'used'>('all')
+const q = ref('')
+const busyPort = (p: Port) => !!p.server || !!p.reserved
+const list = computed(() => {
+  const t = q.value.trim().toLowerCase()
+  return n.value.allocationList.filter((p) => (show.value === 'all' || busyPort(p) === (show.value === 'used')) && (!t || `${p.ip}:${p.port} ${p.alias ?? ''} ${p.note} ${p.server?.name ?? ''}`.toLowerCase().includes(t)))
 })
+const groups = computed(() => groupPorts(list.value))
+const open = ref<string[]>([])
+const toggle = (k: string) => (open.value = open.value.includes(k) ? open.value.filter((x) => x !== k) : [...open.value, k])
+const most = ref<Record<string, number>>({})
+const some = (g: PortGroup) => g.ports.slice(0, most.value[g.key] ?? 50)
 
-const clashes = computed(() =>
-  parsed.value.out.filter((r) => n.value.ports.some((p) => p.ip === ip.value && r.from <= p.to && r.to >= p.from)),
+const picked = ref<Record<string, boolean>>({})
+watch(
+  () => n.value.allocationList,
+  (all) => {
+    const here = new Set(all.map((p) => p.id))
+    for (const k of Object.keys(picked.value)) if (!here.has(k)) delete picked.value[k]
+  },
 )
-const total = computed(() => parsed.value.out.reduce((a, r) => a + r.to - r.from + 1, 0))
-const ipOk = computed(() => /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ip.value.trim()))
-const canAdd = computed(() => parsed.value.out.length > 0 && !parsed.value.bad.length && !clashes.value.length && ipOk.value)
-const saving = ref(false)
-
-function start() {
-  adding.value = true
-  text.value = ''
-  alias.value = ''
-  nextTick(() => field.value?.focus())
+const chosen = computed(() => n.value.allocationList.filter((p) => picked.value[p.id]))
+const all = (g: PortGroup) => g.ports.every((p) => picked.value[p.id])
+const any = (g: PortGroup) => g.ports.some((p) => picked.value[p.id])
+function pick(ports: Port[], on: boolean) {
+  const next = { ...picked.value }
+  for (const p of ports) next[p.id] = on
+  picked.value = next
 }
+const clear = () => (picked.value = {})
 
-async function add() {
-  if (!canAdd.value) return
-  if (saving.value) return
-  saving.value = true
-  const r = await addPorts(n.value, ip.value.trim(), parsed.value.out, alias.value.trim())
-  saving.value = false
+const adding = ref(false)
+const add = reactive({ ip: '', text: '', alias: '', dedicated: false })
+const first = ref<HTMLInputElement>()
+const read = computed(() => readPorts(add.text))
+const ipBad = computed(() => add.ip.trim() !== '' && !isIp(add.ip.trim()))
+const canAdd = computed(() => isIp(add.ip.trim()) && read.value.total > 0 && read.value.total <= MOST_PORTS && !read.value.bad.length)
+const had = computed(() => {
+  const mine = new Set(n.value.allocationList.filter((p) => p.ip === add.ip.trim()).map((p) => p.port))
+  if (!mine.size) return 0
+  let c = 0
+  for (const r of read.value.ranges) for (let p = r.from; p <= r.to; p++) if (mine.has(p)) c++
+  return c
+})
+const portHint = computed(() => {
+  if (read.value.bad.length) return ''
+  if (!read.value.total) return 'Single ports and ranges, with commas or spaces between them.'
+  return `${read.value.total} ${read.value.total === 1 ? 'port' : 'ports'}${had.value ? `, ${had.value} already there` : ''}`
+})
+function start() {
+  Object.assign(add, { ip: n.value.allocationList[0]?.ip ?? '', text: '', alias: '', dedicated: false })
+  adding.value = true
+  nextTick(() => first.value?.focus())
+}
+const busy = ref(false)
+async function save() {
+  if (!canAdd.value || busy.value) return
+  busy.value = true
+  const r = await run('Could not add the ports', () => nodesApi.addPorts(n.value.id, { ip: add.ip.trim(), ports: read.value.ranges.map(rangeText).join(','), alias: add.alias.trim() || undefined, dedicated: add.dedicated }))
+  busy.value = false
   if (!r) return
   adding.value = false
-  toast({ title: `Added ${r.added} ${r.added === 1 ? 'port' : 'ports'}`, body: r.skipped ? `${r.skipped} were already there.` : `On ${ip.value.trim()}` })
+  toast({ title: r.added === 1 ? 'Added 1 port' : `Added ${r.added} ports`, body: r.skipped ? `${r.skipped} were already there.` : undefined })
+  emit('changed')
 }
 
-function copyRange(r: PortRange) {
-  const t = `${r.ip}:${r.from}-${r.to}`
-  navigator.clipboard?.writeText(t).catch(() => {})
-  toast({ title: 'Copied', body: t })
+const editing = ref<Port[] | null>(null)
+const e = reactive({ alias: '', note: '', dedicated: false })
+const was = ref({ alias: '', note: '', dedicated: false })
+const mixed = computed(() => {
+  const l = editing.value ?? []
+  const differ = (f: (p: Port) => unknown) => new Set(l.map(f)).size > 1
+  return { alias: differ((p) => p.alias ?? ''), note: differ((p) => p.note), dedicated: differ((p) => !!p.dedicated) }
+})
+function edit(ports: Port[]) {
+  editing.value = ports
+  const m = mixed.value
+  const v = { alias: m.alias ? '' : (ports[0]?.alias ?? ''), note: m.note ? '' : (ports[0]?.note ?? ''), dedicated: m.dedicated ? false : !!ports[0]?.dedicated }
+  was.value = v
+  Object.assign(e, v)
+  wipe.value = { alias: false, note: false }
+}
+const wipe = ref({ alias: false, note: false })
+const change = computed(() => ({
+  ...(e.alias !== was.value.alias || wipe.value.alias ? { alias: e.alias.trim() || null } : {}),
+  ...(e.note !== was.value.note || wipe.value.note ? { note: e.note.trim() } : {}),
+  ...(e.dedicated !== was.value.dedicated ? { dedicated: e.dedicated } : {}),
+}))
+async function saveEdit() {
+  const l = editing.value
+  if (!l || busy.value || !Object.keys(change.value).length) return
+  busy.value = true
+  const r = await run('Could not save the ports', () => nodesApi.changePorts(n.value.id, { ids: l.map((p) => p.id), ...change.value }))
+  busy.value = false
+  if (!r) return
+  editing.value = null
+  clear()
+  toast({ title: r.changed === 1 ? 'Port saved' : `Saved ${r.changed} ports` })
+  emit('changed')
 }
 
-async function remove(r: PortRange) {
-  if (await removeRange(n.value, r)) toast({ title: `Removed ${r.from === r.to ? r.from : `${r.from}–${r.to}`}`, tone: 'info' })
+const removing = ref<Port[] | null>(null)
+const free = computed(() => (removing.value ?? []).filter((p) => !busyPort(p)))
+async function remove() {
+  if (busy.value || !free.value.length) return
+  busy.value = true
+  const ids = free.value.map((p) => p.id)
+  let removed = 0
+  for (let i = 0; i < ids.length; i += 5000) {
+    const r = await run('Could not remove the ports', () => nodesApi.removePorts(n.value.id, ids.slice(i, i + 5000)))
+    if (!r) break
+    removed += r.removed
+  }
+  busy.value = false
+  removing.value = null
+  clear()
+  if (removed) toast({ title: removed === 1 ? 'Removed 1 port' : `Removed ${removed} ports`, tone: 'info' })
+  emit('changed')
 }
 
-const inRange = (r: PortRange) => serversOn(n.value.id).flatMap((s) => s.ports.filter((p) => p >= r.from && p <= r.to).map((p) => ({ p, s }))).sort((a, b) => a.p - b.p)
-const toggle = (id: number) => (open.value = open.value.includes(id) ? open.value.filter((x) => x !== id) : [...open.value, id])
+const menu = (g: PortGroup): MenuItem[] => [
+  { label: 'Edit', icon: 'edit', run: () => edit(g.ports) },
+  { sep: true, label: '' },
+  { label: g.used ? 'Remove the free ones' : 'Remove', icon: 'trash', danger: true, run: () => (removing.value = g.ports) },
+]
+const used = (p: Port) => (p.reserved ? 'Held for a server that is moving here' : p.server ? [p.server.main ? '' : 'Extra port', p.server.variable].filter(Boolean).join(', ') : '')
+const cols = '20px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,0.9fr) 32px'
 </script>
 
 <template>
   <Panel flush>
     <template #head>
-      <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Port ranges</h2>
-      <span class="num text-[12.5px] text-ink-3">{{ n.ports.reduce((a, r) => a + r.used, 0) }} of {{ n.ports.reduce((a, r) => a + r.to - r.from + 1, 0) }} in use</span>
+      <Seg v-model="show" :options="[{ id: 'all', label: 'All', count: n.allocations.total }, { id: 'free', label: 'Free', count: n.allocations.total - n.allocations.used }, { id: 'used', label: 'In use', count: n.allocations.used }]" />
+      <label class="field field-wrap w-full sm:w-52"><Ico name="search" class="text-[14px] text-ink-3" /><input v-model="q" placeholder="Port, alias, note or server" /></label>
     </template>
-    <template #actions>
-      <button class="btn btn-primary" :disabled="adding" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button>
-    </template>
+    <template #actions><button class="btn btn-primary" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></template>
 
-    <Transition name="row">
-      <form v-if="adding" class="grid gap-3 border-b border-line px-4 py-4" @submit.prevent="add">
-        <div class="grid gap-2 sm:grid-cols-[180px_minmax(0,1fr)_200px]">
-          <input v-model="ip" class="field h-9 font-mono" placeholder="203.0.113.10" spellcheck="false" />
-          <input ref="field" v-model="text" class="field h-9 font-mono" placeholder="25601-25620, 27015" spellcheck="false" @keydown.esc="adding = false" />
-          <input v-model="alias" class="field h-9" placeholder="Alias, optional" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="num text-[12px]" :class="parsed.bad.length || clashes.length || !ipOk || errorFor('ip', 'ports') ? 'text-bad' : 'text-ink-3'">
-            <template v-if="errorFor('ip', 'ports')">{{ errorFor('ip', 'ports') }}</template>
-            <template v-else-if="!ipOk">Use the IP address the ports listen on.</template>
-            <template v-else-if="parsed.bad.length">Can’t read {{ parsed.bad.join(', ') }}. Use ports between 1024 and 65535, like 25565 or 25565-25600.</template>
-            <template v-else-if="clashes.length">{{ clashes.map((c) => (c.from === c.to ? c.from : `${c.from}–${c.to}`)).join(', ') }} overlaps a range you already have.</template>
-            <template v-else-if="total">{{ total }} {{ total === 1 ? 'port' : 'ports' }} in {{ parsed.out.length }} {{ parsed.out.length === 1 ? 'range' : 'ranges' }}</template>
-            <template v-else>Single ports and ranges, separated by commas or spaces.</template>
-          </span>
-          <button type="button" class="btn btn-quiet ml-auto h-8" @click="adding = false">Cancel</button>
-          <button class="btn btn-primary h-8" :disabled="!canAdd || saving">Add {{ total || '' }} {{ total === 1 ? 'port' : 'ports' }}</button>
-        </div>
-      </form>
-    </Transition>
-
-    <Empty v-if="!n.ports.length" title="No ports yet" body="Servers need at least one port. Add a range to get started." />
-    <div v-else class="hidden grid-cols-[150px_150px_minmax(0,1fr)_minmax(0,160px)_32px] items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3 md:grid">
-      <span>IP</span><span>Ports</span><span>Alias</span><span>In use</span><span />
+    <div v-if="chosen.length" class="flex flex-wrap items-center gap-1 border-b border-line px-4 py-1.5 text-[12.5px]">
+      <span class="num mr-2 font-medium">{{ chosen.length }} selected</span>
+      <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="edit(chosen)"><Ico name="edit" class="text-[13px]" />Edit</button>
+      <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" :disabled="chosen.every(busyPort)" @click="removing = chosen"><Ico name="trash" class="text-[13px]" />Remove</button>
+      <button class="btn ml-auto h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="clear">Clear</button>
     </div>
-    <TransitionGroup name="row" tag="div">
-      <div v-for="r in n.ports" :key="r.id" class="border-b border-line last:border-b-0">
-        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 px-4 py-2.5 md:grid-cols-[150px_150px_minmax(0,1fr)_minmax(0,160px)_32px]">
-          <button class="flex items-center gap-2 text-left font-mono text-[12.5px] text-ink-2" @click="toggle(r.id)">
-            <Ico name="right" class="text-[13px] text-ink-3 transition-transform duration-300 ease-[var(--ease-out-soft)]" :class="open.includes(r.id) && 'rotate-90'" />{{ r.ip }}
+
+    <Empty v-if="!n.allocationList.length" title="No ports yet" body="Every server needs at least one. Add a range to get started."><button class="btn btn-quiet" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></Empty>
+    <Empty v-else-if="!groups.length" title="No ports match" body="Try another filter."><button class="btn btn-quiet" @click="((show = 'all'), (q = ''))">Show all</button></Empty>
+    <template v-else>
+      <div class="ahead items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-2" :style="{ '--cols': cols }"><span /><span>Ports</span><span>IP</span><span>Alias</span><span>In use</span><span /></div>
+      <div v-for="g in groups" :key="g.key" class="border-b border-line last:border-b-0">
+        <div class="prow grid items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[12.5px]" :style="{ '--cols': cols }">
+          <Check :model-value="all(g)" :indeterminate="any(g)" :aria-label="`Select ${rangeText(g)}`" @update:model-value="(v: boolean) => pick(g.ports, v)" />
+          <button class="flex min-w-0 items-center gap-2 text-left font-mono" :aria-expanded="open.includes(g.key)" @click="toggle(g.key)">
+            <Ico name="right" class="text-[13px] text-ink-3 transition-transform duration-200" :class="open.includes(g.key) && 'rotate-90'" /><span class="num truncate">{{ rangeText(g) }}</span>
           </button>
-          <span class="num font-mono text-[12.5px] md:order-none">{{ r.from === r.to ? r.from : `${r.from}–${r.to}` }}</span>
-          <span class="truncate text-[12.5px] text-ink-2 max-md:col-span-2">{{ r.alias || 'No alias' }}</span>
-          <div class="max-md:hidden">
-            <div class="num mb-1.5 text-[11.5px] text-ink-2">{{ r.used }} of {{ r.to - r.from + 1 }}</div>
-            <Meter :value="(r.used / (r.to - r.from + 1)) * 100" />
-          </div>
-          <Menu class="max-md:hidden" :items="[{ label: 'Copy range', icon: 'copy', run: () => copyRange(r) }, { sep: true, label: '' }, { label: r.used ? 'In use, can’t remove' : 'Remove', icon: 'trash', danger: !r.used, run: () => (r.used ? toast({ title: 'Move the servers first', body: `${r.used} servers use ports in this range.`, tone: 'bad' }) : remove(r)) }]" />
+          <span class="truncate font-mono text-[12px] text-ink-2 max-md:hidden">{{ g.ip }}</span>
+          <span class="min-w-0 max-md:hidden"><span class="block truncate text-ink-2">{{ g.alias || 'None' }}</span><span v-if="g.dedicated" class="block text-[12px] text-ink-2">Dedicated</span></span>
+          <span class="max-md:hidden"><span class="num mb-1.5 block text-[11.5px] text-ink-2">{{ g.used }} of {{ g.ports.length }}</span><Meter :value="(g.used / g.ports.length) * 100" tone="bg-ink-2" /></span>
+          <Menu :items="menu(g)" />
         </div>
-        <div class="grid transition-[grid-template-rows] duration-300 ease-[var(--ease-out-soft)]" :class="open.includes(r.id) ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'">
-          <div class="overflow-hidden">
-            <div class="pb-3 pl-[42px] pr-4">
-              <div v-if="!inRange(r).length" class="text-[12.5px] text-ink-3">No server uses a port from this range yet.</div>
-              <div v-else class="overflow-hidden rounded-[var(--r-inner)] shadow-[0_0_0_1px_var(--color-line)]">
-                <button v-for="x in inRange(r)" :key="x.p + x.s.id" class="flex h-9 w-full items-center gap-4 border-b border-line px-3 text-left text-[12.5px] last:border-b-0 hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="go(`admin/servers/${x.s.id}`)">
-                  <span class="num w-14 font-mono text-ink-2">{{ x.p }}</span>
-                  <span class="min-w-0 flex-1 truncate">{{ x.s.name }}</span>
-                  <span v-if="x.p !== x.s.port" class="text-ink-3">Extra</span>
-                  <Ico name="right" class="text-[13px] text-ink-3" />
-                </button>
-              </div>
+        <div v-if="open.includes(g.key)" class="px-4 pb-3 md:pl-[52px]">
+          <div class="overflow-hidden rounded-[var(--r-inner)] bg-ground shadow-[0_0_0_1px_var(--color-line)]">
+            <div v-for="p in some(g)" :key="p.id" class="flex min-h-9 items-center gap-3 border-b border-line px-3 py-1.5 text-[12.5px] last:border-b-0">
+              <Check :model-value="!!picked[p.id]" :aria-label="`Select ${p.port}`" @update:model-value="(v: boolean) => pick([p], v)" />
+              <span class="num w-12 shrink-0 font-mono">{{ p.port }}</span>
+              <span class="min-w-0 flex-1 truncate">
+                <button v-if="p.server && canAdmin('admin.servers')" class="max-w-full truncate font-medium hover:underline" @click="go(`admin/servers/${p.server.id}`)">{{ p.server.name }}</button>
+                <span v-else-if="p.server" class="font-medium">{{ p.server.name }}</span>
+                <span v-else-if="!p.reserved" class="text-ink-2">Free</span>
+                <span v-if="used(p)" class="text-ink-2">{{ p.server ? ', ' : '' }}{{ used(p) }}</span>
+              </span>
+              <span class="min-w-0 max-w-[45%] truncate text-ink-2">{{ p.note }}</span>
+              <button class="icon-btn size-7 shrink-0" title="Edit" @click="edit([p])"><Ico name="edit" class="text-[13px]" /></button>
             </div>
           </div>
+          <button v-if="g.ports.length > some(g).length" class="btn mt-2 h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="most[g.key] = (most[g.key] ?? 50) + 200">Show more, {{ g.ports.length - some(g).length }} left</button>
         </div>
       </div>
-    </TransitionGroup>
-    <template #foot>
-      <span class="pl-2 text-[12px] text-ink-2">Set an alias when you add ports. Aliases are what players see in the panel, like play.example.com instead of the IP.</span>
     </template>
+    <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Players see the alias instead of the IP. Dedicated ports are only given out when an admin picks them.</span></template>
   </Panel>
+
+  <Modal v-if="adding" title="Add ports" :width="480" @close="!busy && (adding = false)">
+    <form class="grid gap-4" @submit.prevent="save">
+      <Field label="IP they listen on" :error="ipBad ? 'Use an IP address like 203.0.113.10.' : errorFor('ip')"><input ref="first" v-model="add.ip" class="field h-9 w-full font-mono text-[12.5px]" placeholder="203.0.113.10" spellcheck="false" /></Field>
+      <Field label="Ports" :error="read.bad.length ? `Can't read ${read.bad.join(', ')}. Use 1024 to 65535, like 25565 or 25565-25600.` : read.total > MOST_PORTS ? `Add at most ${MOST_PORTS} at a time.` : errorFor('ports')" :hint="portHint"><input v-model="add.text" class="field h-9 w-full font-mono text-[12.5px]" placeholder="25565-25600, 27015" spellcheck="false" /></Field>
+      <Field label="Alias" :error="errorFor('alias')" hint="Optional. A domain name players see instead of the IP."><input v-model="add.alias" class="field h-9 w-full font-mono text-[12.5px]" placeholder="play.example.com" spellcheck="false" /></Field>
+      <Check v-model="add.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
+      <button class="hidden" />
+    </form>
+    <template #foot>
+      <button class="btn btn-quiet h-8" :disabled="busy" @click="adding = false">Cancel</button>
+      <button class="btn btn-primary ml-auto h-8" :disabled="!canAdd || busy" @click="save"><Spin v-if="busy" />Add ports</button>
+    </template>
+  </Modal>
+
+  <Modal v-if="editing" :title="editing.length === 1 ? `Edit port ${editing[0]!.port}` : `Edit ${editing.length} ports`" :body="mixed.alias || mixed.note ? 'They do not all have the same values now. What you leave alone stays as it is.' : undefined" @close="!busy && (editing = null)">
+    <form class="grid gap-4" @submit.prevent="saveEdit">
+      <Field label="Alias" :error="errorFor('alias')"><input v-model="e.alias" class="field h-9 w-full font-mono text-[12.5px]" :placeholder="mixed.alias && !wipe.alias ? 'Different ones' : 'play.example.com'" spellcheck="false" /></Field>
+      <Check v-if="mixed.alias && !e.alias" v-model="wipe.alias">Take the alias off all of them</Check>
+      <Field label="Note" :error="errorFor('note')"><input v-model="e.note" class="field h-9 w-full" maxlength="255" :placeholder="mixed.note && !wipe.note ? 'Different ones' : 'Only staff see this until a server gets it'" /></Field>
+      <Check v-if="mixed.note && !e.note" v-model="wipe.note">Take the note off all of them</Check>
+      <Check v-model="e.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
+      <button class="hidden" />
+    </form>
+    <template #foot>
+      <button class="btn btn-quiet h-8" :disabled="busy" @click="editing = null">Cancel</button>
+      <button class="btn btn-primary ml-auto h-8" :disabled="busy || !Object.keys(change).length" @click="saveEdit"><Spin v-if="busy" />Save</button>
+    </template>
+  </Modal>
+
+  <Modal v-if="removing" :title="free.length === 1 ? `Remove port ${free[0]!.port}?` : `Remove ${free.length} ports?`" :body="free.length < removing.length ? `${removing.length - free.length} of the ones you picked are in use and stay.` : 'No server uses them. You can add them again later.'" @close="!busy && (removing = null)">
+    <template #foot>
+      <button class="btn btn-quiet h-8" :disabled="busy" @click="removing = null">Cancel</button>
+      <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="busy || !free.length" @click="remove"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Removing' : 'Remove' }}</button>
+    </template>
+  </Modal>
 </template>
 
 <style scoped>
-.row-move,
-.row-enter-active,
-.row-leave-active {
-  transition:
-    opacity 0.22s var(--ease-out-soft),
-    transform 0.3s var(--ease-out-soft);
+.prow {
+  grid-template-columns: 20px minmax(0, 1fr) 32px;
 }
-.row-enter-from,
-.row-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
+@media (min-width: 768px) {
+  .prow {
+    grid-template-columns: var(--cols);
+  }
 }
 </style>

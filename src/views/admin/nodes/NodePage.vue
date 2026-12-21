@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import StateIcon from '../../../shell/admin/ui/StateIcon.vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Bone from '../../../components/skel/Bone.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
@@ -12,76 +12,109 @@ import NodeOverview from './NodeOverview.vue'
 import NodePorts from './NodePorts.vue'
 import NodeServers from './NodeServers.vue'
 import NodeConfig from './NodeConfig.vue'
+import NodeLogs from './NodeLogs.vue'
 import NodeMaint from './NodeMaint.vue'
 import { go } from '../../../lib/app/route'
-import { locationOf, nodeOf, portCount, serversOn } from '../../../lib/admin/data'
+import { canAdmin, run } from '../../../lib/api/admin'
+import { nodesApi, useNode } from '../../../lib/api/admin-nodes'
 import { goWith, sub, tab } from '../../../lib/admin/nav'
 import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
+import { toast } from '../../../lib/toast'
 
-type T = 'overview' | 'ports' | 'servers' | 'configuration' | 'maintenance'
 const id = sub.value
-const node = computed(() => nodeOf(id))
+const { node, error, gone, load, changed } = useNode(id)
+
+const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, configuration: NodeConfig, logs: NodeLogs, maintenance: NodeMaint }
+type T = keyof typeof views
 const current = computed<T>({
-  get: () => (['ports', 'servers', 'configuration', 'maintenance'].includes(tab.value) ? (tab.value as T) : 'overview'),
+  get: () => (Object.hasOwn(views, tab.value) ? (tab.value as T) : 'overview'),
   set: (t) => go(`admin/nodes/${id}${t === 'overview' ? '' : `/${t}`}`),
 })
-const tabs = computed(() => {
+const tabs = computed<{ id: T; label: string; count?: number }[]>(() => [
+  { id: 'overview', label: 'Overview' },
+  { id: 'servers', label: 'Servers', count: node.value?.servers ?? 0 },
+  { id: 'ports', label: 'Ports', count: node.value?.allocations.total ?? 0 },
+  { id: 'configuration', label: 'Configuration' },
+  { id: 'logs', label: 'Log' },
+  { id: 'maintenance', label: 'Maintenance' },
+])
+const seen = computed(() => (node.value?.lastSeenAt ? beat(Math.max(0, Math.round((Date.now() - Date.parse(node.value.lastSeenAt)) / 1000))) : ''))
+
+type Note = { id: string; tone: 'bad' | 'warn'; title: string; body: string; act?: { label: string; run: () => void } }
+const sending = ref(false)
+async function send() {
+  if (sending.value) return
+  sending.value = true
+  const r = await run('Could not send the changes', () => nodesApi.sync(id))
+  if (r) toast({ title: r.left ? `Sent ${r.sent}, ${r.left} still waiting` : 'The node has every change now', body: r.left ? 'The panel keeps trying.' : undefined, tone: r.left ? 'info' : undefined })
+  await changed()
+  sending.value = false
+}
+const notes = computed<Note[]>(() => {
   const n = node.value
   if (!n) return []
-  return [
-    { id: 'overview' as T, label: 'Overview' },
-    { id: 'ports' as T, label: 'Ports', count: portCount(n) },
-    { id: 'servers' as T, label: 'Servers', count: serversOn(n.id).length },
-    { id: 'configuration' as T, label: 'Configuration' },
-    { id: 'maintenance' as T, label: 'Maintenance', dot: n.status === 'unlinked' ? 'bg-warn' : undefined },
-  ]
+  const out: Note[] = []
+  if (error.value) out.push({ id: 'lost', tone: 'warn', title: 'This page is not up to date', body: `${error.value} It keeps trying.` })
+  if (!n.linked) out.push({ id: 'unlinked', tone: 'warn', title: 'This node has not connected yet', body: 'Make a token and run the command on the machine. Servers on it can not start, stop or show files until then.', act: { label: 'Connect it', run: () => (current.value = 'maintenance') } })
+  else if (!n.online) out.push({ id: 'offline', tone: 'bad', title: `The panel can not reach ${n.name}`, body: `${n.offlineSince ? `Since ${new Date(n.offlineSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. ` : ''}Its servers may still be running. Check that the machine is on, that imperiumd runs on it, and that ${n.apiUrl ?? 'its address'} is open to the panel.` })
+  if (n.maintenance) out.push({ id: 'maintenance', tone: 'warn', title: 'In maintenance', body: 'It gets no new servers, and owners can not start theirs. Servers that run keep running.', act: { label: 'Maintenance', run: () => (current.value = 'maintenance') } })
+  if (n.online && n.containerRuntime === false) out.push({ id: 'docker', tone: 'bad', title: 'Docker is not running on it', body: 'No server on it can start until Docker is back.' })
+  if (n.host?.disk && n.host.disk.totalMiB > 0 && n.host.disk.usedMiB / n.host.disk.totalMiB >= 0.9) out.push({ id: 'disk', tone: 'bad', title: 'Its disk is almost full', body: 'Servers, installs and backups fail when it is full. Delete old backups or move servers away.' })
+  if (n.waiting) out.push({ id: 'waiting', tone: 'warn', title: n.waiting === 1 ? '1 change is waiting for it' : `${n.waiting} changes are waiting for it`, body: 'They are saved in the panel and go out as soon as the node takes them.', act: { label: sending.value ? 'Sending' : 'Send now', run: send } })
+  if (n.insecure) out.push({ id: 'http', tone: 'warn', title: 'The panel talks to it without encryption', body: `${n.apiUrl} is a public address over http, so others on the way can read it. Put https in front of it, or use a private network.`, act: { label: 'Configuration', run: () => (current.value = 'configuration') } })
+  return out
 })
-const views = { overview: NodeOverview, ports: NodePorts, servers: NodeServers, configuration: NodeConfig, maintenance: NodeMaint }
 </script>
 
 <template>
   <div>
-    <div v-if="!node" class="sheet mt-9">
-      <Empty title="That node is gone" body="It may have been removed, or the link is wrong."><button class="btn btn-quiet" @click="go('admin/nodes')">Back to nodes</button></Empty>
+    <div v-if="gone" class="sheet mt-9">
+      <Empty title="That node is gone" body="It was removed, or the link is wrong."><button class="btn btn-quiet" @click="go('admin/nodes')">Back to nodes</button></Empty>
     </div>
-    <Loaded v-else>
+    <div v-else-if="!node && error" class="sheet mt-9">
+      <Empty title="Can't load this node" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
+    </div>
+    <Loaded v-else :until="!!node">
       <template #skeleton>
         <SkelHead back :actions="1" />
-        <div class="flex h-10 items-end gap-5 border-b border-line pb-3"><Bone v-for="i in 5" :key="i" class="h-2.5 w-16" /></div>
+        <div class="flex h-10 items-end gap-5 border-b border-line pb-3"><Bone v-for="i in 6" :key="i" class="h-2.5 w-16" /></div>
         <div class="mt-5 grid gap-4">
           <div class="sheet grid h-[74px] grid-cols-4"><div v-for="i in 4" :key="i" class="grid content-center gap-2 px-4"><Bone class="h-2.5 w-16" /><Bone class="h-4 w-12" /></div></div>
-          <div class="grid gap-4 lg:grid-cols-3"><div v-for="i in 3" :key="i" class="sheet h-[150px] p-4"><Bone class="h-2.5 w-20" /><Bone class="mt-14 h-12 w-full" /></div></div>
-          <div class="sheet h-[180px]" />
+          <div class="sheet h-[300px]" />
         </div>
       </template>
 
-      <PageHead :title="node.name" :back="{ n: 'Nodes', to: 'admin/nodes' }">
-        <template #status>
-          <span class="flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium" :class="node.status === 'offline' || node.status === 'unlinked' ? 'text-bad' : node.status === 'online' ? 'text-ink-2' : 'text-warn'">
-            <StateIcon :tone="nodeDot[node.status]" />{{ nodeText[node.status] }}
-          </span>
-        </template>
-        <template #body>
-          <span class="font-mono text-[12.5px]">{{ node.fqdn }}</span> · {{ [locationOf(node.location)?.name, locationOf(node.location)?.country].filter(Boolean).join(', ') }} · {{ node.status === 'unlinked' ? 'never connected' : node.status === 'offline' ? `last seen ${beat(node.heartbeat)}` : `seen ${beat(node.heartbeat)}` }}
-        </template>
-        <button class="btn btn-quiet" @click="goWith('admin/servers', { node: node.id })"><Ico name="gamepad" class="text-[15px]" />Servers</button>
-        <button class="btn btn-primary" @click="goWith('admin/servers/new', { node: node.id })"><Ico name="plus" class="text-[15px]" />Create server here</button>
-      </PageHead>
+      <template v-if="node">
+        <PageHead :title="node.name" :back="{ n: 'Nodes', to: 'admin/nodes' }">
+          <template #status>
+            <span class="flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium" :class="node.status === 'offline' ? 'text-bad' : 'text-ink-2'"><StateIcon :tone="nodeDot[node.status]" />{{ nodeText[node.status] }}</span>
+          </template>
+          <template #body>
+            <span class="font-mono text-[12.5px]">{{ node.fqdn }}</span>{{ node.location ? `, ${node.location.name}` : '' }}, {{ seen ? `last seen ${seen}` : 'never connected' }}
+          </template>
+          <button v-if="canAdmin('admin.servers')" class="btn btn-primary" :disabled="node.maintenance || !node.linked" @click="goWith('admin/servers/new', { node: node.id })"><Ico name="plus" class="text-[15px]" />Create server here</button>
+        </PageHead>
 
-      <div v-if="node.status === 'unlinked'" class="sheet mb-4 flex items-start gap-3 px-4 py-3.5">
-        <Ico name="warning" class="mt-0.5 text-[15px] text-warn" />
-        <div class="min-w-0 flex-1 text-[13px]">
-          <div class="font-medium">This node has not connected yet</div>
-          <div class="text-ink-2">Servers on it can’t start, stop or show files until the daemon connects. Make a token under Maintenance and run the command on the machine.</div>
+        <section v-if="notes.length" class="sheet mb-4 p-1.5">
+          <div class="inset divide-y divide-line">
+            <div v-for="n in notes" :key="n.id" class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5" :role="n.tone === 'bad' ? 'alert' : 'status'">
+              <Ico name="warning" class="mt-[3px] text-[14px]" :class="n.tone === 'bad' ? 'text-bad' : 'text-warn'" />
+              <div class="min-w-0 flex-1 basis-[220px]">
+                <h2 class="text-[13.5px] font-medium tracking-[-0.01em]">{{ n.title }}</h2>
+                <p class="mt-0.5 break-words text-[13px] leading-[19px] text-ink-2">{{ n.body }}</p>
+              </div>
+              <button v-if="n.act" class="btn btn-quiet h-8" :disabled="n.id === 'waiting' && sending" @click="n.act.run">{{ n.act.label }}</button>
+            </div>
+          </div>
+        </section>
+
+        <Tabs v-model="current" :options="tabs" />
+        <div class="mt-5">
+          <Transition name="tab" mode="out-in">
+            <component :is="views[current]" :key="current" :node="node" @changed="changed" />
+          </Transition>
         </div>
-        <button class="btn btn-quiet h-8 shrink-0" @click="current = 'maintenance'">Connect it</button>
-      </div>
-      <Tabs v-model="current" :options="tabs" />
-      <div class="mt-5">
-        <Transition name="tab" mode="out-in">
-          <component :is="views[current]" :key="current" :node="node" />
-        </Transition>
-      </div>
+      </template>
     </Loaded>
   </div>
 </template>
