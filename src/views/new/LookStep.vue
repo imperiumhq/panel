@@ -25,9 +25,17 @@ function upload(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
   if (!f) return
   if (f.size > 2 * 1024 * 1024) return toast({ title: 'That image is too big', body: 'Pick one under 2 MB.' })
-  const r = new FileReader()
-  r.onload = () => (draft.icon = String(r.result))
-  r.readAsDataURL(f)
+  const img = new Image()
+  img.onload = () => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const side = Math.min(img.width, img.height)
+    c.getContext('2d')?.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 64, 64)
+    URL.revokeObjectURL(img.src)
+    draft.icon = c.toDataURL('image/png')
+  }
+  img.onerror = () => toast({ title: 'That is not an image we can read', body: 'Try a PNG or JPEG.', tone: 'bad' })
+  img.src = URL.createObjectURL(f)
 }
 </script>
 

@@ -10,7 +10,6 @@ import { openServer } from '../../lib/app/route'
 import { toast } from '../../lib/toast'
 import { api, message } from '../../lib/api/client'
 import { chosen, createServer, waitInstalled } from '../../lib/api/create'
-import { filesApi, serverApi } from '../../lib/api/server'
 import { loadServers } from '../../lib/api/sync'
 
 const emit = defineEmits<{ jump: [i: number] }>()
@@ -39,12 +38,13 @@ type Task = { label: string; detail?: string; run: (ctx: { id: string }) => Prom
 const stopped = { stop: false }
 const soft = (title: string, p: Promise<unknown>) => p.then(() => {}).catch((e) => toast({ title, body: message(e), tone: 'bad' }, 6000))
 const tasks = computed<Task[]>(() => {
-  const t: Task[] = [
+  return [
     {
       label: `Reserving room on ${node.value.name}`,
       detail: `${draft.memory} GB, ${cores(draft.cpu)}`,
       run: async (ctx) => {
-        ctx.id = (await createServer(draft)).id
+        ctx.id = (await createServer(draft, !!g.value.eula && draft.eula)).id
+        if (draft.icon) await soft('Could not save the picture', api.patch(`/servers/${ctx.id}/settings`, { icon: draft.icon }))
         if (draft.folder.trim()) await soft('Could not put it in the folder', api.put(`/servers/${ctx.id}/place`, { folder: draft.folder.trim(), tags: [], pinned: false }))
       },
     },
@@ -55,14 +55,6 @@ const tasks = computed<Task[]>(() => {
       },
     },
   ]
-  if (g.value.eula && draft.eula) t.push({ label: 'Accepting the EULA', run: (ctx) => soft('Could not write eula.txt', filesApi.write(ctx.id, '/eula.txt', 'eula=true\n')) })
-  if (draft.backup)
-    t.push({
-      label: 'Scheduling nightly backups',
-      run: (ctx) => soft('Could not add the nightly backup', api.post(`/servers/${ctx.id}/schedules`, { name: 'Nightly backup', cron: '0 4 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', enabled: true, onlyWhenOnline: false, steps: [{ action: 'backup', payload: '', delaySecs: 0, continueOnFailure: false }] })),
-    })
-  if (draft.start) t.push({ label: g.value.id === 'minecraft' ? 'First start, making the world' : 'First start', run: (ctx) => soft('Could not start it', serverApi.power(ctx.id, 'start')) })
-  return t
 })
 
 async function run() {
@@ -145,7 +137,7 @@ onBeforeUnmount(() => {
 
     <p v-if="draft.phase === 'edit'" class="flex items-start gap-2 text-[12.5px] leading-[18px] text-ink-3"><Ico name="info" class="mt-px text-[14px]" />Nothing is set up until you press Create server.</p>
     <p v-else-if="draft.phase === 'done'" class="flex items-center gap-2 text-[12.5px] text-good"><Ico name="check" class="text-[14px]" />Done. Opening {{ draft.name }}…</p>
-    <p v-else class="num text-[12.5px] text-ink-3">Step {{ Math.min(at + 1, tasks.length) }} of {{ tasks.length }}</p>
+    <p v-else class="text-[12.5px] leading-[18px] text-ink-2">{{ at > 0 ? `You can close this page. ${draft.start ? 'It installs and starts by itself.' : 'It installs by itself.'}` : 'One moment.' }}</p>
   </div>
 </template>
 

@@ -64,7 +64,7 @@ export function asks(t: TemplateChoice | undefined) {
   return { first, more: open.filter((v) => !first.includes(v)) }
 }
 
-export async function createServer(d: NewServer) {
+export async function createServer(d: NewServer, eula: boolean) {
   const t = chosen(d)
   if (!t) throw new ApiError(0, 'no_template', 'There is no template for this game on the panel yet.')
   const variables = Object.fromEntries(t.variables.filter((v) => v.userEditable && d.values[v.env] !== undefined).map((v) => [v.env, d.values[v.env]!]))
@@ -77,6 +77,9 @@ export async function createServer(d: NewServer) {
     disk: Math.round(d.disk * 1024),
     cpu: Math.round(d.cpu * 100),
     variables,
+    start: d.start,
+    eula,
+    ...(d.backup ? { backup: { cron: '0 4 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } } : {}),
   })
 }
 
