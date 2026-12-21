@@ -1,10 +1,8 @@
-import { reactive } from 'vue'
-
 export type FieldType = 'string' | 'password' | 'int' | 'float' | 'bool' | 'select'
 export type ConfigField = { key: string; label: string; type: FieldType; value: string | number | boolean; help?: string; min?: number; max?: number; options?: { value: string; label: string }[] }
 export type ConfigGroup = { name: string; fields: ConfigField[] }
 
-export const gmodConfig = reactive({
+export const gmodConfig = {
   file: 'garrysmod/cfg/server.cfg',
   groups: [
     {
@@ -43,7 +41,7 @@ export const gmodConfig = reactive({
       ],
     },
   ] as ConfigGroup[],
-})
+}
 
 export type SteamGame = { app: number; name: string; gslt: boolean; branches: { value: string; label: string; hint?: string }[] }
 

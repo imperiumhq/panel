@@ -94,31 +94,33 @@ export const detail = reactive<{ id: string; server: Server | null; error: strin
 
 export async function loadDetail(force = false) {
   const id = currentId.value
-  if (!force && detail.id === id && detail.server) return detail.server
+  if (detail.id !== id) Object.assign(detail, { id, server: null, error: '' })
+  if (!force && detail.server) return detail.server
   try {
     const srv = await settingsApi.detail(id)
-    detail.id = id
-    detail.server = srv
-    detail.error = ''
+    if (detail.id === id) Object.assign(detail, { server: srv, error: '' })
     return srv
   } catch (e) {
-    detail.error = message(e)
+    if (detail.id === id) detail.error = message(e)
     return null
   }
 }
 
-export const can = (perm: string) => !detail.server || detail.server.permissions.includes(perm)
+const mine = () => (detail.id === currentId.value ? detail.server : null)
 
-export const isOwner = () => !!detail.server?.owner || !!user.value?.admin
+export const can = (perm: string) => !mine() || mine()!.permissions.includes(perm)
+
+export const isOwner = () => !!mine()?.owner || !!user.value?.admin
 
 export function rename(next: { name?: string; description?: string; icon?: string | null }) {
+  const id = currentId.value
   return settingsApi.rename(next).then((r) => {
-    const a = servers.find((x) => x.id === currentId.value)
+    const a = servers.find((x) => x.id === id)
     if (a) {
       a.name = r.name
       a.icon = r.icon ?? undefined
     }
-    if (detail.server && detail.id === currentId.value) Object.assign(detail.server, { name: r.name, description: r.description, icon: r.icon })
+    if (detail.server && detail.id === id) Object.assign(detail.server, { name: r.name, description: r.description, icon: r.icon })
     return r
   })
 }
@@ -206,11 +208,10 @@ const inflight = new Map<string, Promise<Bag>>()
 
 const slot = (key: StateKey, id = currentId.value) => `${id}:${key}`
 
-export function loadState(key: StateKey): Promise<Bag> {
-  const k = slot(key)
+export function loadState(key: StateKey, id = currentId.value): Promise<Bag> {
+  const k = slot(key, id)
   if (states[k]?.loaded) return Promise.resolve(states[k].value)
   if (inflight.has(k)) return inflight.get(k)!
-  const id = currentId.value
   const p = settingsApi
     .getState(key, id)
     .then((r) => {
@@ -226,10 +227,14 @@ export function loadState(key: StateKey): Promise<Bag> {
   return p
 }
 
-export function patchState(key: StateKey, part: Bag) {
-  const id = currentId.value
+export async function patchState(key: StateKey, part: Bag, id = currentId.value) {
   const k = slot(key, id)
-  const cur = states[k] ?? (states[k] = { value: {}, loaded: true, error: '' })
+  try {
+    await loadState(key, id)
+  } catch (e) {
+    return fail(e, 'Could not save that setting')
+  }
+  const cur = states[k]!
   cur.value = { ...cur.value, ...JSON.parse(JSON.stringify(part)) }
   clearTimeout(pending.get(k))
   pending.set(
@@ -242,12 +247,13 @@ export function patchState(key: StateKey, part: Bag) {
 }
 
 export function bindState<T extends object>(key: StateKey, ns: string, target: () => T | undefined, fields: (keyof T)[]) {
+  const id = currentId.value
   let ready = false
   const snap = () => {
     const t = target()
     return t ? Object.fromEntries(fields.map((f) => [f, (t as Record<string, unknown>)[f as string]])) : null
   }
-  loadState(key)
+  loadState(key, id)
     .then((v) => {
       const saved = v[ns] as Bag | undefined
       const t = target()
@@ -255,7 +261,7 @@ export function bindState<T extends object>(key: StateKey, ns: string, target: (
     })
     .catch(() => {})
     .finally(() => setTimeout(() => (ready = true)))
-  watch(snap as WatchSource, (v) => ready && v && patchState(key, { [ns]: v }), { deep: true })
+  watch(snap as WatchSource, (v) => ready && v && patchState(key, { [ns]: v }, id), { deep: true })
 }
 
 const secretCache = reactive<Record<string, Secret[]>>({})
@@ -271,8 +277,9 @@ export async function loadSecrets(force = false) {
 export const secretOf = (key: SecretKey) => secretCache[currentId.value]?.find((x) => x.key === key)
 
 export async function setSecret(key: SecretKey, value: string) {
+  const id = currentId.value
   const r = await settingsApi.setSecret(key, value)
-  const list = secretCache[currentId.value] ?? (secretCache[currentId.value] = [])
+  const list = (secretCache[id] ??= [])
   const i = list.findIndex((x) => x.key === key)
   const row = { ...(list[i] ?? { label: r.label, updatedAt: null }), ...r, updatedAt: new Date().toISOString() }
   if (i >= 0) list.splice(i, 1, row)
@@ -281,8 +288,9 @@ export async function setSecret(key: SecretKey, value: string) {
 }
 
 export async function clearSecret(key: SecretKey) {
+  const id = currentId.value
   await settingsApi.clearSecret(key)
-  const x = secretOf(key)
+  const x = secretCache[id]?.find((s) => s.key === key)
   if (x) x.set = false
 }
 

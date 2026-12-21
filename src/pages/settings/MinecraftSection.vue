@@ -8,27 +8,28 @@ import NotYet from '../../components/ui/NotYet.vue'
 import { current } from '../../lib/app/data'
 import { ago, size } from '../../lib/data'
 import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
-import { serverIcon } from '../../lib/server'
 import { toast } from '../../lib/toast'
 import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings'
 import { currentId } from '../../lib/app/data'
 import { filesApi } from '../../lib/api/server'
+
+const server = currentId.value
 
 type LogFile = { name: string; size: number; ago: number }
 const logFiles = ref<LogFile[]>([])
 const logsErr = ref('')
 
 onMounted(async () => {
-  loadDetail().then((srv) => srv && (serverIcon.value = srv.icon))
+  loadDetail()
   filesApi
-    .read(currentId.value, '/server.properties')
+    .read(server, '/server.properties')
     .then(({ content }) => {
       const m = content.match(/^motd=(.*)$/m)
       saved.value = motd.value = m ? fromProperty(m[1]!) : ''
     })
     .catch(() => {})
   try {
-    const r = await filesApi.list(currentId.value, '/logs')
+    const r = await filesApi.list(server, '/logs')
     logFiles.value = r.items
       .filter((f) => f.kind === 'file' && f.name.endsWith('.log'))
       .sort((a, b) => b.modifiedTs - a.modifiedTs)
@@ -42,7 +43,6 @@ onMounted(async () => {
 async function pushIcon(icon: string | null, ok: () => void) {
   try {
     await rename({ icon })
-    serverIcon.value = icon
     ok()
   } catch (e) {
     fail(e, icon ? 'Could not upload the icon' : 'Could not remove the icon')
@@ -76,10 +76,10 @@ function keepTwoLines() {
 
 async function saveMotd() {
   try {
-    const { content } = await filesApi.read(currentId.value, '/server.properties')
+    const { content } = await filesApi.read(server, '/server.properties')
     const line = `motd=${toProperty(motd.value)}`
-    const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, line) : `${content.replace(/\n?$/, '\n')}${line}\n`
-    await filesApi.write(currentId.value, '/server.properties', next)
+    const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, () => line) : `${content.replace(/\n?$/, '\n')}${line}\n`
+    await filesApi.write(server, '/server.properties', next)
   } catch (e) {
     return fail(e, 'Could not save the message of the day')
   }
@@ -119,7 +119,7 @@ async function share() {
   sharing.value = true
   const name = log.value
   try {
-    const { content } = await filesApi.read(currentId.value, `/logs/${name}`)
+    const { content } = await filesApi.read(server, `/logs/${name}`)
     const up = await fetch('https://api.mclo.gs/1/log', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ content }) }).then((r) => r.json() as Promise<{ success: boolean; id?: string; url?: string; error?: string }>)
     if (!up.success || !up.id || !up.url) throw new Error(up.error || 'mclo.gs did not take the log.')
     const info = await fetch(`https://api.mclo.gs/1/insights/${up.id}`)
@@ -178,8 +178,8 @@ function copyLink() {
           <span class="block text-[12.5px] text-ink-3">Any image works. It's cropped square and shrunk to 64×64</span>
         </span>
         <input ref="file" type="file" accept="image/*" class="hidden" @change="pick" />
-        <button v-if="serverIcon" class="btn btn-quiet" :disabled="!canIcon" @click="removeIcon"><Ico name="trash" class="text-[14px]" />Remove</button>
-        <button class="btn btn-quiet" :disabled="!canIcon" @click="file?.click()"><Ico name="upload" class="text-[14px]" />{{ serverIcon ? 'Replace' : 'Upload image' }}</button>
+        <button v-if="current().icon" class="btn btn-quiet" :disabled="!canIcon" @click="removeIcon"><Ico name="trash" class="text-[14px]" />Remove</button>
+        <button class="btn btn-quiet" :disabled="!canIcon" @click="file?.click()"><Ico name="upload" class="text-[14px]" />{{ current().icon ? 'Replace' : 'Upload image' }}</button>
       </div>
     </Panel>
 

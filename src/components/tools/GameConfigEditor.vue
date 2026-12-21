@@ -12,22 +12,24 @@ import { toast } from '../../lib/toast'
 import { can, errorText, loadSecrets, secretOf, setSecret } from '../../lib/api/settings'
 import { filesApi } from '../../lib/api/server'
 import { currentId } from '../../lib/app/data'
-import { ApiError } from '../../lib/api/client'
+import { isMissing } from '../../lib/api/files'
 
 const cfgPath = `/${gmodConfig.file}`
 const lineRe = (k: string) => new RegExp(`^\\s*${k}\\s+.*$`, 'm')
 const unquote = (v: string) => v.trim().replace(/^"(.*)"$/, '$1')
 const asLine = (f: ConfigField, v: string | number | boolean) => `${f.key} ${f.type === 'bool' ? (v ? 1 : 0) : f.type === 'int' || f.type === 'float' ? v : `"${String(v).replace(/"/g, '')}"`}`
+const server = currentId.value
 async function readCfg() {
   try {
-    return (await filesApi.read(currentId.value, cfgPath)).content
+    return (await filesApi.read(server, cfgPath)).content
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return ''
+    if (isMissing(e)) return ''
     throw e
   }
 }
 
-const fields = gmodConfig.groups.flatMap((g) => g.fields)
+const groups = reactive(gmodConfig.groups.map((g) => ({ name: g.name, fields: g.fields.map((f) => ({ ...f })) })))
+const fields = groups.flatMap((g) => g.fields)
 const initial = () => Object.fromEntries(fields.map((f) => [f.key, f.type === 'password' ? '' : f.value])) as Record<string, string | number | boolean>
 const draft = reactive(initial())
 const saving = ref(false)
@@ -78,9 +80,9 @@ async function saveLive() {
       let text = await readCfg()
       for (const f of rest) {
         const line = asLine(f, draft[f.key]!)
-        text = lineRe(f.key).test(text) ? text.replace(lineRe(f.key), line) : `${text.replace(/\n?$/, '\n')}${line}\n`
+        text = lineRe(f.key).test(text) ? text.replace(lineRe(f.key), () => line) : `${text.replace(/\n?$/, '\n')}${line}\n`
       }
-      await filesApi.write(currentId.value, cfgPath, text.replace(/^\n/, ''))
+      await filesApi.write(server, cfgPath, text.replace(/^\n/, ''))
     }
     for (const f of list) f.value = f.type === 'password' ? (draft[f.key] ? 'set' : '') : draft[f.key]!
     discard()
@@ -115,7 +117,7 @@ const sel = (f: ConfigField) => f.options ?? []
     </template>
 
     <p v-if="!loaded && !err" class="px-4 py-3.5 text-[13px] text-ink-2">Reading the config file…</p>
-    <section v-for="(g, gi) in loaded ? gmodConfig.groups : []" :key="g.name" :class="gi ? 'border-t border-line' : ''">
+    <section v-for="(g, gi) in loaded ? groups : []" :key="g.name" :class="gi ? 'border-t border-line' : ''">
       <h3 class="px-4 pb-1 pt-4 text-[13px] font-semibold tracking-[-0.01em]">{{ g.name }}</h3>
       <div class="divide-y divide-line">
         <div v-for="f in g.fields" :key="f.key" class="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_260px] sm:items-center sm:gap-6" :class="f.type === 'bool' && 'grid-cols-[minmax(0,1fr)_auto] items-center gap-4'">
