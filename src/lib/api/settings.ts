@@ -19,7 +19,11 @@ export type StateKey = 'geyser' | 'steam' | 'cfx' | 'workshop' | 'rust' | 'perfo
 export type StateSaved = { key: string; value: Record<string, unknown>; variables?: string[]; applied?: Record<string, string | null>; synced?: boolean }
 export type SplitLimits = { memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; ports: number }
 export type SplitChild = { id: string; uuid: string; name: string; game: string; software: string; status: string; limits: SplitLimits }
-export type ImportRun = { id: string; url: string | null; profile: string | null; targetDir: string; status: string; bytesDone: number; bytesTotal: number | null; error: string | null; startedAt: string | null; finishedAt: string | null }
+export type HostKey = { fingerprint: string; kind: string }
+export type HostSource = { protocol: 'sftp' | 'ftp' | 'ftps'; host: string; port: number; username: string; secret: string; keyAuth: boolean; path: string; hostKey?: string; hostKeyKind?: string }
+export type HostFile = { name: string; size: number; kind: 'file' | 'directory' }
+export type HostLook = { ok: true; kind: 'remote'; path: string; files: HostFile[] } | { ok: false; kind: 'host-key'; hostKey: HostKey; trusted: string | null }
+export type ImportRun = { id: string; url: string | null; source: string | null; overwrite: boolean; filesDone: number | null; filesSkipped: number | null; profile: string | null; targetDir: string; status: string; bytesDone: number; bytesTotal: number | null; error: string | null; startedAt: string | null; finishedAt: string | null }
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
 
 export const settingsApi = {
@@ -66,8 +70,10 @@ export const settingsApi = {
 }
 
 export const importsApi = {
-  list: (id: string) => api.get<{ items: ImportRun[] }>(`${s(id)}/imports`),
-  start: (id: string, b: { url: string; targetDir: string; extract: boolean; overwrite: boolean }) => api.post<ImportRun>(`${s(id)}/imports`, b),
+  list: (id: string) => api.get<{ items: ImportRun[]; remote?: boolean }>(`${s(id)}/imports`),
+  look: (id: string, b: HostSource) => api.post<HostLook>(`${s(id)}/imports/test`, b),
+  forgetHost: (id: string, host: string, port: number) => api.del<void>(`${s(id)}/imports/hosts/${encodeURIComponent(host)}?port=${port}`),
+  start: (id: string, b: ({ url: string; extract: boolean } | HostSource) & { targetDir: string; overwrite: boolean }) => api.post<ImportRun>(`${s(id)}/imports`, b),
   cancel: (id: string, run: string) => api.del<void>(`${s(id)}/imports/${encodeURIComponent(run)}`),
 }
 
