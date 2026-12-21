@@ -8,6 +8,7 @@ import Field from '../../shell/ui/Field.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { pluginsApi } from '../../lib/plugins/http'
 import { act, type AdminPlugin } from '../../lib/plugins/admin'
+import { settingHost } from '../../lib/plugins/manifest'
 import type { SettingField } from '../../lib/plugins/sdk/protocol'
 
 const props = defineProps<{ plugin: AdminPlugin }>()
@@ -22,7 +23,7 @@ const sealed = (k: string) => {
 const start = (f: SettingField): Value => {
   const v = props.plugin.settings[f.key] as Value | object | undefined
   if (f.type === 'secret') return ''
-  if (v === undefined || v === null || typeof v === 'object') return f.default ?? (f.type === 'toggle' ? false : f.type === 'number' ? 0 : '')
+  if (v === undefined || v === null || typeof v === 'object') return (f.type === 'host' ? undefined : f.default) ?? (f.type === 'toggle' ? false : f.type === 'number' ? 0 : '')
   return v as Value
 }
 const d = reactive<Record<string, Value>>(Object.fromEntries(fields.value.map((f) => [f.key, start(f)])))
@@ -36,17 +37,21 @@ const errors = computed(() => {
   for (const f of fields.value) {
     const v = d[f.key]
     if (f.type === 'number' && (typeof v !== 'number' || Number.isNaN(v) || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max))) out[f.key] = f.min !== undefined && f.max !== undefined ? `Between ${f.min} and ${f.max}.` : 'Enter a number.'
+    if (f.type === 'host' && typeof v === 'string' && v.trim() && !settingHost(v)) out[f.key] = 'Use a host like maps.example.com or an https address on it.'
     if (f.type === 'color' && typeof v === 'string' && v && !hexRe.test(v)) out[f.key] = 'Use a colour like #2563ff.'
   }
   return out
 })
+
+const uses = (list: readonly string[]) => (list.includes('network') && list.includes('images') ? 'reach and show pictures from' : list.includes('images') ? 'show pictures from' : 'reach')
 
 async function save() {
   if (busy.value || Object.keys(errors.value).length) return
   busy.value = true
   const values: Record<string, Value | { set: true }> = {}
   for (const f of fields.value) {
-    if (f.type !== 'secret') values[f.key] = d[f.key] ?? null
+    if (f.type === 'host') values[f.key] = String(d[f.key] ?? '').trim() || null
+    else if (f.type !== 'secret') values[f.key] = d[f.key] ?? null
     else if (clear[f.key]) values[f.key] = null
     else if ((replacing[f.key] || !sealed(f.key)) && typeof d[f.key] === 'string' && d[f.key]) values[f.key] = d[f.key]
     else if (sealed(f.key)) values[f.key] = { set: true }
@@ -71,6 +76,10 @@ async function save() {
         </div>
         <Field v-else :label="f.label" :hint="f.description" :error="errors[f.key]">
           <input v-if="f.type === 'text'" v-model="d[f.key] as string" class="field h-9 w-full" />
+          <div v-else-if="f.type === 'host'" class="grid gap-1.5">
+            <input v-model="d[f.key] as string" class="field h-9 w-full font-mono text-[12.5px]" placeholder="https://maps.example.com" autocomplete="off" spellcheck="false" />
+            <p v-if="settingHost(d[f.key])" class="text-[12.5px] leading-[18px] text-ink-2">{{ plugin.name }} will be able to {{ uses(f.for) }} <span class="font-mono text-[12px] text-ink">{{ settingHost(d[f.key]) }}</span>.</p>
+          </div>
           <input v-else-if="f.type === 'number'" v-model.number="d[f.key] as number" type="number" :min="f.min" :max="f.max" class="field num h-9 w-full" />
           <Select v-else-if="f.type === 'select'" :model-value="String(d[f.key] ?? '')" :options="f.options.map((o) => ({ value: o.value, label: o.label }))" @update:model-value="d[f.key] = $event ?? ''" />
           <div v-else-if="f.type === 'color'" class="flex items-center gap-2">

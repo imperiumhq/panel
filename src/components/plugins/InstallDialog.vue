@@ -53,6 +53,7 @@ async function pickSig(f: File | undefined | null) {
 }
 const perms = computed<Permission[]>(() => (review.value?.review.permissions ?? []).filter((p) => p in permissionInfo))
 const added = computed(() => new Set(review.value?.update ? review.value.addedPermissions : []))
+const hostFields = computed(() => (item.value?.kind === 'plugin' ? (item.value.settingsSchema ?? []).filter((f) => f.type === 'host' && f.for.includes('network')).map((f) => f.label) : []))
 const ordered = computed(() => [...perms.value].sort((a, b) => Number(added.value.has(b)) - Number(added.value.has(a))))
 const reason = computed(() => props.approve?.disabledReason ?? '')
 const mismatch = computed(() => !!props.update && !!item.value && item.value.id !== props.update)
@@ -215,6 +216,7 @@ const info = (p: Permission) => permissionInfo[p]
               <div v-if="p === 'network' && review.review.network.length" class="mt-1 flex flex-wrap gap-x-3 font-mono text-[12px] text-ink">
                 <span v-for="d in review.review.network" :key="d">{{ d }}</span>
               </div>
+              <div v-if="p === 'network' && hostFields.length" class="mt-1 text-[12.5px] leading-[18px] text-ink-2">Plus the host an admin fills in under {{ hostFields.join(', ') }} in its settings.</div>
             </div>
             <span v-if="added.has(p)" class="shrink-0 text-[12px] font-medium text-accent">New</span>
           </li>
