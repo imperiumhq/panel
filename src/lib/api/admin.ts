@@ -31,7 +31,7 @@ import type { Port } from '../admin/ports'
 import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
+import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, PersonLimits, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -175,6 +175,9 @@ export type ApiOverview = {
 }
 type Provider = { enabled: boolean; clientId: string; secret: Secret }
 export type ApiSettings = {
+  limits: PersonLimits
+  security: { staffTwoFactor: boolean }
+  addresses: { panel: string; fixed: boolean; oauth: Record<'discord' | 'github' | 'google', string> }
   general: { name: string; url: string }
   branding: { logo: string; favicon: string; accent: string; theme: 'light' | 'dark' | 'system' }
   mail: { provider: 'resend' | 'smtp'; from: string; replyTo: string; host: string; port: number; user: string; secure: 'tls' | 'starttls' | 'none'; password: Secret; key: Secret }
@@ -182,8 +185,7 @@ export type ApiSettings = {
   creation: 'anyone' | 'admins'
   oauth: { discord: Provider; github: Provider; google: Provider }
   captcha: { enabled: boolean; siteKey: string; secret: Secret }
-  domains: { zone: string; cloudflareToken: Secret }
-  integrations: { curseforgeKey: Secret; steamWebKey: Secret }
+  integrations: { curseforgeKey: Secret }
 }
 export type Enrol = { token: string; expiresAt: string; node: string | null; command: string }
 

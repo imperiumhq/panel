@@ -18,6 +18,9 @@ import Row from '../../../shell/admin/ui/Row.vue'
 import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import Tabs from '../../../shell/admin/ui/Tabs.vue'
 import BrandPanel from './BrandPanel.vue'
+import CaptchaPanel from './CaptchaPanel.vue'
+import LimitsPanel from './LimitsPanel.vue'
+import StaffRulePanel from './StaffRulePanel.vue'
 import SetupPanel from './SetupPanel.vue'
 import SsoPanel from './SsoPanel.vue'
 import CustomizePolicyPanel from './CustomizePolicyPanel.vue'
@@ -33,7 +36,8 @@ import type { SettingsId } from '../../../lib/admin/settings-sections'
 import '../../../lib/admin/settings-sections'
 import { demo } from '../../../lib/api/demo'
 import { user } from '../../../lib/api/session'
-import { errorFor, mailTest, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
+import { message } from '../../../lib/api/client'
+import { adminApi, errorFor, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
 
 type S = SettingsId
 const shown = computed(() =>
@@ -47,7 +51,10 @@ const current = computed<S>({
 })
 const meta = computed(() => shown.value.find((s) => s.id === current.value)!)
 
-const snap = () => JSON.parse(JSON.stringify({ s: settings, p: { creation: policy.creation, perUser: policy.perUser, billingUrl: policy.billingUrl } }))
+const snap = () => {
+  const { captcha: _, ...s } = JSON.parse(JSON.stringify(settings))
+  return { s, p: { creation: policy.creation } }
+}
 const base = ref(snap())
 const d = ref(snap())
 const dirty = computed(() => JSON.stringify(d.value) !== JSON.stringify(base.value))
@@ -61,7 +68,6 @@ const changed = computed(() => {
   if (diff(['signups'])) out.push('sign-ups')
   if (JSON.stringify(d.value.p) !== JSON.stringify(base.value.p)) out.push('servers')
   if (diff(['mail'])) out.push('email')
-  if (diff(['captcha'])) out.push('captcha')
   return out
 })
 
@@ -70,11 +76,11 @@ const errors = computed(() => {
   const e: Record<string, string> = {}
   if (!d.value.s.name.trim()) e.name = 'The panel needs a name.'
   if (d.value.s.url.trim() && !urlOk(d.value.s.url)) e.url = 'Use a full address, like https://panel.example.com'
-  if (d.value.p.creation === 'billing' && !urlOk(d.value.p.billingUrl)) e.billingUrl = 'People need somewhere to go. Use a full address.'
-  if (d.value.p.creation === 'limited' && (d.value.p.perUser < 1 || !Number.isInteger(d.value.p.perUser))) e.perUser = 'At least 1.'
   return e
 })
 const bad = computed(() => Object.keys(errors.value).length > 0)
+
+const parts: Partial<Record<S, ('general' | 'branding' | 'oauth' | 'registration' | 'creation' | 'mail')[]>> = { general: ['general', 'branding'], 'sign-in': ['oauth'], 'sign-ups': ['registration'], servers: ['creation'], email: ['mail'] }
 
 function apply(v: ReturnType<typeof snap>) {
   Object.assign(settings, JSON.parse(JSON.stringify(v.s)))
@@ -86,7 +92,8 @@ async function save() {
   const before = base.value
   saving.value = true
   apply(d.value)
-  const ok = await saveSetting({ ...settingsBody(), creation: d.value.p.creation === 'admins' ? 'admins' : 'anyone' })
+  const all = { ...settingsBody(), creation: d.value.p.creation }
+  const ok = await saveSetting(Object.fromEntries(changed.value.flatMap((c) => parts[c] ?? []).map((k) => [k, all[k]])))
   saving.value = false
   if (!ok) return apply(before)
   loadBrand()
@@ -105,22 +112,28 @@ const providers = [
   { id: 'github' as const, name: 'GitHub', where: 'github.com/settings/developers' },
   { id: 'google' as const, name: 'Google', where: 'console.cloud.google.com/apis/credentials' },
 ]
-const callback = (p: string) => `${d.value.s.url.replace(/\/$/, '')}/auth/${p}/callback`
+const addresses = computed(() => rawSettings.value?.addresses)
+const callback = (p: 'discord' | 'github' | 'google') => addresses.value?.oauth[p] ?? ''
 
-const sees = computed(() => {
-  const p = d.value.p
-  if (p.creation === 'anyone') return 'People see New server on their home page and can make servers until they hit their own limits.'
-  if (p.creation === 'limited') return `People see New server until they have ${p.perUser} ${p.perUser === 1 ? 'server' : 'servers'}. After that it tells them they’ve used their free ones.`
-  if (p.creation === 'admins') return 'People don’t see New server. An admin makes servers for them from Admin, then Servers.'
-  return `People don’t see New server. Their home page sends them to ${p.billingUrl || 'your billing page'} instead, and servers show up once they’re paid for.`
-})
+const sees = computed(() =>
+  d.value.p.creation === 'anyone'
+    ? 'People see New server on their home page and can make servers up to the limits below.'
+    : 'People don’t see New server. Staff make servers for them from Admin, then Servers.',
+)
 
 const testTo = ref(user.value?.email ?? '')
+const testError = ref('')
 const testing = ref<'idle' | 'busy' | 'ok' | 'bad'>('idle')
 async function testMail() {
   testing.value = 'busy'
-  const r = await mailTest(testTo.value.trim() || undefined)
-  testing.value = r?.sent ? 'ok' : 'bad'
+  testError.value = ''
+  try {
+    await adminApi.mailTest(testTo.value.trim() || undefined)
+    testing.value = 'ok'
+  } catch (e) {
+    testError.value = message(e)
+    testing.value = 'bad'
+  }
 }
 </script>
 
@@ -164,7 +177,10 @@ async function testMail() {
               <Panel flush>
                 <div class="divide-y divide-line">
                   <Row label="Panel name" hint="Shown in the browser tab, emails and the sign-in page."><Field :error="errors.name || errorFor('general.name', 'general')"><input v-model="d.s.name" class="field h-9 w-full" /></Field></Row>
-                  <Row label="Address" hint="Where people open the panel. Links in emails use it."><Field :error="errors.url || errorFor('general.url')"><input v-model="d.s.url" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /></Field></Row>
+                  <Row label="Address" :hint="addresses?.fixed ? 'Set by PANEL_URL on the server, so it can only be changed there.' : 'Where people open the panel. Links in emails use it.'">
+                    <Cmd v-if="addresses?.fixed" :text="addresses.panel" prompt="" />
+                    <Field v-else :error="errors.url || errorFor('general.url')"><input v-model="d.s.url" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /></Field>
+                  </Row>
                   <Row label="Logo and icon" hint="Links to a PNG or SVG. The icon shows in the browser tab.">
                     <div class="grid gap-3 sm:grid-cols-2">
                       <Field label="Logo" :error="errorFor('branding.logo')"><input v-model="d.s.logo" class="field h-9 font-mono text-[12.5px]" placeholder="https://example.com/logo.svg" spellcheck="false" /></Field>
@@ -202,6 +218,7 @@ async function testMail() {
                 </div>
               </Panel>
 
+              <StaffRulePanel v-if="canAdmin('admin') && !demo.on" />
               <SsoPanel v-if="canAdmin('admin')" />
             </template>
 
@@ -244,23 +261,12 @@ async function testMail() {
                     <span><span class="block text-[13px] font-medium">{{ m.label }}</span><span class="block text-[12px] leading-[17px] text-ink-3">{{ m.hint }}</span></span>
                   </button>
                 </div>
-                <Transition name="tab" mode="out-in">
-                  <div v-if="d.p.creation === 'limited'" key="limited" class="border-t border-line">
-                    <Row label="Free servers per person" hint="Staff with a role aren’t counted.">
-                      <Field :error="errors.perUser"><label class="field field-wrap h-9 w-36"><input v-model.number="d.p.perUser" type="number" min="1" class="num" /><span class="text-[12px] text-ink-3">servers</span></label></Field>
-                    </Row>
-                  </div>
-                  <div v-else-if="d.p.creation === 'billing'" key="billing" class="border-t border-line">
-                    <Row label="Billing page URL" hint="Where people go to buy a server, like your WHMCS or Paymenter store.">
-                      <Field :error="errors.billingUrl"><input v-model="d.p.billingUrl" class="field h-9 w-full font-mono text-[12.5px]" placeholder="https://billing.example.com/store" spellcheck="false" /></Field>
-                    </Row>
-                  </div>
-                </Transition>
                 <div class="flex items-start gap-3 border-t border-line px-4 py-3.5">
                   <Ico name="eye" class="mt-px text-[14px] text-ink-3" />
                   <p class="text-[12.5px] leading-[19px] text-ink-2"><span class="font-medium text-ink">What people see.</span>{{ ' ' + sees }}</p>
                 </div>
               </Panel>
+              <LimitsPanel />
               <Panel flush>
                 <div class="divide-y divide-line text-[12.5px]">
                   <div class="flex items-start gap-3 px-4 py-3.5">
@@ -311,23 +317,14 @@ async function testMail() {
                   <div v-if="testing === 'ok' || testing === 'bad'" class="flex items-start gap-3 border-t border-line px-4 py-3 text-[12.5px]">
                     <Ico :name="testing === 'ok' ? 'check' : 'warning'" class="mt-px text-[14px]" :class="testing === 'ok' ? 'text-good' : 'text-bad'" />
                     <span v-if="testing === 'ok'"><span class="font-medium">Sent.</span><span class="text-ink-2">{{ ` It should reach ${testTo} within a minute. Check spam if it doesn’t.` }}</span></span>
-                    <span v-else><span class="font-medium">It didn’t go out.</span><span class="text-ink-2"> Check the mail settings, save, then try again.</span></span>
+                    <span v-else><span class="font-medium">It didn’t go out.</span><span class="text-ink-2"> {{ testError || 'Check the mail settings, save, then try again.' }}</span></span>
                   </div>
                 </Transition>
                 <template #foot><span class="pl-2 text-[12px] text-ink-3">Tests use the saved settings. Save first if you changed them.</span></template>
               </Panel>
             </template>
 
-            <template v-else-if="current === 'captcha'">
-              <Panel flush>
-                <template #head><h2 class="h2">Cloudflare Turnstile</h2></template>
-                <template #actions><Toggle v-model="d.s.captcha.on" /></template>
-                <div :class="!d.s.captcha.on && 'pointer-events-none opacity-45'" class="divide-y divide-line">
-                  <Row label="Site key"><input v-model="d.s.captcha.site" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /></Row>
-                  <Row label="Secret key" hint="From dash.cloudflare.com, then Turnstile."><Sealed v-model="d.s.captcha.secret" v-model:sealed="d.s.captcha.sealed" class="h-9" /></Row>
-                </div>
-              </Panel>
-            </template>
+            <CaptchaPanel v-else-if="current === 'captcha'" />
 
             <Panel v-else-if="meta.entry.owner !== CORE" flush>
               <PluginMount :entry="meta.entry" />
