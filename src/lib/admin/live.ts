@@ -1,8 +1,8 @@
 export type LiveState = 'running' | 'starting' | 'stopping' | 'offline' | 'crashed' | 'unknown'
 export type ServerStatus = LiveState | 'installing' | 'suspended' | 'moving' | 'failed'
-export type LiveRow = { id: string; status: string | null; power: LiveState; players: number; cpuPct: number; memMiB: number; diskMiB: number }
+export type LiveRow = { id: string; status: string | null; power: LiveState; players: number | null; cpuPct: number; memMiB: number; diskMiB: number }
 export type Live = { total: number; newest: string | null; silent: string[]; servers: LiveRow[] }
-export type Shown = { id: string; node: string; status: ServerStatus; rawStatus?: string | null; players?: number; memUsed: number; cpuUsed: number; diskUsed: number }
+export type Shown = { id: string; node: string; status: ServerStatus; rawStatus?: string | null; players?: number | null; memUsed: number; cpuUsed: number; diskUsed: number }
 
 const gib = (mib: number) => Math.round((mib / 1024) * 100) / 100
 
@@ -24,7 +24,7 @@ export function applyLive(list: Shown[], live: Live) {
   for (const s of list) {
     const r = rows.get(s.id)
     if (r) put(s, { rawStatus: r.status, status: statusFrom(r.status, r.power), players: r.players, cpuUsed: Math.round(r.cpuPct), memUsed: gib(r.memMiB), ...(r.power === 'unknown' ? {} : { diskUsed: gib(r.diskMiB) }) })
-    else put(s, { rawStatus: null, status: silent.has(s.node) ? 'unknown' : 'offline', players: 0, cpuUsed: 0, memUsed: 0 })
+    else put(s, { rawStatus: null, status: silent.has(s.node) ? 'unknown' : 'offline', players: silent.has(s.node) ? null : 0, cpuUsed: 0, memUsed: 0 })
   }
 }
 

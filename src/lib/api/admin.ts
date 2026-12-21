@@ -27,6 +27,7 @@ import {
 } from '../admin/data'
 import type { AuditEntry } from '../admin/audit'
 import { mergeById, statusFrom, type LiveState } from '../admin/live'
+import type { Port } from '../admin/ports'
 import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
@@ -58,9 +59,32 @@ export type ApiNode = {
   used: { memoryMiB: number; diskMiB: number }
   servers: number
   allocations: { total: number; used: number }
+  sftpPort?: number | null
+  sftp?: { enabled: boolean; port: number; fingerprint: string | null } | null
+  host?: NodeHost | null
+  reported?: { memoryMiB: number | null; diskMiB: number | null; cpuThreads: number | null } | null
+  containerRuntime?: boolean | null
+  features?: string[]
+  offlineSince?: string | null
+  waiting?: number
+  insecure?: boolean
   createdAt: string
 }
-export type ApiAllocation = { id: string; ip: string; alias: string | null; port: number; note: string; server: { id: string; name: string } | null }
+type Amount = { totalMiB: number; usedMiB: number } | null
+export type NodeHost = {
+  hostname: string | null
+  os: string | null
+  kernel: string | null
+  arch: string | null
+  cpu: { model: string | null; threads: number | null; usedPct: number | null } | null
+  load: number[]
+  memory: Amount
+  swap: Amount
+  disk: Amount
+  uptimeSecs: number | null
+  runtime: { name: string | null; version: string | null } | null
+}
+export type ApiAllocation = Port
 export type ApiNodeDetail = ApiNode & { system: Record<string, unknown> | null; allocationList: ApiAllocation[] }
 export type ApiUser = {
   id: string
@@ -104,8 +128,13 @@ export type ApiServer = {
   installedAt: string | null
   createdAt: string
   synced?: boolean
-  live?: { power: LiveState; players: number; cpuPct: number; memMiB: number; diskMiB: number }
+  pids?: number | null
+  externalId?: string | null
+  suspended?: { at: string | null; reason: string; from: string | null } | null
+  sync?: { waiting: boolean; since: string | null; error: string | null }
+  live?: { power: LiveState; players: number | null; cpuPct: number; memMiB: number; diskMiB: number }
 }
+export type ServerChange = { name?: string; description?: string; externalId?: string | null; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean; pids?: number | null; public?: boolean; templateId?: string; image?: string; startup?: string; force?: boolean }
 export type ApiTemplateVar = { env: string; name: string; description: string; defaultValue: string; rules: string; userViewable: boolean; userEditable: boolean }
 export type ApiTemplate = {
   id: string
@@ -174,13 +203,13 @@ export const adminApi = {
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
   servers: (q?: { q?: string; status?: string; node?: string; owner?: string; cursor?: string; limit?: number; live?: 1 }) => api.get<Page<ApiServer>>('/admin/servers', q),
   createServer: (b: CreateServerBody) => api.post<ServerCard>('/servers', b),
-  updateServer: (id: string, b: { name?: string; ownerId?: string; limits?: Partial<Limits>; ioWeight?: number; threads?: string | null; oomKiller?: boolean; public?: boolean }) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
+  updateServer: (id: string, b: ServerChange) => api.patch<ApiServer>(`/admin/servers/${enc(id)}`, b),
   suspendServer: (id: string, suspended: boolean, reason?: string) => api.post<ApiServer>(`/admin/servers/${enc(id)}/suspend`, { suspended, reason }),
   transferServer: (id: string, node: string, allocation?: string) => api.post<{ id: string; status: string; to: { id: string; name: string }; allocation: { ip: string; port: number } }>(`/admin/servers/${enc(id)}/transfer`, { node, allocation }),
   nodes: () => api.get<ApiNode[]>('/admin/nodes'),
   node: (id: string) => api.get<ApiNodeDetail>(`/admin/nodes/${enc(id)}`),
   createNode: (b: { name: string; fqdn: string; locationId?: string | null; memoryMiB: number; diskMiB: number; public?: boolean; memoryOver?: number; diskOver?: number }) => api.post<ApiNode>('/admin/nodes', b),
-  updateNode: (id: string, b: Partial<{ name: string; fqdn: string; locationId: string | null; memoryMiB: number; diskMiB: number; memoryOver: number; diskOver: number; public: boolean; maintenance: boolean; apiUrl: string | null; cpuThreads: number | null }>) => api.patch<ApiNode>(`/admin/nodes/${enc(id)}`, b),
+  updateNode: (id: string, b: Partial<{ name: string; fqdn: string; locationId: string | null; memoryMiB: number; diskMiB: number; memoryOver: number; diskOver: number; public: boolean; maintenance: boolean; apiUrl: string | null; cpuThreads: number | null; sftpPort: number | null }>) => api.patch<ApiNode>(`/admin/nodes/${enc(id)}`, b),
   deleteNode: (id: string, force = false) => api.del<void>(`/admin/nodes/${enc(id)}${force ? '?force=1' : ''}`, {}),
   enrolToken: (node?: string) => api.post<Enrol>('/admin/nodes/enrol-token', node ? { node } : {}),
   addAllocations: (id: string, b: { ip: string; ports: string; alias?: string }) => api.post<{ added: number; skipped: number }>(`/admin/nodes/${enc(id)}/allocations`, b),
@@ -301,7 +330,7 @@ function fail(e: unknown, what: string) {
   toast({ title: titleFor(e, what), body: message(e), tone: 'bad' }, 5200)
 }
 
-async function run<T>(what: string, f: () => Promise<T>): Promise<T | null> {
+export async function run<T>(what: string, f: () => Promise<T>): Promise<T | null> {
   clearErrors()
   try {
     return await f()
@@ -334,8 +363,7 @@ function ranges(list: ApiAllocation[]): PortRange[] {
 }
 
 function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
-  const sys = (d?.system ?? {}) as Record<string, unknown>
-  const s = (k: string) => (typeof sys[k] === 'string' ? (sys[k] as string) : '')
+  const h = n.host ?? null
   const firstIp = d?.allocationList[0]?.ip ?? was?.ip ?? ''
   return {
     id: n.id,
@@ -344,14 +372,14 @@ function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
     fqdn: n.fqdn,
     ip: firstIp,
     status: d ? (d.maintenance ? 'maintenance' : !d.linked ? 'unlinked' : d.status === 'online' ? 'online' : 'offline') : nodeStatus(n),
-    daemon: n.version ?? s('version'),
+    daemon: n.version ?? '',
     heartbeat: n.lastSeenAt ? Math.round((Date.now() - new Date(n.lastSeenAt).getTime()) / 1000) : -1,
-    cpuModel: s('cpu_model') || s('architecture'),
-    cores: n.cpuThreads ?? (typeof sys.cpu_count === 'number' ? (sys.cpu_count as number) : 0),
+    cpuModel: h?.cpu?.model ?? h?.arch ?? '',
+    cores: n.cpuThreads ?? h?.cpu?.threads ?? n.reported?.cpuThreads ?? 0,
     memory: gib(n.memoryMiB),
     disk: gib(n.diskMiB),
-    os: s('os'),
-    kernel: s('kernel_version'),
+    os: h?.os ?? '',
+    kernel: h?.kernel ?? '',
     mem: gib(n.used.memoryMiB),
     diskUsed: gib(n.used.diskMiB),
     ports: d ? ranges(d.allocationList) : (was?.ports ?? []),
@@ -362,6 +390,12 @@ function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
     linked: n.linked,
     lastSeen: n.lastSeenAt,
     serverCount: n.servers,
+    portTotal: n.allocations.total,
+    portUsed: n.allocations.used,
+    host: h,
+    offlineSince: n.offlineSince ?? null,
+    waiting: n.waiting ?? 0,
+    runtimeDown: n.containerRuntime === false,
   }
 }
 
@@ -402,7 +436,7 @@ function toServer(s: ApiServer): AdminServer {
     memUsed: gib(s.live?.memMiB ?? 0),
     cpuUsed: Math.round(s.live?.cpuPct ?? 0),
     diskUsed: gib(s.live?.diskMiB ?? 0),
-    players: s.live?.players ?? 0,
+    players: s.live?.players ?? null,
     port,
     ports: port ? [port] : [],
     databases: s.limits.databases,
@@ -419,6 +453,8 @@ function toServer(s: ApiServer): AdminServer {
     ownerName: s.owner.username,
     nodeName: s.node.name,
     templateName: s.template.name,
+    externalId: s.externalId ?? '',
+    waiting: !!s.sync?.waiting,
   }
 }
 
@@ -545,7 +581,7 @@ export async function loadNodes() {
     list.map((n) => {
       const was = nodes.find((x) => x.id === n.id)
       const next = toNode(n, was)
-      return was ? { ...next, daemon: next.daemon || was.daemon, cpuModel: was.cpuModel, cores: next.cores || was.cores, os: was.os, kernel: was.kernel } : next
+      return was ? { ...next, daemon: next.daemon || was.daemon } : next
     }),
   )
 }
@@ -778,7 +814,7 @@ export async function updateServer(s: AdminServer, b: Parameters<typeof adminApi
   const r = await run(`Could not save ${s.name}`, () => adminApi.updateServer(s.id, b))
   if (!r) return null
   putServer(r)
-  if (r.synced === false) toast({ title: 'Saved, but the node did not get it', body: 'The node is not reachable. It picks up the change when it connects.', tone: 'info' }, 5200)
+  if (r.synced === false) toast({ title: 'Saved, waiting for the node', body: 'The panel sends it as soon as the node answers.', tone: 'info' }, 5200)
   return r
 }
 
@@ -788,7 +824,7 @@ export async function suspendServer(s: AdminServer, on: boolean, reason?: string
   const r = await run(on ? `Could not suspend ${s.name}` : `Could not unsuspend ${s.name}`, () => adminApi.suspendServer(s.id, on, reason))
   if (!r) return false
   putServer(r)
-  if (r.synced === false) toast({ title: on ? 'Suspended in the panel' : 'Unsuspended in the panel', body: 'The node is not reachable, so it gets the change when it connects.', tone: 'info' }, 5200)
+  if (r.synced === false) toast({ title: on ? 'Suspended in the panel' : 'Unsuspended in the panel', body: 'The node does not answer right now. The panel sends it as soon as it does.', tone: 'info' }, 5200)
   return true
 }
 

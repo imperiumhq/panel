@@ -19,6 +19,7 @@ test('servers that are not mentioned are off, unless their node is silent', () =
   const list = [server('a'), server('b'), server('c', 'n2')]
   applyLive(list, { total: 3, newest: 'a', silent: ['n2'], servers: [row('a', { players: 4, cpuPct: 51.6, memMiB: 1536, diskMiB: 512 })] })
   assert.deepEqual(list.map((s) => s.status), ['running', 'offline', 'unknown'])
+  assert.deepEqual([list[1]!.players, list[2]!.players], [0, null])
   assert.deepEqual([list[0]!.players, list[0]!.cpuUsed, list[0]!.memUsed, list[0]!.diskUsed], [4, 52, 1.5, 0.5])
 })
 

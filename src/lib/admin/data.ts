@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import type { GameId } from '../app/games'
+import type { NodeHost } from '../api/admin'
 import type { ServerStatus } from './live'
 import type { Parser } from './template-config'
 
@@ -55,6 +56,12 @@ export type AdminNode = {
   linked?: boolean
   lastSeen?: string | null
   serverCount?: number
+  portTotal?: number
+  portUsed?: number
+  host?: NodeHost | null
+  offlineSince?: string | null
+  waiting?: number
+  runtimeDown?: boolean
 }
 
 export const nodes = reactive<AdminNode[]>([])
@@ -64,8 +71,8 @@ export const nodeOf = (id?: string) => nodesById.value.get(id!)
 export const locationOf = (id?: string) => locations.find((l) => l.id === id)
 export const memPct = (n: AdminNode) => (n.memory ? Math.round((n.mem / n.memory) * 100) : 0)
 export const diskPct = (n: AdminNode) => (n.disk ? Math.round((n.diskUsed / n.disk) * 100) : 0)
-export const portCount = (n: AdminNode) => n.ports.reduce((a, r) => a + r.to - r.from + 1, 0)
-export const portsUsed = (n: AdminNode) => n.ports.reduce((a, r) => a + r.used, 0)
+export const portCount = (n: AdminNode) => n.portTotal ?? n.ports.reduce((a, r) => a + r.to - r.from + 1, 0)
+export const portsUsed = (n: AdminNode) => n.portUsed ?? n.ports.reduce((a, r) => a + r.used, 0)
 
 export type AdminRole = { id: string; name: string; desc: string; perms: string[]; locked?: boolean; members?: number }
 
@@ -129,7 +136,7 @@ export type AdminServer = {
   memUsed: number
   cpuUsed: number
   diskUsed: number
-  players?: number
+  players?: number | null
   port: number
   ports: number[]
   databases: number
@@ -146,6 +153,8 @@ export type AdminServer = {
   ownerName?: string
   nodeName?: string
   templateName?: string
+  externalId?: string
+  waiting?: boolean
 }
 
 export const servers = reactive<AdminServer[]>([])
