@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { me } from '../app/data'
 import { policy } from '../app/policy'
-import { go } from '../app/route'
+import { go, root } from '../app/route'
 import { toast } from '../toast'
 import { ApiError, message, onAuthRoute } from './client'
 import type { Me } from './contract'
@@ -62,6 +62,7 @@ export async function bootSession(after: () => Promise<void>) {
   adoptPathLinks()
   try {
     signedIn(await auth.me())
+    if (root.value === 'admin' && (policy.admin || policy.staff)) booted.value = true
     await after()
   } catch (e) {
     user.value = null

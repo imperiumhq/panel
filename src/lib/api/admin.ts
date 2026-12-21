@@ -644,11 +644,21 @@ export async function refreshNode(id: string) {
   }
 }
 
-async function allPages<T extends { id: string }>(f: (cursor?: string) => Promise<Page<T>>) {
+const LIST_MAX = 2000
+let pageSize = 500
+
+async function allPages<T extends { id: string }>(f: (cursor: string | undefined, limit: number) => Promise<Page<T>>) {
   const out: T[] = []
   let cursor: string | undefined
-  for (let i = 0; i < 20; i++) {
-    const p = await f(cursor)
+  while (out.length < LIST_MAX) {
+    let p: Page<T>
+    try {
+      p = await f(cursor, pageSize)
+    } catch (e) {
+      if (pageSize === 100 || !(e instanceof ApiError) || e.field !== 'limit') throw e
+      pageSize = 100
+      continue
+    }
     out.push(...p.items)
     if (!p.next) break
     cursor = p.next
@@ -657,11 +667,12 @@ async function allPages<T extends { id: string }>(f: (cursor?: string) => Promis
 }
 
 export async function loadUsers() {
-  replace(users, (await allPages((cursor) => adminApi.users({ cursor, limit: 100 }))).map(toUser))
+  replace(users, (await allPages((cursor, limit) => adminApi.users({ cursor, limit }))).map(toUser))
 }
 
-export async function loadServers() {
-  replace(servers, (await allPages((cursor) => adminApi.servers({ cursor, limit: 100 }))).map(toServer))
+export async function loadServers(after?: Promise<unknown> | null) {
+  const [list] = await Promise.all([allPages((cursor, limit) => adminApi.servers({ cursor, limit })), after])
+  replace(servers, list.map(toServer))
 }
 
 export async function loadTemplates() {
@@ -731,14 +742,18 @@ export async function loadAdmin() {
   adminState.loading = true
   adminState.error = ''
   try {
-    const [ov, s] = await Promise.all([canAdmin('admin.overview') ? adminApi.overview() : null, canAdmin('admin.settings') ? adminApi.settings() : null])
-    if (ov) Object.assign(counts, { users: ov.users.total, suspendedUsers: ov.users.suspended, admins: ov.users.admins, servers: ov.servers.total })
-    if (s) applySettings(s)
-    if (canAdmin('admin.nodes') && canAdmin('admin.resources')) await reload()
-    else if (canAdmin('admin.nodes')) replace(locations, (await adminApi.locations()).map(toLocation))
-    if (canAdmin('admin.templates')) await loadTemplates()
-    await Promise.all([canAdmin('admin.nodes') ? loadNodes() : null, canAdmin('admin.users') ? loadUsers() : null, canAdmin('admin.audit') ? loadAudit() : null, loadRoles()])
-    if (canAdmin('admin.servers')) await loadServers()
+    const templatesIn = canAdmin('admin.templates') ? loadTemplates() : null
+    await Promise.all([
+      canAdmin('admin.overview') ? adminApi.overview().then((ov) => Object.assign(counts, { users: ov.users.total, suspendedUsers: ov.users.suspended, admins: ov.users.admins, servers: ov.servers.total })) : null,
+      canAdmin('admin.settings') ? adminApi.settings().then(applySettings) : null,
+      canAdmin('admin.nodes') ? (canAdmin('admin.resources') ? reload() : adminApi.locations().then((l) => replace(locations, l.map(toLocation)))) : null,
+      templatesIn,
+      canAdmin('admin.nodes') ? loadNodes() : null,
+      canAdmin('admin.users') ? loadUsers() : null,
+      canAdmin('admin.audit') ? loadAudit() : null,
+      loadRoles(),
+      canAdmin('admin.servers') ? loadServers(templatesIn) : null,
+    ])
     findProblems()
     adminState.loaded = true
     if (!started && canAdmin('admin.nodes') && canAdmin('admin.resources')) {
