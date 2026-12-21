@@ -9,14 +9,15 @@ export const rangeLabel: Record<UsageRange, string> = { '24h': 'the last 24 hour
 
 type Reply = { range: UsageRange; stepSecs: number; points: Raw[] }
 
-const cache = new Map<string, { at: number; r: Reply }>()
+const cache = new Map<string, { at: number; r: Promise<Reply> }>()
 
 export async function usageRaw(id: string, range: UsageRange) {
   const key = `${id}:${range}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < 60_000) return hit.r
-  const r = await api.get<Reply>(`/servers/${encodeURIComponent(id)}/usage`, { range })
+  const r = api.get<Reply>(`/servers/${encodeURIComponent(id)}/usage`, { range })
   cache.set(key, { at: Date.now(), r })
+  r.catch(() => cache.get(key)?.r === r && cache.delete(key))
   return r
 }
 

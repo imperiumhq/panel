@@ -43,7 +43,20 @@ function toApp(c: ServerCard, was?: AppServer): AppServer {
 
 type Folder = { id: string; name: string; sort: number }
 
+let loaded = { at: 0, by: '' }
+let loading = 0
+
 export async function loadServers() {
+  loading++
+  try {
+    await fetchServers()
+    loaded = { at: Date.now(), by: String(user.value?.id ?? '') }
+  } finally {
+    loading--
+  }
+}
+
+async function fetchServers() {
   const [cards, saved] = await Promise.all([serverApi.list(), api.get<Folder[]>('/me/folders').catch(() => [] as Folder[])])
   const next = cards.map((c) => toApp(c, servers.find((s) => s.id === c.id)))
   servers.splice(0, servers.length, ...next)
@@ -141,8 +154,8 @@ function follow() {
     (r) => {
       clearInterval(poll)
       if (r !== 'home' || !user.value) return
-      loadServers().catch(() => {})
-      poll = setInterval(() => document.visibilityState === 'visible' && user.value && loadServers().catch(() => {}), 5000)
+      if (Date.now() - loaded.at > 3000 || loaded.by !== String(user.value.id)) loadServers().catch(() => {})
+      poll = setInterval(() => document.visibilityState === 'visible' && user.value && !loading && loadServers().catch(() => {}), 5000)
     },
     { immediate: true },
   )
