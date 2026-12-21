@@ -27,5 +27,3 @@ export const canCreate = computed(() => {
   if (policy.creation === 'admins') return policy.admin
   return true
 })
-
-export const canImport = computed(() => policy.admin)

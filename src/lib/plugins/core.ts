@@ -1,6 +1,6 @@
 import type { IconRole } from '../../components/Ico.vue'
 import { current, servers, currentId } from '../app/data'
-import { canCreate, canImport } from '../app/policy'
+import { canCreate } from '../app/policy'
 import { go, openServer } from '../app/route'
 import { signOut } from '../api/session'
 import { openCustomize } from '../app/ui'
@@ -99,7 +99,6 @@ palette.add({
     { id: 'p-act', group: 'Go to', label: 'Activity', hint: 'Account', icon: 'activity', run: () => go('account/activity') },
   ],
 })
-palette.add({ id: 'import', items: () => (canImport.value ? [item({ id: 'p-import', group: 'Admin', label: 'Import from Pterodactyl', icon: 'swap', run: () => go('import') })] : []) })
 palette.add({
   id: 'actions',
   items: (): PaletteItem[] => [

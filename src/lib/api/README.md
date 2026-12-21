@@ -27,7 +27,8 @@ On a panel with no admin, the sign-in page asks for the setup code the API print
 - `create.ts`: template and node catalog for New server, `POST /servers`, waiting for the install.
 - `crashes.ts`, `usage.ts`, `automation.ts`: Crash help, Usage and the Overview chart, schedules with cron to and from the editor.
 - `content.ts`, `players.ts`, `settings.ts`, `prompts.ts`: Content, Players and Map, every Settings section, console prompts.
-- `admin.ts`: the admin area.
+- `admin.ts`: the admin area. New calls go into `admin-<area>.ts`.
+- `../admin/areas/`: the admin pages of each area, read by the sidebar, the routes and search.
 - `setup.ts`: which first-run setup steps are done, for the wizard in `views/setup/`.
 - `../qr.ts`: small QR encoder for the two-step setup code.
 
@@ -43,7 +44,7 @@ These pages or parts show "Not available yet" or are left out until the API has 
 | FiveM resources, recipes, server build | resource list and install, recipe install, FXServer artifacts |
 | Bedrock (Geyser, packs, worlds) | a Bedrock route |
 | Import from Pterodactyl | an import route |
-| Admin: template store, domains, integrations, API keys, announcements | their `/admin/*` routes |
+| Admin: template store, domains, integrations, API keys, announcements, webhooks, activity, backups | their `/admin/*` routes. Pages marked `soon` in `lib/admin/areas/` stay out of the sidebar until then |
 | Backup schedule and offsite storage per server | backups run from Automation; per-server backup settings need a route |
 | New server: port, subdomain, starter pack | fields on `POST /servers` |
 | Folder rename, reorder, delete | `PUT /me/folders` (Home only reads them) |
