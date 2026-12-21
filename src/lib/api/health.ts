@@ -102,26 +102,31 @@ async function look(id: string) {
 
 export const lookNow = () => void look(currentId.value)
 
-onDrop((id) => users && id === currentId.value && void look(id))
-
-onPlayers(() => (health.server === currentId.value ? health.players : null))
-
 const onShow = () => document.visibilityState === 'visible' && lookNow()
 
 let stop = () => {}
 
 export function followHealth() {
   if (users++ === 0) {
+    onDrop((id) => users && id === currentId.value && void look(id))
+    onPlayers(() => (health.server === currentId.value ? health.players : null))
     document.addEventListener('visibilitychange', onShow)
     window.addEventListener('online', lookNow)
-    stop = watch(
-      currentId,
-      (id) => {
-        fresh(id)
-        void look(id)
-      },
-      { immediate: true },
-    )
+    const ends = [
+      watch(
+        currentId,
+        (id) => {
+          fresh(id)
+          void look(id)
+        },
+        { immediate: true },
+      ),
+      watch(
+        () => state.power,
+        () => !health.looking && later(currentId.value),
+      ),
+    ]
+    stop = () => ends.forEach((end) => end())
   }
   onBeforeUnmount(() => {
     if (--users) return
@@ -132,11 +137,6 @@ export function followHealth() {
     window.removeEventListener('online', lookNow)
   })
 }
-
-watch(
-  () => state.power,
-  () => users && !health.looking && later(currentId.value),
-)
 
 export function playersText(slots: number) {
   if (!live()) return ''
