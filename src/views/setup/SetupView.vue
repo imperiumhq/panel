@@ -5,6 +5,7 @@ import WizardShell from '../../shell/WizardShell.vue'
 import Lockup from '../../shell/ui/Lockup.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import AccessStep from './AccessStep.vue'
+import BackupsStep from './BackupsStep.vue'
 import EmailStep from './EmailStep.vue'
 import FinishStep from './FinishStep.vue'
 import GamesStep from './GamesStep.vue'
@@ -21,12 +22,13 @@ import { brand } from '../../lib/brand'
 import { toast } from '../../lib/toast'
 import { clearProblem, have, loadAll, saveStep, stepReady } from './draft'
 
-const pages = { panel: PanelStep, access: AccessStep, email: EmailStep, node: NodeStep, games: GamesStep }
+const pages = { panel: PanelStep, access: AccessStep, email: EmailStep, node: NodeStep, backups: BackupsStep, games: GamesStep }
 const text: Record<SetupStepId, { name: string; title: string; body: string }> = {
   panel: { name: 'Your panel', title: 'Make it yours', body: 'Your name, logo and colour show up across the panel and in emails.' },
   access: { name: 'Who can join', title: 'Who can join', body: 'You can add people yourself whatever you pick here.' },
   email: { name: 'Email', title: 'Set up email', body: 'The panel uses it for invites, password resets and alerts.' },
   node: { name: 'Your first node', title: 'Your first node', body: 'A node is a machine that runs your game servers.' },
+  backups: { name: 'Backups', title: 'Where backups go', body: 'Every server can be backed up by hand or on a schedule.' },
   games: { name: 'Games', title: 'Games to offer', body: 'These are ready to install. Remove any you do not want.' },
 }
 const ids = Object.keys(text) as SetupStepId[]

@@ -1,18 +1,20 @@
 import { computed, reactive } from 'vue'
 import { applyBrand, brand } from '../../lib/brand'
 import { ApiError, message } from '../../lib/api/client'
-import { adminApi, type ApiLocation, type ApiNode, type ApiSettings, type ApiTemplate } from '../../lib/api/admin'
+import { adminApi, type ApiDestination, type ApiLocation, type ApiNode, type ApiSettings, type ApiTemplate } from '../../lib/api/admin'
 import type { BrandingSettings, LoginStyle, SetupStepId } from '../../lib/api/contract'
 import { loadSetup } from '../../lib/api/setup'
+import { cloudConfig, cloudOf, keySaved } from '../../lib/storage-form'
 
 type Mail = { provider: 'resend' | 'smtp'; from: string; replyTo: string; host: string; port: number; secure: 'tls' | 'starttls' | 'none'; user: string; password: string; key: string }
 
-export const have = reactive({ ready: false, error: '', branding: null as BrandingSettings | null, settings: null as ApiSettings | null, nodes: [] as ApiNode[], templates: [] as ApiTemplate[], locations: [] as ApiLocation[] })
+export const have = reactive({ ready: false, error: '', branding: null as BrandingSettings | null, settings: null as ApiSettings | null, nodes: [] as ApiNode[], templates: [] as ApiTemplate[], locations: [] as ApiLocation[], storages: [] as ApiDestination[] })
 
 export const draft = reactive({
   panel: { name: '', logo: '', accent: '', style: 'centered' as LoginStyle },
   access: { signups: 'invite' as ApiSettings['registration'], creation: 'admins' as ApiSettings['creation'] },
   mail: { provider: 'resend', from: '', replyTo: '', host: '', port: 587, secure: 'starttls', user: '', password: '', key: '' } as Mail,
+  backups: { where: 'node' as 'node' | 'cloud', cloud: cloudOf() },
   ports: { ip: '', from: 25565, to: 25600, location: '', memory: 0, disk: 0 },
 })
 
@@ -23,6 +25,7 @@ export function clearProblem() {
   problem.text = ''
 }
 
+export const problemIn = (name: string) => (problem.field.startsWith('destinations.') && problem.field.endsWith(`.${name}`) ? problem.text : '')
 export const problemAt = (...fields: string[]) => (fields.includes(problem.field) ? problem.text : '')
 
 export async function attempt<T>(f: () => Promise<T>): Promise<T | null> {
@@ -70,12 +73,14 @@ export async function loadAll() {
   have.error = ''
   clearProblem()
   try {
-    const [, b, s, nodes, templates, locations] = await Promise.all([loadSetup(), adminApi.branding(), adminApi.settings(), adminApi.nodes(), adminApi.templates(), adminApi.locations()])
+    const [, b, s, nodes, templates, locations, storages] = await Promise.all([loadSetup(), adminApi.branding(), adminApi.settings(), adminApi.nodes(), adminApi.templates(), adminApi.locations(), adminApi.destinations()])
     takeBranding(b)
-    Object.assign(have, { settings: s, nodes, templates, locations })
+    Object.assign(have, { settings: s, nodes, templates, locations, storages })
     draft.panel = { name: b.name, logo: b.logoUrl, accent: b.accent, style: b.login.style }
     draft.access = { signups: s.registration, creation: s.creation }
     fillMail(s)
+    Object.assign(draft.backups.cloud, cloudOf(cloudSaved.value))
+    draft.backups.where = cloudSaved.value?.isDefault ? 'cloud' : 'node'
     Object.assign(draft.ports, { ip: '', from: 25565, to: 25600, location: locations[0]?.id ?? '', memory: 0, disk: 0 })
     have.ready = true
   } catch (e) {
@@ -99,6 +104,29 @@ export const mailReady = computed(() => {
   if (!m.from.trim()) return false
   return m.provider === 'smtp' ? !!m.host.trim() && m.port > 0 : !!m.key.trim() || !!have.settings?.mail.key.set
 })
+
+export const cloudSaved = computed(() => have.storages.find((d) => d.isDefault && d.kind !== 'local') ?? have.storages.find((d) => d.kind !== 'local') ?? null)
+export const cloudReady = computed(() => {
+  const c = draft.backups.cloud
+  return !!c.bucket.trim() && !!c.keyId.trim() && (!!c.secret.trim() || keySaved(cloudSaved.value)) && (c.kind === 's3' || !!c.endpoint.trim())
+})
+
+export async function saveBackups() {
+  const { where, cloud } = draft.backups
+  const keep = (d: ApiDestination) => ({ id: d.id, name: d.name, kind: d.kind, isDefault: false })
+  const old = where === 'cloud' ? cloudSaved.value : (have.storages.find((d) => d.kind === 'local') ?? null)
+  if (where === 'node' && !have.storages.some((d) => d.isDefault && d.kind !== 'local')) return true
+  const chosen =
+    where === 'node'
+      ? { id: old?.id ?? null, name: old?.name ?? 'Node disk', kind: 'local', isDefault: true }
+      : { id: old?.id ?? null, name: old?.name ?? (cloud.kind === 'b2' ? 'Backblaze B2' : 'Backup storage'), kind: cloud.kind, isDefault: true, config: { ...(old ? old.config : { keepDaily: 7, keepWeekly: 4, keepMonthly: 0, maxPerServer: 0 }), ...cloudConfig(cloud) } }
+  const list = [...have.storages.map((d) => (d.id === old?.id ? chosen : keep(d))), ...(old ? [] : [chosen])]
+  const saved = await attempt(() => adminApi.saveDestinations(list))
+  if (!saved) return false
+  have.storages = saved
+  cloud.secret = ''
+  return true
+}
 
 export const accentOk = computed(() => !draft.panel.accent.trim() || /^#[0-9a-f]{6}$/i.test(draft.panel.accent.trim()))
 export const logoOk = computed(() => !draft.panel.logo.trim() || /^https?:\/\/[^\s/]+/i.test(draft.panel.logo.trim()))
@@ -143,6 +171,7 @@ export const saveStep: Record<SetupStepId, () => Promise<boolean>> = {
   access: saveAccess,
   email: saveMail,
   node: saveNode,
+  backups: saveBackups,
   games: async () => true,
 }
 
@@ -156,5 +185,6 @@ export const stepReady: Record<SetupStepId, () => boolean> = {
     if ((!n.memoryMiB && !(draft.ports.memory > 0)) || (!n.diskMiB && !(draft.ports.disk > 0))) return false
     return n.allocations.total > 0 || (ipOk.value && portsOk.value)
   },
+  backups: () => draft.backups.where === 'node' || cloudReady.value,
   games: () => have.templates.length > 0,
 }

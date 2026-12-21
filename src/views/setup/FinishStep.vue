@@ -29,6 +29,12 @@ const rows = computed(() => {
       ok: c.value.nodesOnline > 0 && c.value.freePorts > 0,
       text: !c.value.nodes ? 'No node is connected, so there is nowhere to run servers yet.' : `${many(c.value.nodesOnline, 'node')} online, ${c.value.freePorts ? `${many(c.value.freePorts, 'free port')}.` : 'no free ports. Servers need at least one.'}`,
     },
+    {
+      id: 'backups' as const,
+      name: 'Backups',
+      ok: !skipped('backups'),
+      text: c.value.storage ? `Sent to ${have.storages.find((d) => d.isDefault)?.name ?? 'cloud storage'}${skipped('backups') ? ', but this step was skipped. Test it to be sure it works' : ''}.` : 'Kept on the node that runs the server. If the machine is lost, they are lost too.',
+    },
     { id: 'games' as const, name: 'Games', ok: c.value.templates > 0, text: c.value.templates ? `${shown}${games.length > 3 ? ` and ${games.length - 3} more` : ''}.` : 'None yet. Add one before you create a server.' },
   ]
 })
@@ -46,6 +52,6 @@ const rows = computed(() => {
         <button type="button" class="btn h-8 px-2.5 text-ink-2 hover:text-ink" :aria-label="`${r.ok ? 'Change' : 'Set up'}: ${r.name}`" @click="emit('open', r.id)">{{ r.ok ? 'Change' : 'Set up' }}</button>
       </li>
     </ul>
-    <p class="mt-4 text-[12.5px] leading-[18px] text-ink-2">Backups are kept on the node that runs the server. Everything here can be changed later under Admin.</p>
+    <p class="mt-4 text-[12.5px] leading-[18px] text-ink-2">Everything here can be changed later under Admin.</p>
   </div>
 </template>
