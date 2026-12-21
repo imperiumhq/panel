@@ -1,5 +1,3 @@
-import { reactive } from 'vue'
-
 export type Tok = { c: string; v: string }
 export type Lang = 'properties' | 'yaml' | 'json' | 'shell' | 'log' | 'text'
 
@@ -125,10 +123,6 @@ export function diff(before: string, after: string): DiffRow[] {
   return rows
 }
 
-export type Doc = { path: string; name: string; original: string; text: string; readonly: boolean }
-
-export const docs = reactive<Record<string, Doc>>({})
-
 export function getProp(text: string, key: string) {
   const m = text.match(new RegExp(`^${key.replace(/[-]/g, '\\-')}=(.*)$`, 'm'))
   return m ? m[1] : ''
@@ -136,5 +130,5 @@ export function getProp(text: string, key: string) {
 
 export function setProp(text: string, key: string, value: string) {
   const re = new RegExp(`^${key.replace(/[-]/g, '\\-')}=.*$`, 'm')
-  return re.test(text) ? text.replace(re, `${key}=${value}`) : `${text}\n${key}=${value}`
+  return re.test(text) ? text.replace(re, () => `${key}=${value}`) : `${text}\n${key}=${value}`
 }

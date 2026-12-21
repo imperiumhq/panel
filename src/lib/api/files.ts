@@ -1,113 +1,138 @@
-import { reactive } from 'vue'
-import { currentId } from '../app/data'
-import { docs } from '../code'
-import type { Entry } from '../data'
+import { reactive, watch } from 'vue'
+import type { Doc } from '../docs'
+import { anyUnsaved, forgetAll, forNode, putDoc, sameText, wroteDoc } from '../docs'
 import { toast } from '../toast'
-import { message, titleFor } from './client'
+import { ApiError, message, titleFor } from './client'
 import { samePanel } from './relay'
 import { filesApi, type FileItem } from './server'
+import { user } from './session'
 
-export const files = reactive({ root: [] as Entry[], loading: false, error: '', server: '' })
+export type FileEntry = { name: string; dir: boolean; link: boolean; size: number; at: number; mode: number }
+export type Folder = { items: FileEntry[]; loaded: boolean; loading: boolean; error: string; turn: number }
 
-const dirPath = (p: string[]) => `/${p.join('/')}`
-const ago = (ts: number) => (ts ? Math.max(0, Math.round((Date.now() - ts * 1000) / 60_000)) : 0)
+const folders = reactive<Record<string, Folder>>({})
+const keyOf = (server: string, p: string[]) => JSON.stringify([server, ...p])
 
-const toEntry = (f: FileItem, was?: Entry): Entry =>
-  f.kind === 'directory' ? { name: f.name, dir: true, ago: ago(f.modifiedTs), children: was?.children } : { name: f.name, size: f.size, ago: ago(f.modifiedTs) }
+export const dirPath = (p: string[]) => `/${p.join('/')}`
+export const folderAt = (server: string, p: string[]): Folder | undefined => folders[keyOf(server, p)]
 
-function holder(p: string[]): Entry[] | null {
-  let list = files.root
-  for (const n of p) {
-    const e = list.find((x) => x.name === n && x.dir)
-    if (!e) return null
-    e.children ??= []
-    list = e.children
-  }
-  return list
-}
+const toEntry = (f: FileItem): FileEntry => ({ name: f.name, dir: f.kind === 'directory', link: f.kind === 'symlink', size: f.size, at: f.modifiedTs * 1000, mode: f.mode })
 
-export async function loadDir(p: string[]) {
-  const id = currentId.value
-  if (files.server !== id) {
-    files.root = []
-    files.server = id
-  }
-  files.loading = true
-  files.error = ''
+export async function loadFolder(server: string, p: string[]) {
+  const f = (folders[keyOf(server, p)] ??= { items: [], loaded: false, loading: false, error: '', turn: 0 })
+  const turn = ++f.turn
+  f.loading = true
   try {
-    const r = await filesApi.list(id, dirPath(p))
-    if (currentId.value !== id) return
-    const at = holder(p)
-    if (!at) return
-    const next = r.items.map((f) => toEntry(f, at.find((e) => e.name === f.name)))
-    at.splice(0, at.length, ...next)
+    const r = await filesApi.list(server, dirPath(p))
+    if (f.turn !== turn) return
+    f.items = r.items.map(toEntry)
+    f.loaded = true
+    f.error = ''
   } catch (e) {
-    files.error = message(e)
+    if (f.turn !== turn) return
+    f.error = message(e)
   } finally {
-    files.loading = false
+    if (f.turn === turn) f.loading = false
   }
 }
 
-export async function readFile(full: string) {
-  const name = full.split('/').at(-1)!
+const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: message(e), tone: 'bad' }, 5200)
+const nameOf = (path: string) => path.split('/').at(-1)!
+
+export const isMissing = (e: unknown) => e instanceof ApiError && (e.status === 404 || (e.code === 'daemon_error' && /does not exist/.test(e.message)))
+
+export async function readFile(server: string, path: string): Promise<Doc | null> {
   try {
-    const r = await filesApi.read(currentId.value, `/${full}`)
-    docs[full] = { path: full, name, original: r.content, text: r.content, readonly: name.endsWith('.log') }
-    return true
+    return putDoc(server, path, (await filesApi.read(server, `/${path}`)).content)
   } catch (e) {
-    toast({ title: titleFor(e, `Could not open ${name}`), body: message(e), tone: 'bad' }, 5200)
-    return false
+    fail(e, `Could not open ${nameOf(path)}`)
+    return null
   }
 }
 
-export async function writeFile(full: string, content: string) {
+async function onNode(d: Doc) {
   try {
-    await filesApi.write(currentId.value, `/${full}`, content)
-    return true
+    return (await filesApi.read(d.server, `/${d.path}`)).content
   } catch (e) {
-    toast({ title: titleFor(e, `Could not save ${full.split('/').at(-1)}`), body: message(e), tone: 'bad' }, 5200)
-    return false
+    if (isMissing(e) || (e instanceof ApiError && e.status === 403)) return null
+    throw e
   }
 }
 
-async function attempt(fn: () => Promise<unknown>, fail: string, p: string[]) {
+export async function saveDoc(d: Doc): Promise<'saved' | 'changed' | 'failed'> {
+  const text = d.text
+  try {
+    const now = await onNode(d)
+    if (now !== null && !sameText(now, d.original) && !sameText(now, text)) {
+      putDoc(d.server, d.path, now)
+      return 'changed'
+    }
+    await filesApi.write(d.server, `/${d.path}`, forNode(d, text))
+    wroteDoc(d, text)
+    return 'saved'
+  } catch (e) {
+    fail(e, `Could not save ${d.name}`)
+    return 'failed'
+  }
+}
+
+async function attempt(server: string, p: string[], fn: () => Promise<unknown>, what: string) {
   try {
     await fn()
-    await loadDir(p)
+    await loadFolder(server, p)
     return true
   } catch (e) {
-    toast({ title: titleFor(e, fail), body: message(e), tone: 'bad' }, 5200)
+    fail(e, what)
     return false
   }
 }
 
-export const removeFiles = (p: string[], names: string[]) => attempt(() => filesApi.remove(currentId.value, dirPath(p), names), names.length === 1 ? `Could not delete ${names[0]}` : 'Could not delete those files', p)
+export const removeFiles = (server: string, p: string[], names: string[]) => attempt(server, p, () => filesApi.remove(server, dirPath(p), names), names.length === 1 ? `Could not delete ${names[0]}` : 'Could not delete those files')
 
-export const makeFolder = (p: string[], name: string) => attempt(() => filesApi.folder(currentId.value, dirPath(p), name), `Could not make ${name}`, p)
+export const makeFolder = (server: string, p: string[], name: string) => attempt(server, p, () => filesApi.folder(server, dirPath(p), name), `Could not make ${name}`)
 
-export const archive = (p: string[], names: string[]) => attempt(() => filesApi.compress(currentId.value, dirPath(p), names), 'Could not make the archive', p)
+export const makeFile = (server: string, p: string[], name: string) => attempt(server, p, () => filesApi.write(server, `${p.length ? dirPath(p) : ''}/${name}`, ''), `Could not make ${name}`)
 
-export const renameFile = (p: string[], from: string, to: string) => attempt(() => filesApi.rename(currentId.value, dirPath(p), [{ from, to }]), `Could not rename ${from}`, p)
+export const archive = (server: string, p: string[], names: string[]) => attempt(server, p, () => filesApi.compress(server, dirPath(p), names), 'Could not make the archive')
 
-export async function uploadFiles(p: string[], list: File[]) {
+export const renameFile = (server: string, p: string[], from: string, to: string) => attempt(server, p, () => filesApi.rename(server, dirPath(p), [{ from, to }]), `Could not rename ${from}`)
+
+export async function uploadFiles(server: string, p: string[], list: File[]) {
   return attempt(
+    server,
+    p,
     async () => {
-      const { url } = await filesApi.uploadUrl(currentId.value, dirPath(p))
+      const { url } = await filesApi.uploadUrl(server, dirPath(p))
       const form = new FormData()
       for (const f of list) form.append('files', f, f.name)
       const res = await fetch(samePanel(url), { method: 'POST', body: form })
-      if (!res.ok) throw new Error('The node did not take the upload.')
+      if (!res.ok) throw new ApiError(res.status, 'upload', 'The node did not take the upload.')
     },
     list.length === 1 ? `Could not upload ${list[0]!.name}` : 'Could not upload those files',
-    p,
   )
 }
 
-export async function download(full: string) {
+export async function download(server: string, path: string) {
   try {
-    const { url } = await filesApi.downloadUrl(currentId.value, `/${full}`)
+    const { url } = await filesApi.downloadUrl(server, `/${path}`)
     window.open(samePanel(url), '_blank', 'noopener')
   } catch (e) {
-    toast({ title: titleFor(e, `Could not download ${full.split('/').at(-1)}`), body: message(e), tone: 'bad' }, 5200)
+    fail(e, `Could not download ${nameOf(path)}`)
   }
 }
+
+let owner = ''
+watch(
+  () => String(user.value?.id ?? ''),
+  (id) => {
+    if (!id) return
+    if (owner && owner !== id) {
+      forgetAll()
+      for (const k of Object.keys(folders)) delete folders[k]
+    }
+    owner = id
+  },
+  { immediate: true },
+)
+
+window.addEventListener('beforeunload', (e) => anyUnsaved() && e.preventDefault())

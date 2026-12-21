@@ -12,49 +12,49 @@ import Empty from '../components/ui/Empty.vue'
 import Menu, { type MenuItem } from '../components/ui/Menu.vue'
 import Modal from '../components/ui/Modal.vue'
 import Seg from '../components/ui/Seg.vue'
-import { docs, langNames, langOf } from '../lib/code'
-import { ago, size, type Entry } from '../lib/data'
+import { currentId } from '../lib/app/data'
+import { langNames, langOf } from '../lib/code'
+import { ago, size } from '../lib/data'
+import { closeDoc, deskOf, docOf, forgetPath, isDirty, keepMine, movePath, takeTheirs, type Doc } from '../lib/docs'
 import { power } from '../lib/runtime'
 import { toast } from '../lib/toast'
 import { useGrow } from '../lib/grow'
 import * as lf from '../lib/api/files'
 
-const path = ref<string[]>([])
+type Entry = lf.FileEntry
+
+const server = currentId.value
+const desk = deskOf(server)
+const path = computed({ get: () => desk.path, set: (p: string[]) => (desk.path = p) })
 const query = ref('')
 const selected = ref<Set<string>>(new Set())
 const dragging = ref(false)
 const upload = ref<HTMLInputElement>()
 
-const tabs = ref<string[]>([])
-const active = ref('')
+const tabs = computed(() => desk.tabs)
+const active = computed({ get: () => desk.active, set: (p: string) => (desk.active = p) })
 const view = ref<'settings' | 'code' | 'changes'>('settings')
 const cursor = ref({ line: 1, col: 1, sel: 0 })
 const expanded = ref(new Set<string>())
 const editor = ref<InstanceType<typeof CodeEditor>>()
 const renaming = ref<{ from: string; to: string } | null>(null)
 
-function listAt(p: string[]) {
-  let list = lf.files.root
-  for (const n of p) list = list.find((e) => e.name === n)?.children ?? []
-  return list
-}
+const minutes = (at: number) => (at ? Math.max(0, (Date.now() - at) / 60_000) : 0)
 
-const folder = computed(() => listAt(path.value))
-const sortEntries = (l: Entry[]) => [...l].sort((a, b) => Number(!!b.dir) - Number(!!a.dir) || a.name.localeCompare(b.name))
+const here = computed(() => lf.folderAt(server, path.value))
+const folder = computed(() => here.value?.items ?? [])
+const load = (p: string[]) => lf.loadFolder(server, p)
+const sortEntries = (l: Entry[]) => [...l].sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
 const entries = computed(() => sortEntries(folder.value).filter((e) => !query.value || e.name.toLowerCase().includes(query.value.toLowerCase())))
 const more = ref<HTMLElement>()
 const rows = useGrow(entries, more)
-const total = computed(() => {
-  const walk = (l: Entry[]): number => l.reduce((a, e) => a + (e.size ?? 0) + (e.children ? walk(e.children) : 0), 0)
-  return walk(folder.value)
-})
+const total = computed(() => folder.value.reduce((a, e) => a + (e.dir ? 0 : e.size), 0))
 
-watch(path, () => (selected.value = new Set()), { deep: true })
-watch(path, (p) => lf.loadDir(p), { deep: true, immediate: true })
+watch(path, (p) => ((selected.value = new Set()), load(p)), { immediate: true })
 
 const isBinary = (name: string) => /\.(jar|db|dat|zip|gz|mca)$/.test(name)
 
-function iconFor(e: Entry, open = false): IconRole {
+function iconFor(e: Pick<Entry, 'name' | 'dir'>, open = false): IconRole {
   if (e.dir) return open ? 'folderopen' : 'files'
   if (/\.(jar|zip|gz)$/.test(e.name)) return 'archive'
   if (/\.(yml|yaml|json|properties|sh|toml)$/.test(e.name)) return 'filecode'
@@ -63,19 +63,23 @@ function iconFor(e: Entry, open = false): IconRole {
 
 function entryAt(full: string) {
   const parts = full.split('/')
-  return listAt(parts.slice(0, -1)).find((e) => e.name === parts.at(-1))
+  return lf.folderAt(server, parts.slice(0, -1))?.items.find((e) => e.name === parts.at(-1))
+}
+
+async function show(full: string) {
+  if (!tabs.value.includes(full)) desk.tabs.push(full)
+  active.value = full
+  view.value = full.split('/').at(-1) === 'server.properties' && !docOf(server, full)?.readonly ? 'settings' : 'code'
+  const parts = full.split('/').slice(0, -1)
+  const s = new Set(expanded.value)
+  parts.forEach((_, i) => s.add(parts.slice(0, i + 1).join('/')))
+  expanded.value = s
+  for (let i = 0; i <= parts.length; i++) if (!lf.folderAt(server, parts.slice(0, i))?.loaded) load(parts.slice(0, i))
 }
 
 async function openFile(full: string) {
-  const name = full.split('/').at(-1)!
-  if (!isBinary(name) && !docs[full] && !(await lf.readFile(full))) return
-  if (!tabs.value.includes(full)) tabs.value.push(full)
-  active.value = full
-  view.value = name === 'server.properties' ? 'settings' : 'code'
-  const parts = full.split('/')
-  const s = new Set(expanded.value)
-  for (let i = 1; i < parts.length; i++) s.add(parts.slice(0, i).join('/'))
-  expanded.value = s
+  if (!isBinary(full) && !(await lf.readFile(server, full)) && !docOf(server, full)) return
+  show(full)
 }
 
 function openEntry(e: Entry) {
@@ -83,19 +87,20 @@ function openEntry(e: Entry) {
   else openFile([...path.value, e.name].join('/'))
 }
 
-function closeTab(full: string) {
-  const i = tabs.value.indexOf(full)
-  tabs.value.splice(i, 1)
-  if (active.value === full) active.value = tabs.value[Math.max(0, i - 1)] ?? ''
-  if (active.value) view.value = active.value.endsWith('server.properties') ? 'settings' : 'code'
+const closing = ref('')
+function closeTab(full: string, sure = false) {
+  if (!sure && isDirty(docOf(server, full))) return void (closing.value = full)
+  closing.value = ''
+  closeDoc(server, full)
+  if (active.value) show(active.value)
 }
 
-const doc = computed(() => (active.value ? docs[active.value] : undefined))
+const doc = computed(() => (active.value ? docOf(server, active.value) : undefined))
 const activeName = computed(() => active.value.split('/').at(-1) ?? '')
 const activeEntry = computed(() => (active.value ? entryAt(active.value) : undefined))
-const dirty = (full: string) => !!docs[full] && docs[full].text !== docs[full].original
+const dirty = (full: string) => isDirty(docOf(server, full))
 const lang = computed(() => langOf(activeName.value))
-const isProps = computed(() => activeName.value === 'server.properties')
+const isProps = computed(() => activeName.value === 'server.properties' && !doc.value?.readonly)
 const views = computed(() => [
   ...(isProps.value ? [{ id: 'settings' as const, label: 'Settings' }] : []),
   { id: 'code' as const, label: doc.value?.readonly ? 'File' : 'Code' },
@@ -108,13 +113,21 @@ const changeCount = computed(() => {
   return [...b].filter((l) => !a.has(l)).length + [...a].filter((l) => !b.has(l)).length
 })
 
+const saving = ref(false)
 async function save() {
   const d = doc.value
-  if (!d || d.readonly || d.text === d.original) return
-  if (!(await lf.writeFile(d.path, d.text))) return
-  d.original = d.text
-  lf.loadDir(path.value)
+  if (!d || d.readonly || saving.value || d.theirs !== null || !isDirty(d)) return
+  saving.value = true
+  const how = await lf.saveDoc(d)
+  saving.value = false
+  if (how !== 'saved') return
+  load(d.path.split('/').slice(0, -1))
   toast({ title: `Saved ${d.name}`, body: 'The server reads it on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
+}
+
+function overwrite(d: Doc) {
+  keepMine(d)
+  save()
 }
 
 function discard() {
@@ -128,17 +141,20 @@ const treeRows = computed(() => {
     for (const e of sortEntries(list)) {
       const full = [...base, e.name].join('/')
       out.push({ e, full, depth })
-      if (e.dir && expanded.value.has(full)) walk(e.children ?? [], [...base, e.name], depth + 1)
+      if (e.dir && expanded.value.has(full)) walk(lf.folderAt(server, [...base, e.name])?.items ?? [], [...base, e.name], depth + 1)
     }
   }
-  walk(lf.files.root, [], 0)
+  walk(lf.folderAt(server, [])?.items ?? [], [], 0)
   return out
 })
 
 function toggleDir(full: string) {
   const s = new Set(expanded.value)
   if (s.has(full)) s.delete(full)
-  else s.add(full)
+  else {
+    s.add(full)
+    load(full.split('/'))
+  }
   expanded.value = s
 }
 
@@ -154,14 +170,16 @@ function toggleAll() {
 }
 
 async function remove(names: string[]) {
-  if (await lf.removeFiles(path.value, names)) {
+  const at = path.value
+  if (await lf.removeFiles(server, at, names)) {
     selected.value = new Set()
+    for (const n of names) forgetPath(server, [...at, n].join('/'))
     toast({ title: names.length === 1 ? `Moved ${names[0]} to the trash` : `Moved ${names.length} items to the trash`, tone: 'info' })
   }
 }
 
 async function sendFiles(list: File[]) {
-  if (await lf.uploadFiles(path.value, list)) toast({ title: list.length === 1 ? `Uploaded ${list[0].name}` : `Uploaded ${list.length} files`, body: `To /${path.value.join('/')}` })
+  if (await lf.uploadFiles(server, path.value, list)) toast({ title: list.length === 1 ? `Uploaded ${list[0].name}` : `Uploaded ${list.length} files`, body: `To /${path.value.join('/')}` })
 }
 
 async function rename() {
@@ -169,7 +187,10 @@ async function rename() {
   const to = r?.to.trim()
   if (!r || !to || to === r.from || to.includes('/')) return
   renaming.value = null
-  if (await lf.renameFile(path.value, r.from, to)) toast({ title: `Renamed to ${to}` })
+  const at = path.value
+  if (!(await lf.renameFile(server, at, r.from, to))) return
+  movePath(server, [...at, r.from].join('/'), [...at, to].join('/'))
+  toast({ title: `Renamed to ${to}` })
 }
 
 function onDrop(ev: DragEvent) {
@@ -184,22 +205,30 @@ function onPick(ev: Event) {
   ;(ev.target as HTMLInputElement).value = ''
 }
 
-function newFile() {
-  let n = 'untitled.yml'
-  let i = 2
-  while (folder.value.some((e) => e.name === n)) n = `untitled-${i++}.yml`
-  folder.value.push({ name: n, size: 0, ago: 0 })
-  const full = [...path.value, n].join('/')
-  docs[full] = { path: full, name: n, original: '', text: '', readonly: false }
-  openFile(full)
-  nextTick(() => editor.value?.focus())
-}
+const naming = ref<{ kind: 'file' | 'folder'; name: string; at: string[] } | null>(null)
+const nameError = computed(() => {
+  const n = naming.value?.name.trim() ?? ''
+  if (!n) return ''
+  if (n === '.' || n === '..' || /[/\\]/.test(n)) return "A name can't have slashes in it."
+  if (lf.folderAt(server, naming.value!.at)?.items.some((e) => e.name === n)) return `${n} is already here.`
+  return ''
+})
+const newFile = () => (naming.value = { kind: 'file', name: '', at: path.value })
+const newFolder = () => (naming.value = { kind: 'folder', name: '', at: path.value })
 
-function newFolder() {
-  let n = 'new-folder'
-  let i = 2
-  while (folder.value.some((e) => e.name === n)) n = `new-folder-${i++}`
-  lf.makeFolder(path.value, n).then((ok) => ok && toast({ title: `Made ${n}`, body: `In /${path.value.join('/')}` }))
+async function make() {
+  const n = naming.value
+  const name = n?.name.trim()
+  if (!n || !name || nameError.value) return
+  naming.value = null
+  if (n.kind === 'folder') {
+    if (await lf.makeFolder(server, n.at, name)) toast({ title: `Made ${name}`, body: `In /${n.at.join('/')}` })
+    return
+  }
+  const full = [...n.at, name].join('/')
+  if (!(await lf.makeFile(server, n.at, name))) return
+  await openFile(full)
+  nextTick(() => editor.value?.focus())
 }
 
 const newItems: MenuItem[] = [
@@ -213,8 +242,8 @@ function rowItems(e: Entry): MenuItem[] {
   return [
     ...(e.dir ? [] : [{ label: isBinary(e.name) ? 'Details' : 'Edit', icon: 'edit' as IconRole, kbd: '↵', run: () => openEntry(e) }]),
     { label: 'Rename', icon: 'edit' as IconRole, run: () => (renaming.value = { from: e.name, to: e.name }) },
-    ...(e.dir ? [] : [{ label: 'Download', icon: 'download' as IconRole, run: () => lf.download([...path.value, e.name].join('/')) }]),
-    { label: 'Make an archive', icon: 'archive', run: () => lf.archive(path.value, [e.name]).then((ok) => ok && toast({ title: `Archived ${e.name}` })) },
+    ...(e.dir ? [] : [{ label: 'Download', icon: 'download' as IconRole, run: () => lf.download(server, [...path.value, e.name].join('/')) }]),
+    { label: 'Make an archive', icon: 'archive', run: () => lf.archive(server, path.value, [e.name]).then((ok) => ok && toast({ title: `Archived ${e.name}` })) },
     { label: 'Copy path', icon: 'copy', run: () => navigator.clipboard?.writeText('/' + [...path.value, e.name].join('/')) },
     { sep: true, label: '' },
     { label: 'Delete', icon: 'trash', danger: true, run: () => remove([e.name]) },
@@ -223,13 +252,15 @@ function rowItems(e: Entry): MenuItem[] {
 
 
 async function deleteActive() {
-  const parts = active.value.split('/')
+  const full = active.value
+  const parts = full.split('/')
   const name = parts.pop()!
-  if (await lf.removeFiles(parts, [name])) {
-    closeTab(active.value)
-    toast({ title: `Moved ${name} to the trash`, tone: 'info' })
-  }
+  if (!(await lf.removeFiles(server, parts, [name]))) return
+  forgetPath(server, full)
+  toast({ title: `Moved ${name} to the trash`, tone: 'info' })
 }
+
+if (active.value) openFile(active.value)
 
 function onKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && doc.value) {
@@ -244,7 +275,7 @@ function onKey(e: KeyboardEvent) {
     <input ref="upload" type="file" multiple class="hidden" @change="onPick" />
 
     <Transition name="swap" mode="out-in">
-      <div v-if="!tabs.length" key="list">
+      <div v-if="!active" key="list">
         <section class="sheet relative p-1.5" @dragenter.prevent="dragging = true" @dragover.prevent @dragleave.self="dragging = false" @drop.prevent="onDrop">
           <header class="flex min-h-11 items-center gap-3 py-1.5 pl-2 pr-1.5">
             <nav class="flex min-w-0 items-center gap-0.5 text-[13px]">
@@ -282,10 +313,10 @@ function onKey(e: KeyboardEvent) {
               <span />
             </div>
 
-            <Loaded>
+            <Loaded :until="!!here?.loaded || !!here?.error">
               <template #skeleton>
                 <div v-if="path.length" class="h-10" />
-                <div v-for="(e, i) in entries" :key="e.name" class="grid h-10 grid-cols-[40px_minmax(0,1fr)_110px_130px_44px] items-center px-1.5 text-[13px]">
+                <div v-for="i in 8" :key="i" class="grid h-10 grid-cols-[40px_minmax(0,1fr)_110px_130px_44px] items-center px-1.5 text-[13px]">
                   <span class="grid place-items-center"><Bone class="size-3.5" /></span>
                   <span class="flex min-w-0 items-center gap-2.5">
                     <Bone class="size-4 shrink-0" />
@@ -321,8 +352,8 @@ function onKey(e: KeyboardEvent) {
                   <span class="truncate" :class="e.dir && 'font-medium'">{{ e.name }}</span>
                   <span v-if="!e.dir && dirty([...path, e.name].join('/'))" class="size-1.5 shrink-0 rounded-full bg-accent" title="Unsaved changes" />
                 </span>
-                <span class="num text-right text-ink-3">{{ e.dir ? (e.children ? `${e.children.length} ${e.children.length === 1 ? 'item' : 'items'}` : '–') : size(e.size ?? 0) }}</span>
-                <span class="num pl-7 text-ink-3">{{ ago(e.ago) }}</span>
+                <span class="num text-right text-ink-3">{{ e.dir ? '' : size(e.size) }}</span>
+                <span class="num pl-7 text-ink-3">{{ ago(minutes(e.at)) }}</span>
                 <span class="grid place-items-center opacity-0 transition-opacity group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100" @click.stop>
                   <Menu :items="rowItems(e)" />
                 </span>
@@ -330,14 +361,14 @@ function onKey(e: KeyboardEvent) {
             </TransitionGroup>
             <div ref="more" />
 
-            <Empty v-if="lf.files.error && !entries.length" title="Can't load these files" :body="lf.files.error">
-              <button class="btn btn-quiet" :disabled="lf.files.loading" @click="lf.loadDir(path)"><Ico name="restart" class="text-[15px]" />Try again</button>
+            <Empty v-if="here?.error && !entries.length" title="Can't load these files" :body="here.error">
+              <button class="btn btn-quiet" :disabled="here.loading" @click="load(path)"><Ico name="restart" class="text-[15px]" />Try again</button>
             </Empty>
-            <Empty v-else-if="!entries.length && !query" title="This folder is empty" body="Drop files here, or make something new.">
+            <Empty v-else-if="here?.loaded && !entries.length && !query" title="This folder is empty" body="Drop files here, or make something new.">
               <button class="btn btn-quiet" @click="newFile"><Ico name="newfile" class="text-[15px]" />New file</button>
               <button class="btn btn-primary" @click="upload?.click()"><Ico name="upload" class="text-[15px]" />Upload</button>
             </Empty>
-            <div v-else-if="!entries.length" class="px-4 py-12 text-center text-[13px] text-ink-3">Nothing here matches “{{ query }}”.</div>
+            <div v-else-if="here?.loaded && !entries.length" class="px-4 py-12 text-center text-[13px] text-ink-3">Nothing here matches “{{ query }}”.</div>
             </Loaded>
 
             <Transition name="drop">
@@ -373,7 +404,7 @@ function onKey(e: KeyboardEvent) {
       <div v-else key="edit" class="grid h-[calc(100vh-252px)] min-h-[560px] grid-cols-1 gap-4 lg:grid-cols-[244px_minmax(0,1fr)]">
         <aside class="sheet hidden min-h-0 flex-col p-1.5 lg:flex">
           <header class="flex h-10 items-center gap-1 pl-2.5 pr-1">
-            <button class="flex items-center gap-1.5 text-[13px] font-semibold hover:text-accent" @click="tabs = []">
+            <button class="flex items-center gap-1.5 text-[13px] font-semibold hover:text-accent" @click="active = ''">
               <Ico name="right" class="rotate-180 text-[13px] text-ink-3" />
               All files
             </button>
@@ -409,10 +440,10 @@ function onKey(e: KeyboardEvent) {
                   class="group relative flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] pl-2.5 pr-1 text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow]"
                   :class="t === active ? 'bg-ground text-ink shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--color-ink)_14%,transparent),0_1px_2px_rgb(0_0_0/0.12)]' : 'text-ink-2 hover:text-ink'"
                   :title="'/' + t"
-                  @click="openFile(t)"
+                  @click="show(t)"
                   @mousedown.middle.prevent="closeTab(t)"
                 >
-                  <Ico :name="iconFor({ name: t, ago: 0 })" class="text-[14px]" :class="t === active ? 'text-accent' : 'text-ink-3'" />
+                  <Ico :name="iconFor({ name: t, dir: false })" class="text-[14px]" :class="t === active ? 'text-accent' : 'text-ink-3'" />
                   {{ t.split('/').at(-1) }}
                   <button class="relative grid size-5 place-items-center rounded-[5px] text-ink-3 hover:bg-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] hover:text-ink" title="Close" @click.stop="closeTab(t)">
                     <span v-if="dirty(t)" class="size-1.5 rounded-full bg-accent group-hover:hidden" />
@@ -424,6 +455,12 @@ function onKey(e: KeyboardEvent) {
             <Seg v-if="doc" v-model="view" :options="views" />
           </div>
 
+          <p v-if="doc && doc.theirs !== null" class="flex flex-wrap items-center gap-2 px-2.5 pb-2 text-[12.5px] leading-[18px]" role="status">
+            <Ico name="warning" class="text-[14px] text-warn" />
+            <span class="min-w-0 flex-1">This file changed on the server while you were editing. Nothing is saved yet.</span>
+            <button class="btn btn-quiet h-7 text-[12px]" @click="takeTheirs(doc)">Load the new one</button>
+            <button class="btn btn-quiet h-7 text-[12px]" :disabled="saving" @click="overwrite(doc)">Save mine over it</button>
+          </p>
           <div class="raised relative min-h-0 flex-1 overflow-hidden">
             <Transition name="blur-in" mode="out-in">
               <div v-if="!doc" :key="'bin' + active" class="grid h-full place-items-center p-8">
@@ -433,11 +470,11 @@ function onKey(e: KeyboardEvent) {
                   <div class="mt-1 text-[13px] leading-[20px] text-ink-2">Compiled files can't be edited here.</div>
                   <dl class="mt-5 divide-y divide-line rounded-[var(--r-inner)] px-3.5 text-left text-[13px] shadow-[0_0_0_1px_var(--color-line)]">
                     <div class="flex justify-between py-2"><dt class="text-ink-2">Size</dt><dd class="num">{{ size(activeEntry?.size ?? 0) }}</dd></div>
-                    <div class="flex justify-between py-2"><dt class="text-ink-2">Changed</dt><dd class="num">{{ ago(activeEntry?.ago ?? 0) }}</dd></div>
+                    <div class="flex justify-between py-2"><dt class="text-ink-2">Changed</dt><dd class="num">{{ ago(minutes(activeEntry?.at ?? 0)) }}</dd></div>
                     <div class="flex justify-between py-2"><dt class="text-ink-2">Kind</dt><dd>{{ active.startsWith('plugins/') ? 'Plugin' : activeName.endsWith('.jar') ? 'Server jar' : 'Data' }}</dd></div>
                   </dl>
                   <div class="mt-4 flex justify-center gap-2">
-                    <button class="btn btn-quiet" @click="lf.download(active)"><Ico name="download" class="text-[15px]" />Download</button>
+                    <button class="btn btn-quiet" @click="lf.download(server, active)"><Ico name="download" class="text-[15px]" />Download</button>
                     <button class="btn btn-quiet !text-bad" @click="deleteActive"><Ico name="trash" class="text-[15px]" />Delete</button>
                   </div>
                 </div>
@@ -466,17 +503,34 @@ function onKey(e: KeyboardEvent) {
             <span>{{ doc.text.split('\n').length }} lines</span>
             <template v-if="doc.readonly">
               <span class="h-3 w-px bg-line" />
-              <span class="flex items-center gap-1.5"><Ico name="lock" class="text-[12px]" />Read only</span>
+              <span class="flex items-center gap-1.5"><Ico name="lock" class="text-[12px]" />{{ doc.binary ? 'Not plain text, so it is read only' : 'Read only' }}</span>
             </template>
             <span class="ml-auto" :class="dirty(doc.path) && 'text-ink-2'">{{ dirty(doc.path) ? 'Unsaved changes' : doc.readonly ? '' : 'Saved' }}</span>
             <template v-if="!doc.readonly">
               <button class="btn btn-quiet h-8" :disabled="!dirty(doc.path)" @click="discard">Discard</button>
-              <button class="btn btn-primary h-8" :disabled="!dirty(doc.path)" @click="save">Save<span class="kbd ml-1 !border-white/25 !bg-white/15 !text-white/85">⌘S</span></button>
+              <button class="btn btn-primary h-8" :disabled="saving || doc.theirs !== null || !dirty(doc.path)" @click="save">Save<span class="kbd ml-1 !border-white/25 !bg-white/15 !text-white/85">⌘S</span></button>
             </template>
           </footer>
         </section>
       </div>
     </Transition>
+
+    <Modal v-if="closing" :title="`Close ${closing.split('/').at(-1)} without saving?`" body="Your changes to this file are lost." @close="closing = ''">
+      <template #foot>
+        <button class="btn btn-quiet h-8" @click="closing = ''">Keep editing</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" @click="closeTab(closing, true)">Close it</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="naming" :title="naming.kind === 'file' ? 'New file' : 'New folder'" :body="`In /${naming.at.join('/')}`" @close="naming = null">
+      <label class="mb-1.5 block text-[12.5px] font-medium" for="new-name">Name</label>
+      <input id="new-name" v-model="naming.name" class="field w-full font-mono text-[12.5px]" :placeholder="naming.kind === 'file' ? 'config.yml' : 'backups'" maxlength="255" spellcheck="false" autocomplete="off" @keydown.enter="make" />
+      <p v-if="nameError" class="mt-1.5 text-[12px] text-bad" role="alert">{{ nameError }}</p>
+      <template #foot>
+        <button class="btn btn-quiet h-8" @click="naming = null">Cancel</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!naming.name.trim() || !!nameError" @click="make">Make it</button>
+      </template>
+    </Modal>
 
     <Modal v-if="renaming" :title="`Rename ${renaming.from}`" @close="renaming = null">
       <label class="mb-1.5 block text-[12.5px] font-medium">New name</label>
