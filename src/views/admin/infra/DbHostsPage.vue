@@ -166,7 +166,7 @@ const placeOptions = computed(() => [{ value: '', label: 'Every node' }, ...(dat
     </Loaded>
 
     <Modal v-if="form" :title="form === 'add' ? 'Add a database host' : `Edit ${form.name}`" body="The panel signs in with this user to make databases. It needs the rights to make databases and users, and to grant." :width="520" @close="!busy && (form = null)">
-      <form class="grid gap-4" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="save">
         <Field label="Name" :error="errorFor('name')"><input v-model="d.name" class="field h-9 w-full" maxlength="64" placeholder="Falkenstein MariaDB" /></Field>
         <div class="grid grid-cols-[minmax(0,1fr)_104px] gap-3">
           <Field label="Host" :error="errorFor('host')" hint="As the panel reaches it."><input v-model="d.host" class="field h-9 w-full font-mono text-[12.5px]" placeholder="db.example.com" spellcheck="false" /></Field>

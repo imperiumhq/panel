@@ -138,7 +138,7 @@ const dropVars = () => vars.value.forEach((x) => (v[x.env] = x.value))
     <Panel v-if="!ready" title="Startup" flush>
       <Empty title="Can't load the startup" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
     </Panel>
-    <div v-else class="grid gap-4">
+    <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Panel flush>
         <template #head><h2 class="h2">Startup</h2></template>
         <template v-if="canAdmin('admin.templates')" #actions><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go(`admin/templates/${d.template}`)">Open the template<Ico name="right" class="text-[13px]" /></button></template>

@@ -105,7 +105,7 @@ const removing = ref<ApiMount | null>(null)
     </Loaded>
 
     <Modal v-if="form" :title="form === 'add' ? 'Add a mount' : `Edit ${form.name}`" :width="580" @close="!busy && (form = null)">
-      <form class="grid gap-4" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="save">
         <div class="grid gap-3 sm:grid-cols-2">
           <Field label="Name" :error="errorFor('name')"><input v-model="d.name" class="field h-9 w-full" maxlength="64" placeholder="Shared maps" /></Field>
           <Field label="Description" :error="errorFor('description')"><input v-model="d.description" class="field h-9 w-full" maxlength="500" placeholder="What is in it" /></Field>

@@ -57,7 +57,7 @@ async function remove(force = false) {
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-4">
     <Panel flush>
       <div class="divide-y divide-line">
         <section class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">

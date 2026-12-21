@@ -99,7 +99,7 @@ const acts: Record<NoteAct, () => unknown> = {
         <SkelHead back icon :actions="3" />
         <div class="flex h-10 items-end gap-5 border-b border-line pb-3"><Bone v-for="i in 7" :key="i" class="h-2.5 w-14" /></div>
         <div class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div class="grid gap-4"><div v-for="i in 2" :key="i" class="sheet p-5"><Bone class="h-3 w-28" /><div class="mt-6 grid gap-5"><Bone v-for="j in 3" :key="j" class="h-8 w-full" /></div></div></div>
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-4"><div v-for="i in 2" :key="i" class="sheet p-5"><Bone class="h-3 w-28" /><div class="mt-6 grid gap-5"><Bone v-for="j in 3" :key="j" class="h-8 w-full" /></div></div></div>
           <div class="grid content-start gap-4"><div v-for="i in 2" :key="i" class="sheet h-[180px] p-5"><Bone class="h-3 w-20" /></div></div>
         </div>
       </template>

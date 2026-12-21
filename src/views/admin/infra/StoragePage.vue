@@ -167,10 +167,10 @@ const retention = computed(() => {
     </PageHead>
     <Loaded :until="!!data || !!error">
       <template #skeleton>
-        <div class="grid gap-4"><SkelTable :cols="cols" :n="4" :rows="3" :toolbar="false" /><div class="sheet h-[420px]" /></div>
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-4"><SkelTable :cols="cols" :n="4" :rows="3" :toolbar="false" /><div class="sheet h-[420px]" /></div>
       </template>
       <div v-if="!data" class="sheet"><Empty title="Can't load the backup storage" :body="error"><button class="btn btn-quiet" @click="load"><Ico name="restart" class="text-[15px]" />Try again</button></Empty></div>
-      <div v-else class="grid gap-4">
+      <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-4">
         <Panel flush>
           <template #head><h2 class="h2">Storage</h2></template>
           <Empty v-if="!list.length" title="No backup storage yet" body="Backups stay on the disk of each node until you add some. If that machine is lost, they are lost too." />

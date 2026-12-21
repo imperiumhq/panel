@@ -95,7 +95,7 @@ const minutes = (at: Date) => Math.max(0, Math.round((Date.now() - at.getTime())
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-4">
     <section class="sheet overflow-hidden"><Stats :items="stats" /></section>
 
     <Panel flush>
@@ -133,7 +133,7 @@ const minutes = (at: Date) => Math.max(0, Math.round((Date.now() - at.getTime())
       <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">These are the limits of its servers added up, not what they use. Servers without a limit count as 0.</span></template>
     </Panel>
 
-    <div class="grid gap-4 lg:grid-cols-2">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
       <Panel title="Machine" flush class="h-max">
         <dl class="divide-y divide-line text-[13px]">
           <div v-for="x in hardware" :key="x.k" class="flex min-h-10 items-center gap-4 px-4 py-2"><dt class="w-24 shrink-0 text-ink-2">{{ x.k }}</dt><dd class="num min-w-0 flex-1 break-words">{{ x.v }}</dd></div>

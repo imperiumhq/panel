@@ -123,7 +123,7 @@ function menu(x: ServerDatabase): MenuItem[] {
     </Panel>
 
     <Modal v-if="form" :title="form === 'add' ? 'New database' : `Edit ${form.name}`" @close="!busy && (form = null)">
-      <form class="grid gap-4" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="save">
         <Field v-if="form === 'add'" label="Name" :error="errorFor('name') || (d.name && !nameOk ? 'Use lowercase letters, numbers and underscores.' : '')" hint="The panel puts the server's number in front."><input v-model="d.name" class="field h-9 w-full font-mono text-[12.5px]" maxlength="40" placeholder="luckperms" spellcheck="false" /></Field>
         <Field v-if="form === 'add' && hosts.length" label="Database host" :error="errorFor('hostId')"><Select v-model="d.host" class="h-9 w-full" :options="[{ value: AUTO, label: 'Pick the best one' }, ...hosts.map((h) => ({ value: h.id, label: h.name, hint: `${h.host}:${h.port}` }))]" /></Field>
         <Field label="Connections from" :error="errorFor('remote')" hint="% is anywhere. Or an address like 203.0.113.4."><input v-model="d.remote" class="field h-9 w-full font-mono text-[12.5px]" maxlength="60" spellcheck="false" /></Field>

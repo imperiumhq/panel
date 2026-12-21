@@ -73,7 +73,7 @@ const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`
     </Loaded>
 
     <Modal v-if="form" :title="form === 'add' ? 'Add a location' : `Edit ${form.name}`" :width="460" @close="!busy && (form = null)">
-      <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2" @submit.prevent="save">
         <Field label="Name" :error="errorFor('name')"><input v-model="d.name" class="field h-9 w-full" maxlength="64" placeholder="Frankfurt" /></Field>
         <Field label="Country" :error="errorFor('country')"><input v-model="d.country" class="field h-9 w-full" maxlength="64" placeholder="Germany" /></Field>
         <Field class="sm:col-span-2" label="Code" :error="errorFor('short') || (d.short && !shortOk ? 'Use lowercase letters, numbers and dashes.' : '')" hint="Short name for the API and billing systems."><input v-model="d.short" class="field h-9 w-full font-mono text-[12.5px]" maxlength="32" placeholder="eu-west" spellcheck="false" /></Field>

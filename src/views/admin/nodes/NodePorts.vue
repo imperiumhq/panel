@@ -203,7 +203,7 @@ const cols = '20px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,0.9fr)
     </Panel>
 
     <Modal v-if="adding" title="Add ports" :width="480" @close="!busy && (adding = false)">
-      <form class="grid gap-4" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="save">
         <Field label="IP they listen on" :error="ipBad ? 'Use an IP address like 203.0.113.10.' : errorFor('ip')"><input ref="first" v-model="add.ip" class="field h-9 w-full font-mono text-[12.5px]" placeholder="203.0.113.10" spellcheck="false" /></Field>
         <Field label="Ports" :error="read.bad.length ? `Can't read ${read.bad.join(', ')}. Use 1024 to 65535, like 25565 or 25565-25600.` : read.total > MOST_PORTS ? `Add at most ${MOST_PORTS} at a time.` : errorFor('ports')" :hint="portHint"><input v-model="add.text" class="field h-9 w-full font-mono text-[12.5px]" placeholder="25565-25600, 27015" spellcheck="false" /></Field>
         <Field label="Alias" :error="errorFor('alias')" hint="Optional. A domain name players see instead of the IP."><input v-model="add.alias" class="field h-9 w-full font-mono text-[12.5px]" placeholder="play.example.com" spellcheck="false" /></Field>
@@ -217,7 +217,7 @@ const cols = '20px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,0.9fr)
     </Modal>
 
     <Modal v-if="editing" :title="editing.length === 1 ? `Edit port ${editing[0]!.port}` : `Edit ${editing.length} ports`" :body="mixed.alias || mixed.note ? 'They do not all have the same values now. What you leave alone stays as it is.' : undefined" @close="!busy && (editing = null)">
-      <form class="grid gap-4" @submit.prevent="saveEdit">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="saveEdit">
         <Field label="Alias" :error="errorFor('alias')"><input v-model="e.alias" class="field h-9 w-full font-mono text-[12.5px]" :placeholder="mixed.alias && !wipe.alias ? 'Different ones' : 'play.example.com'" spellcheck="false" /></Field>
         <Check v-if="mixed.alias && !e.alias" v-model="wipe.alias">Take the alias off all of them</Check>
         <Field label="Note" :error="errorFor('note')"><input v-model="e.note" class="field h-9 w-full" maxlength="255" :placeholder="mixed.note && !wipe.note ? 'Different ones' : 'Only staff see this until a server gets it'" /></Field>

@@ -92,7 +92,7 @@ async function save() {
 </script>
 
 <template>
-  <form class="grid gap-4" novalidate @submit.prevent="save">
+  <form class="grid grid-cols-[minmax(0,1fr)] gap-4" novalidate @submit.prevent="save">
     <Panel title="Node" flush>
       <div class="divide-y divide-line">
         <Row label="Name"><input v-model="d.name" class="field h-9 w-full" maxlength="64" /><p v-if="bad.name || errorFor('name')" class="mt-1.5 text-[12px] text-bad">{{ bad.name || errorFor('name') }}</p></Row>

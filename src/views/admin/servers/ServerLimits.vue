@@ -54,7 +54,7 @@ async function save() {
 </script>
 
 <template>
-  <form class="grid gap-4" novalidate @submit.prevent="save">
+  <form class="grid grid-cols-[minmax(0,1fr)] gap-4" novalidate @submit.prevent="save">
     <Panel flush>
       <template #head><h2 class="h2">Resources</h2></template>
       <template #actions><span v-if="spare" class="num pr-2 text-[12.5px] text-ink-2">Room on {{ s.node.name }}: {{ roomText(spare.memory) }} memory, {{ roomText(spare.disk) }} disk</span></template>

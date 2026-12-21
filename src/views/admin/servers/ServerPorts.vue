@@ -113,7 +113,7 @@ function menu(p: ServerPort): MenuItem[] {
     </Panel>
 
     <Modal v-if="form" :title="form === 'add' ? 'Add a port' : `Edit port ${form.port}`" @close="!busy && (form = null)">
-      <form class="grid gap-4" @submit.prevent="save">
+      <form class="grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="save">
         <Field v-if="form === 'add'" label="Port" :error="errorFor('allocation')"><Select v-model="d.allocation" class="h-9 w-full" mono searchable :options="freeOptions" /></Field>
         <Field v-if="form === 'add' || !form.primary" label="Variable" :error="variableBad || errorFor('variable')" hint="Optional. The server gets the port number under this name."><input v-model="d.variable" class="field h-9 w-full font-mono text-[12.5px]" maxlength="64" placeholder="QUERY_PORT" spellcheck="false" @input="d.variable = d.variable.toUpperCase()" /></Field>
         <Field label="Note" :error="errorFor('note')"><input v-model="d.note" class="field h-9 w-full" maxlength="255" placeholder="Voice chat" /></Field>

@@ -92,7 +92,7 @@ const when = (t: string) => new Date(t).toLocaleString([], { dateStyle: 'medium'
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-4">
     <Panel v-if="moving" flush>
       <template #head><h2 class="h2">Moving to {{ goal }}</h2></template>
       <div class="px-5 py-5" role="status">

@@ -95,7 +95,7 @@ const deleting = ref(false)
 </script>
 
 <template>
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
     <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
       <Panel title="Right now" flush>
         <div class="grid gap-5 px-4 py-4 sm:grid-cols-3">
