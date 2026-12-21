@@ -110,6 +110,9 @@ export type AdminUser = {
   via?: Provider
   owns?: number
   reason?: string
+  confirmed?: boolean
+  externalId?: string
+  note?: string
 }
 
 export const users = reactive<AdminUser[]>([])

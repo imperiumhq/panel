@@ -104,6 +104,8 @@ export type ApiUser = {
   servers: number
   lastSeenAt: string | null
   createdAt: string
+  externalId?: string | null
+  note?: string
 }
 export type ApiServer = {
   id: string
@@ -198,8 +200,8 @@ export const adminApi = {
   saveSettings: (b: Record<string, unknown>) => api.put<ApiSettings>('/admin/settings', b),
   mailTest: (to?: string) => api.post<{ sent: boolean; id?: string }>('/admin/settings/mail/test', to ? { to } : {}),
   users: (q?: { q?: string; status?: string; cursor?: string; limit?: number }) => api.get<Page<ApiUser>>('/admin/users', q),
-  createUser: (b: { username: string; email: string; name?: string; admin?: boolean; password?: string }) => api.post<{ user: ApiUser; invite: { sent: boolean; url?: string } | null }>('/admin/users', b),
-  updateUser: (id: string, b: { name?: string; email?: string; username?: string; admin?: boolean; suspended?: boolean; reason?: string }) => api.patch<ApiUser>(`/admin/users/${enc(id)}`, b),
+  createUser: (b: { username: string; email: string; name?: string; admin?: boolean; password?: string }) => api.post<{ user: ApiUser; invite: { sent: boolean; url?: string; reason?: string } | null }>('/admin/users', b),
+  updateUser: (id: string, b: { name?: string; email?: string; username?: string; admin?: boolean; suspended?: boolean; reason?: string; emailVerified?: true; externalId?: string | null; note?: string }) => api.patch<ApiUser>(`/admin/users/${enc(id)}`, b),
   resetTwoFactor: (id: string) => api.post<ApiUser>(`/admin/users/${enc(id)}/reset-2fa`, {}),
   endSessions: (id: string) => api.del<{ ended: number }>(`/admin/users/${enc(id)}/sessions`, {}),
   deleteUser: (id: string, transferTo?: string) => api.del<void>(`/admin/users/${enc(id)}`, transferTo ? { transferTo } : {}),
@@ -416,6 +418,9 @@ function toUser(u: ApiUser): AdminUser {
     via: (['discord', 'github', 'google'] as const).find((p) => u.oauth.includes(p)),
     owns: u.servers,
     reason: u.suspendedReason ?? '',
+    confirmed: u.emailVerified,
+    externalId: u.externalId ?? '',
+    note: u.note ?? '',
   }
 }
 
@@ -963,11 +968,6 @@ export async function deleteServer(s: AdminServer) {
   const i = servers.indexOf(s)
   if (i >= 0) servers.splice(i, 1)
   return true
-}
-
-export async function sendReset(u: AdminUser, title: string) {
-  const r = await run('Could not send the link', () => api.post<{ ok: boolean; message: string }>('/auth/forgot', { email: u.email }))
-  if (r) toast({ title, body: u.email })
 }
 
 export const locationIdOf = (short: string) => (short ? (locationIds.get(short) ?? null) : null)

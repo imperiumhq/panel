@@ -14,8 +14,13 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import Avatar from '../../../shell/admin/ui/Avatar.vue'
 import { go } from '../../../lib/app/route'
-import { createUser, errorFor, sendReset, setUserRole, updateUser } from '../../../lib/api/admin'
+import { createUser, errorFor, setUserRole, updateUser } from '../../../lib/api/admin'
+import { sendInvite, sendResetLink } from '../../../lib/api/admin-people'
+import LinkDialog from './LinkDialog.vue'
+import SuspendDialog from './SuspendDialog.vue'
+import Password from '../../../shell/ui/Password.vue'
 import { toast } from '../../../lib/toast'
+import { user as me } from '../../../lib/api/session'
 import { roleOf, roles, serversOf, users, type AdminUser } from '../../../lib/admin/data'
 import { take } from '../../../lib/admin/nav'
 import { seen } from '../../../lib/admin/ui'
@@ -45,51 +50,56 @@ const cols = 'minmax(0,1.7fr) minmax(0,0.8fr) 70px minmax(0,0.9fr) 92px 32px'
 
 const inviting = ref(take('invite') ?? false)
 const mode = ref<'invite' | 'create'>('invite')
-const f = ref({ email: '', name: '', role: '' })
+const f = ref({ email: '', name: '', role: '', password: '' })
+const link = ref<{ what: 'invite' | 'reset'; name: string; reason: string; url?: string } | null>(null)
+const suspending = ref<AdminUser | null>(null)
+const nameOk = (n: string) => /^[a-z0-9_.-]{2,32}$/i.test(n.trim())
 const emailOk = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value.email.trim()))
 const taken = computed(() => users.some((u) => u.email.toLowerCase() === f.value.email.trim().toLowerCase()))
 const nameTaken = computed(() => !!f.value.name && users.some((u) => u.name.toLowerCase() === f.value.name.trim().toLowerCase()))
-const valid = computed(() => emailOk.value && !taken.value && (mode.value === 'invite' || (/^[a-z0-9_]{3,16}$/i.test(f.value.name) && !nameTaken.value)))
+const valid = computed(() => emailOk.value && !taken.value && (mode.value === 'invite' || (nameOk(f.value.name) && !nameTaken.value && f.value.password.length >= 10)))
 const emailInput = ref<HTMLInputElement>()
 
 function openInvite() {
-  f.value = { email: '', name: '', role: '' }
+  f.value = { email: '', name: '', role: '', password: '' }
   inviting.value = true
   nextTick(() => emailInput.value?.focus())
 }
 if (inviting.value) nextTick(() => emailInput.value?.focus())
 
+const sending = ref(false)
 async function send() {
-  if (!valid.value) return
+  if (!valid.value || sending.value) return
   const e = f.value.email.trim()
   const username = mode.value === 'create' ? f.value.name.trim() : e.split('@')[0].replace(/[^a-z0-9_.-]/gi, '').slice(0, 32) || 'user'
-  const r = await createUser({ username, email: e, name: mode.value === 'create' ? f.value.name.trim() : undefined, admin: f.value.role === 'admin' })
+  sending.value = true
+  const r = await createUser({ username, email: e, name: mode.value === 'create' ? f.value.name.trim() : undefined, admin: f.value.role === 'admin', password: mode.value === 'create' ? f.value.password : undefined })
+  sending.value = false
   if (!r) return
   if (f.value.role && f.value.role !== 'admin') await setUserRole(r.user, f.value.role)
   inviting.value = false
-  const url = r.invite?.url
-  toast(
-    {
-      title: mode.value === 'invite' ? (r.invite?.sent ? 'Invite sent' : 'Invite made') : `Made ${r.user.name}`,
-      body: r.invite?.sent ? `${e} has 7 days to choose a password.` : url ? 'Mail is not set up, so copy the link and send it yourself.' : undefined,
-      action: url ? { label: 'Copy link', run: () => navigator.clipboard.writeText(url).catch(() => {}) } : undefined,
-    },
-    url ? 12000 : 3600,
-  )
+  if (r.invite && !r.invite.sent) link.value = { what: 'invite', name: e, reason: r.invite.reason ?? 'Mail is not set up on this panel.', url: r.invite.url }
+  else toast(r.invite ? { title: 'Invite sent', body: `${e} has 7 days to accept it.` } : { title: `Made ${r.user.name}`, body: 'They can sign in with the password you chose.' })
 }
 
-async function suspend(u: AdminUser) {
-  const on = u.status !== 'suspended'
-  if (await updateUser(u, { suspended: on })) toast({ title: on ? `Suspended ${u.name}` : `Unsuspended ${u.name}`, body: on ? 'They were signed out everywhere.' : 'They can sign in again.' })
+async function mail(u: AdminUser, what: 'invite' | 'reset') {
+  const r = await (what === 'invite' ? sendInvite(u) : sendResetLink(u))
+  if (!r) return
+  if (r.sent) toast({ title: what === 'invite' ? 'Invite sent again' : 'Reset link sent', body: u.email })
+  else link.value = { what, name: u.name, reason: r.reason, url: r.url }
+}
+
+async function lift(u: AdminUser) {
+  if (await updateUser(u, { suspended: false })) toast({ title: `Unsuspended ${u.name}`, body: 'They can sign in again.' })
 }
 function items(u: AdminUser): MenuItem[] {
   return [
     { label: 'Open', icon: 'arrowright', run: () => go(`admin/users/${u.id}`) },
     ...(u.status === 'invited'
-      ? [{ label: 'Send invite again', icon: 'mail' as const, run: () => sendReset(u, 'Invite sent again') }]
-      : [{ label: 'Send password reset', icon: 'key' as const, run: () => sendReset(u, 'Reset link sent') }]),
+      ? [{ label: 'Send invite again', icon: 'mail' as const, run: () => mail(u, 'invite') }]
+      : [{ label: 'Send password reset', icon: 'key' as const, run: () => mail(u, 'reset') }]),
     { sep: true, label: '' },
-    ...(u.role === 'owner' ? [] : [{ label: u.status === 'suspended' ? 'Unsuspend' : 'Suspend', icon: 'ban' as const, danger: u.status !== 'suspended', run: () => suspend(u) }]),
+    ...(u.id === Number(me.value?.id) ? [] : [{ label: u.status === 'suspended' ? 'Unsuspend' : 'Suspend', icon: 'ban' as const, danger: u.status !== 'suspended', run: () => (u.status === 'suspended' ? lift(u) : (suspending.value = u)) }]),
   ]
 }
 </script>
@@ -153,17 +163,20 @@ function items(u: AdminUser): MenuItem[] {
     <Dialog v-if="inviting" title="Add someone" :width="520" @close="inviting = false">
       <div class="grid gap-4">
         <Seg v-model="mode" size="md" :options="[{ id: 'invite', label: 'Send an invite' }, { id: 'create', label: 'Make the account' }]" />
-        <p class="-mt-1 text-[12.5px] leading-[18px] text-ink-3">{{ mode === 'invite' ? 'They pick their own name and password from the link in the email.' : 'You choose the username. They can change their password later.' }}</p>
+        <p class="-mt-1 text-[12.5px] leading-[18px] text-ink-3">{{ mode === 'invite' ? 'They pick their own name and password from the link in the email. It works for 7 days.' : 'You choose the username and password, and tell them yourself. No email is sent.' }}</p>
         <Field label="Email" :error="taken ? 'Someone already uses this email.' : errorFor('email')"><input ref="emailInput" v-model="f.email" type="email" class="field h-9" placeholder="name@example.com" @keydown.enter="send" /></Field>
-        <Field v-if="mode === 'create'" label="Username" :error="nameTaken ? 'Taken.' : f.name && !/^[a-z0-9_]{3,16}$/i.test(f.name) ? '3 to 16 letters, numbers or _.' : errorFor('username')"><input v-model="f.name" class="field h-9" spellcheck="false" /></Field>
+        <Field v-if="mode === 'create'" label="Username" :error="nameTaken ? 'Taken.' : f.name && !nameOk(f.name) ? '2 to 32 letters, numbers, dots, dashes or underscores.' : errorFor('username')"><input v-model="f.name" class="field h-9" spellcheck="false" /></Field>
+        <Field v-if="mode === 'create'" label="Password" :error="errorFor('password')" hint="At least 10 characters."><Password v-model="f.password" placeholder="" autocomplete="new-password" :tall="false" /></Field>
         <Field label="Role" hint="Most people need no role. Roles are for staff.">
           <Select v-model="f.role" class="h-9" :options="[{ value: '', label: 'No role', hint: 'Uses only their own servers' }, ...roles.filter((r) => r.id !== 'owner').map((r) => ({ value: r.id, label: r.name, hint: r.desc }))]" :menu-width="340" />
         </Field>
       </div>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="inviting = false">Cancel</button>
-        <button class="btn btn-primary ml-auto h-8" :disabled="!valid" @click="send"><Ico :name="mode === 'invite' ? 'mail' : 'plus'" class="text-[14px]" />{{ mode === 'invite' ? 'Send invite' : 'Make account' }}</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!valid || sending" @click="send"><Ico :name="mode === 'invite' ? 'mail' : 'plus'" class="text-[14px]" />{{ mode === 'invite' ? 'Send invite' : 'Make account' }}</button>
       </template>
     </Dialog>
+    <LinkDialog v-if="link" v-bind="link" @close="link = null" />
+    <SuspendDialog v-if="suspending" :user="suspending" @close="suspending = null" />
   </div>
 </template>
