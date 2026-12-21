@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Empty from '../../components/ui/Empty.vue'
+import Rows from '../../components/skel/Rows.vue'
 import Menu, { type MenuItem } from '../../components/ui/Menu.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Seg from '../../components/ui/Seg.vue'
-import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Copy from '../../components/cross/Copy.vue'
 import { ago } from '../../lib/data'
+import { onBack } from '../../lib/api/health'
 import { toast } from '../../lib/toast'
 import { can, errorText, fail, fieldOf, settingsApi, type Repo as LiveRepo } from '../../lib/api/settings'
 import type { Deploy as LiveDeploy, GitRepo } from '../../lib/api/contract'
@@ -37,7 +38,6 @@ type Repo = {
 type Deploy = { id: number; repo: number; commit: string; message: string; by: 'push' | 'manual'; author: string; status: DeployStatus; at: number; secs: number; error?: string }
 
 
-const folderPresets = ['/', '/plugins', '/config', '/datapacks', '/resources', '/oxide/plugins', '/garrysmod/addons']
 const repos = reactive<Repo[]>([])
 const deploys = reactive<Deploy[]>([])
 const hooks = reactive<Record<number, string>>({})
@@ -79,7 +79,13 @@ function toRepo(g: GitRepo, last?: LiveDeploy | null, was?: Repo): Repo {
     at: last ? mins(last.finishedAt ?? last.startedAt) : (was?.at ?? 0),
   }
 }
+let poll: ReturnType<typeof setTimeout> | undefined
+let gone = false
+const busyNow = (s: DeployStatus) => s === 'running' || s === 'queued'
+
 async function reload() {
+  clearTimeout(poll)
+  const going = new Set(deploys.filter((d) => busyNow(d.status)).map((d) => d.id))
   try {
     const [r, d] = await Promise.all([settingsApi.repos(), settingsApi.deploys()])
     limit.value = r.limit
@@ -87,18 +93,32 @@ async function reload() {
     deploys.splice(0, deploys.length, ...d.items.map(toDeploy))
     if (open.value === null || !repos.some((x) => x.id === open.value)) open.value = repos[0]?.id ?? null
     loadErr.value = ''
+    loaded.value = true
+    for (const x of deploys) if (going.has(x.id) && !busyNow(x.status)) told(x)
   } catch (e) {
     loadErr.value = errorText(e)
   }
+  if (!gone && deploys.some((d) => busyNow(d.status))) poll = setTimeout(reload, 4000)
+}
+const loaded = ref(false)
+function told(d: Deploy) {
+  const r = repos.find((x) => x.id === d.repo)
+  if (d.status === 'success') toast({ title: `Deployed ${d.commit || r?.name || ''}`.trim(), body: !r ? undefined : r.after === 'restart' ? 'Restarting the server to load it.' : r.after === 'command' ? `Ran ${r.command || 'your command'} afterwards.` : `Copied into ${r.directory}.` })
+  else toast({ title: `Deploy of ${r?.name ?? 'a repository'} failed`, body: d.error, tone: 'bad' }, 6000)
 }
 onMounted(reload)
+onBack(reload)
+onBeforeUnmount(() => {
+  gone = true
+  clearTimeout(poll)
+})
 const hookOf = (r: Repo) => hooks[r.id] ?? ''
 const bodyOf = () => ({
   name: draft.name.trim(),
   repository: repoName.value,
-  branch: draft.branch,
+  branch: draft.branch || 'main',
   sourceDir: draft.source.trim() || '/',
-  targetDir: draft.directory,
+  targetDir: `/${draft.directory.replace(/^\/+|\/+$/g, '')}`,
   mode: draft.mode,
   keep: draft.keep.split(',').map((x) => x.trim()).filter(Boolean),
   autoDeploy: draft.auto,
@@ -124,6 +144,8 @@ const statusText: Record<DeployStatus, string> = { queued: 'Queued', running: 'D
 const statusIcon = (s: DeployStatus) => (s === 'success' ? 'check' : s === 'failed' ? 'warning' : 'clock')
 const statusTone = (s: DeployStatus) => (s === 'success' ? 'text-good' : s === 'failed' ? 'text-bad' : 'text-accent')
 
+const deploying = (r: Repo) => running.value?.id === r.id || deploys.some((d) => d.repo === r.id && busyNow(d.status))
+
 async function deployLive(r: Repo) {
   running.value = { id: r.id }
   r.status = 'running'
@@ -132,18 +154,21 @@ async function deployLive(r: Repo) {
     const row = toDeploy(d)
     Object.assign(r, { status: row.status, commit: row.commit, message: row.message || row.error || '', at: 0 })
     deploys.unshift(row)
-    if (d.status === 'success') toast({ title: `Deployed ${row.commit || r.name}`, body: r.after === 'restart' ? 'Restarting the server to load it.' : r.after === 'command' ? `Ran ${r.command || 'your command'} afterwards.` : `Copied into ${r.directory}.` })
-    else toast({ title: `Deploy of ${r.name} failed`, body: d.error ?? undefined, tone: 'bad' }, 6000)
+    if (busyNow(d.status)) {
+      toast({ title: `Deploying ${r.name}`, body: 'You can leave this page.', tone: 'info' })
+      clearTimeout(poll)
+      poll = setTimeout(reload, 3000)
+    } else told(row)
   } catch (e) {
-    r.status = 'failed'
     fail(e, `Could not deploy ${r.name}`)
+    void reload()
   } finally {
     running.value = null
   }
 }
 
 function deploy(r: Repo) {
-  if (running.value) return
+  if (running.value || deploying(r)) return
   deployLive(r)
 }
 
@@ -171,8 +196,6 @@ const repoName = computed(() => {
   const m = draft.repository.trim().match(/(?:github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)
   return m ? m[1] : ''
 })
-const branchOptions = computed(() => ['main', 'master', 'dev', 'release'].map((b) => ({ value: b, label: b })))
-const folderOptions = computed(() => folderPresets.map((f) => ({ value: f, label: f })))
 
 async function saveLive() {
   saving.value = true
@@ -253,7 +276,8 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
         <button class="btn btn-quiet" :disabled="repos.length >= limit || !can('settings.github')" @click="openAdd"><Ico name="plus" class="text-[15px]" />Add a repository</button>
       </template>
 
-      <div v-if="loadErr" class="flex items-center gap-2 px-4 py-3.5 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ loadErr }}</div>
+      <div v-if="loadErr" class="flex items-center gap-2 px-4 py-3.5 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ loadErr }}</span><button class="btn btn-quiet h-8" @click="reload">Try again</button></div>
+      <Rows v-else-if="!loaded" :n="2" />
       <Empty v-else-if="!repos.length" title="No repositories yet" body="Connect a GitHub repo and its files land in a folder on this server, every time you push.">
         <button class="btn btn-primary" :disabled="!can('settings.github')" @click="openAdd"><Ico name="plus" class="text-[14px]" />Add a repository</button>
       </Empty>
@@ -269,12 +293,12 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
                   <span class="hidden truncate font-mono text-[12px] text-ink-2 @[560px]:inline">{{ r.repository }}</span>
                 </span>
                 <span class="flex items-center gap-1.5 truncate text-[12.5px] text-ink-2">
-                  <template v-if="running?.id === r.id">
+                  <template v-if="deploying(r)">
                     <span class="size-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Deploying…
                   </template>
                   <template v-else>
-                    <Ico :name="statusIcon(r.status)" class="shrink-0 text-[13px]" :class="statusTone(r.status)" />
-                    <span>{{ statusText[r.status] }}</span>
+                    <template v-if="r.status !== 'queued'"><Ico :name="statusIcon(r.status)" class="shrink-0 text-[13px]" :class="statusTone(r.status)" />
+                    <span>{{ statusText[r.status] }}</span></template>
                     <template v-if="r.commit"><span class="font-mono text-[12px] text-ink">{{ r.commit }}</span><span class="truncate">{{ r.message }}</span><span class="shrink-0">· {{ ago(r.at) }}</span></template>
                     <span v-else class="truncate">{{ r.message }}</span>
                   </template>
@@ -282,7 +306,7 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
               </span>
               <Ico name="down" class="shrink-0 text-[14px] text-ink-2 transition-transform duration-200" :class="open === r.id && 'rotate-180'" />
             </button>
-            <button class="btn btn-quiet max-[560px]:px-2.5" title="Deploy now" :disabled="!!running || !can('settings.github')" @click="deploy(r)"><Ico name="upload" class="text-[14px]" /><span class="max-[560px]:hidden">Deploy now</span></button>
+            <button class="btn btn-quiet max-[560px]:px-2.5" title="Deploy now" :disabled="!!running || deploying(r) || !can('settings.github')" @click="deploy(r)"><Ico name="upload" class="text-[14px]" /><span class="max-[560px]:hidden">Deploy now</span></button>
             <Menu :items="items(r)" />
           </div>
 
@@ -369,7 +393,7 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
         <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <label class="block min-w-0">
             <span class="mb-1.5 block text-[12.5px] text-ink-2">Branch</span>
-            <Select v-model="draft.branch" :options="branchOptions" mono class="w-full" />
+            <input v-model.trim="draft.branch" class="field w-full font-mono" placeholder="main" spellcheck="false" autocapitalize="off" autocomplete="off" />
           </label>
           <label class="block min-w-0">
             <span class="mb-1.5 block text-[12.5px] text-ink-2">Name</span>
@@ -377,7 +401,7 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
           </label>
           <label class="block min-w-0">
             <span class="mb-1.5 block text-[12.5px] text-ink-2">Deploy into</span>
-            <Select v-model="draft.directory" :options="folderOptions" mono class="w-full" />
+            <input v-model.trim="draft.directory" class="field w-full font-mono" placeholder="/plugins" spellcheck="false" autocapitalize="off" autocomplete="off" />
           </label>
           <label class="block min-w-0">
             <span class="mb-1.5 block text-[12.5px] text-ink-2">Folder in the repo</span>
