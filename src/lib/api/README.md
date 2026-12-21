@@ -32,6 +32,9 @@ On a panel with no admin, the sign-in page asks for the setup code the API print
 - `content.ts`, `players.ts`, `settings.ts`, `prompts.ts`: Content, Players and Map, every Settings section, console prompts.
 - `admin-live.ts`: live state for admin pages, asked again every 15 seconds, or every 4 while something installs or moves.
 - `admin-audit.ts`: the audit log, filtered and paged by the API.
+- `admin-servers.ts`: one server in admin, its ports, databases, mounts, startup and moves. `admin-moves.ts` moves many, two at a time.
+- `admin-nodes.ts`: one node, its history, log, ports and waiting changes.
+- `admin-infra.ts`: locations, database hosts, mounts and backup storage, saved row by row.
 - `admin.ts`: the admin area. New calls go into `admin-<area>.ts`.
 - `../admin/areas/`: the admin pages of each area, read by the sidebar, the routes and search.
 - `setup.ts`: which first-run setup steps are done, for the wizard in `views/setup/`.

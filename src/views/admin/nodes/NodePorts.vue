@@ -150,92 +150,94 @@ const cols = '20px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,0.9fr)
 </script>
 
 <template>
-  <Panel flush>
-    <template #head>
-      <Seg v-model="show" :options="[{ id: 'all', label: 'All', count: n.allocations.total }, { id: 'free', label: 'Free', count: n.allocations.total - n.allocations.used }, { id: 'used', label: 'In use', count: n.allocations.used }]" />
-      <label class="field field-wrap w-full sm:w-52"><Ico name="search" class="text-[14px] text-ink-3" /><input v-model="q" placeholder="Port, alias, note or server" /></label>
-    </template>
-    <template #actions><button class="btn btn-primary" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></template>
+  <div>
+    <Panel flush>
+      <template #head>
+        <Seg v-model="show" :options="[{ id: 'all', label: 'All', count: n.allocations.total }, { id: 'free', label: 'Free', count: n.allocations.total - n.allocations.used }, { id: 'used', label: 'In use', count: n.allocations.used }]" />
+        <label class="field field-wrap w-full sm:w-52"><Ico name="search" class="text-[14px] text-ink-3" /><input v-model="q" placeholder="Port, alias, note or server" /></label>
+      </template>
+      <template #actions><button class="btn btn-primary" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></template>
 
-    <div v-if="chosen.length" class="flex flex-wrap items-center gap-1 border-b border-line px-4 py-1.5 text-[12.5px]">
-      <span class="num mr-2 font-medium">{{ chosen.length }} selected</span>
-      <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="edit(chosen)"><Ico name="edit" class="text-[13px]" />Edit</button>
-      <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" :disabled="chosen.every(busyPort)" @click="removing = chosen"><Ico name="trash" class="text-[13px]" />Remove</button>
-      <button class="btn ml-auto h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="clear">Clear</button>
-    </div>
-
-    <Empty v-if="!n.allocationList.length" title="No ports yet" body="Every server needs at least one. Add a range to get started."><button class="btn btn-quiet" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></Empty>
-    <Empty v-else-if="!groups.length" title="No ports match" body="Try another filter."><button class="btn btn-quiet" @click="((show = 'all'), (q = ''))">Show all</button></Empty>
-    <template v-else>
-      <div class="ahead items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-2" :style="{ '--cols': cols }"><span /><span>Ports</span><span>IP</span><span>Alias</span><span>In use</span><span /></div>
-      <div v-for="g in groups" :key="g.key" class="border-b border-line last:border-b-0">
-        <div class="prow grid items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[12.5px]" :style="{ '--cols': cols }">
-          <Check :model-value="all(g)" :indeterminate="any(g)" :aria-label="`Select ${rangeText(g)}`" @update:model-value="(v: boolean) => pick(g.ports, v)" />
-          <button class="flex min-w-0 items-center gap-2 text-left font-mono" :aria-expanded="open.includes(g.key)" @click="toggle(g.key)">
-            <Ico name="right" class="text-[13px] text-ink-3 transition-transform duration-200" :class="open.includes(g.key) && 'rotate-90'" /><span class="num truncate">{{ rangeText(g) }}</span>
-          </button>
-          <span class="truncate font-mono text-[12px] text-ink-2 max-md:hidden">{{ g.ip }}</span>
-          <span class="min-w-0 max-md:hidden"><span class="block truncate text-ink-2">{{ g.alias || 'None' }}</span><span v-if="g.dedicated" class="block text-[12px] text-ink-2">Dedicated</span></span>
-          <span class="max-md:hidden"><span class="num mb-1.5 block text-[11.5px] text-ink-2">{{ g.used }} of {{ g.ports.length }}</span><Meter :value="(g.used / g.ports.length) * 100" tone="bg-ink-2" /></span>
-          <Menu :items="menu(g)" />
-        </div>
-        <div v-if="open.includes(g.key)" class="px-4 pb-3 md:pl-[52px]">
-          <div class="overflow-hidden rounded-[var(--r-inner)] bg-ground shadow-[0_0_0_1px_var(--color-line)]">
-            <div v-for="p in some(g)" :key="p.id" class="flex min-h-9 items-center gap-3 border-b border-line px-3 py-1.5 text-[12.5px] last:border-b-0">
-              <Check :model-value="!!picked[p.id]" :aria-label="`Select ${p.port}`" @update:model-value="(v: boolean) => pick([p], v)" />
-              <span class="num w-12 shrink-0 font-mono">{{ p.port }}</span>
-              <span class="min-w-0 flex-1 truncate">
-                <button v-if="p.server && canAdmin('admin.servers')" class="max-w-full truncate font-medium hover:underline" @click="go(`admin/servers/${p.server.id}`)">{{ p.server.name }}</button>
-                <span v-else-if="p.server" class="font-medium">{{ p.server.name }}</span>
-                <span v-else-if="!p.reserved" class="text-ink-2">Free</span>
-                <span v-if="used(p)" class="text-ink-2">{{ p.server ? ', ' : '' }}{{ used(p) }}</span>
-              </span>
-              <span class="min-w-0 max-w-[45%] truncate text-ink-2">{{ p.note }}</span>
-              <button class="icon-btn size-7 shrink-0" title="Edit" @click="edit([p])"><Ico name="edit" class="text-[13px]" /></button>
-            </div>
-          </div>
-          <button v-if="g.ports.length > some(g).length" class="btn mt-2 h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="most[g.key] = (most[g.key] ?? 50) + 200">Show more, {{ g.ports.length - some(g).length }} left</button>
-        </div>
+      <div v-if="chosen.length" class="flex flex-wrap items-center gap-1 border-b border-line px-4 py-1.5 text-[12.5px]">
+        <span class="num mr-2 font-medium">{{ chosen.length }} selected</span>
+        <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="edit(chosen)"><Ico name="edit" class="text-[13px]" />Edit</button>
+        <button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" :disabled="chosen.every(busyPort)" @click="removing = chosen"><Ico name="trash" class="text-[13px]" />Remove</button>
+        <button class="btn ml-auto h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="clear">Clear</button>
       </div>
-    </template>
-    <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Players see the alias instead of the IP. Dedicated ports are only given out when an admin picks them.</span></template>
-  </Panel>
 
-  <Modal v-if="adding" title="Add ports" :width="480" @close="!busy && (adding = false)">
-    <form class="grid gap-4" @submit.prevent="save">
-      <Field label="IP they listen on" :error="ipBad ? 'Use an IP address like 203.0.113.10.' : errorFor('ip')"><input ref="first" v-model="add.ip" class="field h-9 w-full font-mono text-[12.5px]" placeholder="203.0.113.10" spellcheck="false" /></Field>
-      <Field label="Ports" :error="read.bad.length ? `Can't read ${read.bad.join(', ')}. Use 1024 to 65535, like 25565 or 25565-25600.` : read.total > MOST_PORTS ? `Add at most ${MOST_PORTS} at a time.` : errorFor('ports')" :hint="portHint"><input v-model="add.text" class="field h-9 w-full font-mono text-[12.5px]" placeholder="25565-25600, 27015" spellcheck="false" /></Field>
-      <Field label="Alias" :error="errorFor('alias')" hint="Optional. A domain name players see instead of the IP."><input v-model="add.alias" class="field h-9 w-full font-mono text-[12.5px]" placeholder="play.example.com" spellcheck="false" /></Field>
-      <Check v-model="add.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
-      <button class="hidden" />
-    </form>
-    <template #foot>
-      <button class="btn btn-quiet h-8" :disabled="busy" @click="adding = false">Cancel</button>
-      <button class="btn btn-primary ml-auto h-8" :disabled="!canAdd || busy" @click="save"><Spin v-if="busy" />Add ports</button>
-    </template>
-  </Modal>
+      <Empty v-if="!n.allocationList.length" title="No ports yet" body="Every server needs at least one. Add a range to get started."><button class="btn btn-quiet" @click="start"><Ico name="plus" class="text-[15px]" />Add ports</button></Empty>
+      <Empty v-else-if="!groups.length" title="No ports match" body="Try another filter."><button class="btn btn-quiet" @click="((show = 'all'), (q = ''))">Show all</button></Empty>
+      <template v-else>
+        <div class="ahead items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-2" :style="{ '--cols': cols }"><span /><span>Ports</span><span>IP</span><span>Alias</span><span>In use</span><span /></div>
+        <div v-for="g in groups" :key="g.key" class="border-b border-line last:border-b-0">
+          <div class="prow grid items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[12.5px]" :style="{ '--cols': cols }">
+            <Check :model-value="all(g)" :indeterminate="any(g)" :aria-label="`Select ${rangeText(g)}`" @update:model-value="(v: boolean) => pick(g.ports, v)" />
+            <button class="flex min-w-0 items-center gap-2 text-left font-mono" :aria-expanded="open.includes(g.key)" @click="toggle(g.key)">
+              <Ico name="right" class="text-[13px] text-ink-3 transition-transform duration-200" :class="open.includes(g.key) && 'rotate-90'" /><span class="num truncate">{{ rangeText(g) }}</span>
+            </button>
+            <span class="truncate font-mono text-[12px] text-ink-2 max-md:hidden">{{ g.ip }}</span>
+            <span class="min-w-0 max-md:hidden"><span class="block truncate text-ink-2">{{ g.alias || 'None' }}</span><span v-if="g.dedicated" class="block text-[12px] text-ink-2">Dedicated</span></span>
+            <span class="max-md:hidden"><span class="num mb-1.5 block text-[11.5px] text-ink-2">{{ g.used }} of {{ g.ports.length }}</span><Meter :value="(g.used / g.ports.length) * 100" tone="bg-ink-2" /></span>
+            <Menu :items="menu(g)" />
+          </div>
+          <div v-if="open.includes(g.key)" class="px-4 pb-3 md:pl-[52px]">
+            <div class="overflow-hidden rounded-[var(--r-inner)] bg-ground shadow-[0_0_0_1px_var(--color-line)]">
+              <div v-for="p in some(g)" :key="p.id" class="flex min-h-9 items-center gap-3 border-b border-line px-3 py-1.5 text-[12.5px] last:border-b-0">
+                <Check :model-value="!!picked[p.id]" :aria-label="`Select ${p.port}`" @update:model-value="(v: boolean) => pick([p], v)" />
+                <span class="num w-12 shrink-0 font-mono">{{ p.port }}</span>
+                <span class="min-w-0 flex-1 truncate">
+                  <button v-if="p.server && canAdmin('admin.servers')" class="max-w-full truncate font-medium hover:underline" @click="go(`admin/servers/${p.server.id}`)">{{ p.server.name }}</button>
+                  <span v-else-if="p.server" class="font-medium">{{ p.server.name }}</span>
+                  <span v-else-if="!p.reserved" class="text-ink-2">Free</span>
+                  <span v-if="used(p)" class="text-ink-2">{{ p.server ? ', ' : '' }}{{ used(p) }}</span>
+                </span>
+                <span class="min-w-0 max-w-[45%] truncate text-ink-2">{{ p.note }}</span>
+                <button class="icon-btn size-7 shrink-0" title="Edit" @click="edit([p])"><Ico name="edit" class="text-[13px]" /></button>
+              </div>
+            </div>
+            <button v-if="g.ports.length > some(g).length" class="btn mt-2 h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="most[g.key] = (most[g.key] ?? 50) + 200">Show more, {{ g.ports.length - some(g).length }} left</button>
+          </div>
+        </div>
+      </template>
+      <template #foot><span class="pl-2 text-[12px] leading-[17px] text-ink-2">Players see the alias instead of the IP. Dedicated ports are only given out when an admin picks them.</span></template>
+    </Panel>
 
-  <Modal v-if="editing" :title="editing.length === 1 ? `Edit port ${editing[0]!.port}` : `Edit ${editing.length} ports`" :body="mixed.alias || mixed.note ? 'They do not all have the same values now. What you leave alone stays as it is.' : undefined" @close="!busy && (editing = null)">
-    <form class="grid gap-4" @submit.prevent="saveEdit">
-      <Field label="Alias" :error="errorFor('alias')"><input v-model="e.alias" class="field h-9 w-full font-mono text-[12.5px]" :placeholder="mixed.alias && !wipe.alias ? 'Different ones' : 'play.example.com'" spellcheck="false" /></Field>
-      <Check v-if="mixed.alias && !e.alias" v-model="wipe.alias">Take the alias off all of them</Check>
-      <Field label="Note" :error="errorFor('note')"><input v-model="e.note" class="field h-9 w-full" maxlength="255" :placeholder="mixed.note && !wipe.note ? 'Different ones' : 'Only staff see this until a server gets it'" /></Field>
-      <Check v-if="mixed.note && !e.note" v-model="wipe.note">Take the note off all of them</Check>
-      <Check v-model="e.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
-      <button class="hidden" />
-    </form>
-    <template #foot>
-      <button class="btn btn-quiet h-8" :disabled="busy" @click="editing = null">Cancel</button>
-      <button class="btn btn-primary ml-auto h-8" :disabled="busy || !Object.keys(change).length" @click="saveEdit"><Spin v-if="busy" />Save</button>
-    </template>
-  </Modal>
+    <Modal v-if="adding" title="Add ports" :width="480" @close="!busy && (adding = false)">
+      <form class="grid gap-4" @submit.prevent="save">
+        <Field label="IP they listen on" :error="ipBad ? 'Use an IP address like 203.0.113.10.' : errorFor('ip')"><input ref="first" v-model="add.ip" class="field h-9 w-full font-mono text-[12.5px]" placeholder="203.0.113.10" spellcheck="false" /></Field>
+        <Field label="Ports" :error="read.bad.length ? `Can't read ${read.bad.join(', ')}. Use 1024 to 65535, like 25565 or 25565-25600.` : read.total > MOST_PORTS ? `Add at most ${MOST_PORTS} at a time.` : errorFor('ports')" :hint="portHint"><input v-model="add.text" class="field h-9 w-full font-mono text-[12.5px]" placeholder="25565-25600, 27015" spellcheck="false" /></Field>
+        <Field label="Alias" :error="errorFor('alias')" hint="Optional. A domain name players see instead of the IP."><input v-model="add.alias" class="field h-9 w-full font-mono text-[12.5px]" placeholder="play.example.com" spellcheck="false" /></Field>
+        <Check v-model="add.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
+        <button class="hidden" />
+      </form>
+      <template #foot>
+        <button class="btn btn-quiet h-8" :disabled="busy" @click="adding = false">Cancel</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!canAdd || busy" @click="save"><Spin v-if="busy" />Add ports</button>
+      </template>
+    </Modal>
 
-  <Modal v-if="removing" :title="free.length === 1 ? `Remove port ${free[0]!.port}?` : `Remove ${free.length} ports?`" :body="free.length < removing.length ? `${removing.length - free.length} of the ones you picked are in use and stay.` : 'No server uses them. You can add them again later.'" @close="!busy && (removing = null)">
-    <template #foot>
-      <button class="btn btn-quiet h-8" :disabled="busy" @click="removing = null">Cancel</button>
-      <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="busy || !free.length" @click="remove"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Removing' : 'Remove' }}</button>
-    </template>
-  </Modal>
+    <Modal v-if="editing" :title="editing.length === 1 ? `Edit port ${editing[0]!.port}` : `Edit ${editing.length} ports`" :body="mixed.alias || mixed.note ? 'They do not all have the same values now. What you leave alone stays as it is.' : undefined" @close="!busy && (editing = null)">
+      <form class="grid gap-4" @submit.prevent="saveEdit">
+        <Field label="Alias" :error="errorFor('alias')"><input v-model="e.alias" class="field h-9 w-full font-mono text-[12.5px]" :placeholder="mixed.alias && !wipe.alias ? 'Different ones' : 'play.example.com'" spellcheck="false" /></Field>
+        <Check v-if="mixed.alias && !e.alias" v-model="wipe.alias">Take the alias off all of them</Check>
+        <Field label="Note" :error="errorFor('note')"><input v-model="e.note" class="field h-9 w-full" maxlength="255" :placeholder="mixed.note && !wipe.note ? 'Different ones' : 'Only staff see this until a server gets it'" /></Field>
+        <Check v-if="mixed.note && !e.note" v-model="wipe.note">Take the note off all of them</Check>
+        <Check v-model="e.dedicated" hint="New servers never get them on their own.">Only for servers an admin picks</Check>
+        <button class="hidden" />
+      </form>
+      <template #foot>
+        <button class="btn btn-quiet h-8" :disabled="busy" @click="editing = null">Cancel</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="busy || !Object.keys(change).length" @click="saveEdit"><Spin v-if="busy" />Save</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="removing" :title="free.length === 1 ? `Remove port ${free[0]!.port}?` : `Remove ${free.length} ports?`" :body="free.length < removing.length ? `${removing.length - free.length} of the ones you picked are in use and stay.` : 'No server uses them. You can add them again later.'" @close="!busy && (removing = null)">
+      <template #foot>
+        <button class="btn btn-quiet h-8" :disabled="busy" @click="removing = null">Cancel</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="busy || !free.length" @click="remove"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Removing' : 'Remove' }}</button>
+      </template>
+    </Modal>
+  </div>
 </template>
 
 <style scoped>
