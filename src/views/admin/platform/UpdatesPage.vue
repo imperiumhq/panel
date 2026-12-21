@@ -121,6 +121,11 @@ const reload = () => location.reload()
             </template>
           </div>
 
+          <p v-if="d.withdrawn" class="mb-4 flex items-start gap-2 border-b border-line pb-4 text-[13px] leading-[19px]">
+            <Ico name="warning" class="mt-px shrink-0 text-[15px] text-warn" />
+            <span class="min-w-0 break-words">{{ d.installed }} was withdrawn: {{ d.withdrawn }} {{ latest ? `Update to ${latest.version} soon.` : '' }}</span>
+          </p>
+
           <template v-if="latest">
             <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
               <div class="min-w-0 flex-1 basis-[260px]">
@@ -147,7 +152,7 @@ const reload = () => location.reload()
           </template>
           <p v-else class="flex items-start gap-2 text-[13px] leading-[19px]">
             <Ico :name="d.checks.checkedAt && !d.checks.error ? 'check' : 'info'" class="mt-px shrink-0 text-[15px]" :class="d.checks.checkedAt && !d.checks.error ? 'text-good' : 'text-ink-2'" />
-            {{ d.checks.checkedAt ? `${d.installed} is the newest version for you.` : d.checks.enabled ? 'No check has finished yet.' : 'Checking for updates is off, so this page does not know about new versions.' }}
+            {{ d.checks.checkedAt ? (d.withdrawn ? 'Nothing newer is out yet.' : `${d.installed} is the newest version for you.`) : d.checks.enabled ? 'No check has finished yet.' : 'Checking for updates is off, so this page does not know about new versions.' }}
           </p>
         </template>
       </Panel>
