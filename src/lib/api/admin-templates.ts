@@ -49,6 +49,7 @@ export const storeApi = {
   token: (token: string | null) => api.put<StoreView>('/admin/store/token', { token }),
   eggs: (q: { q?: string; repo?: string; offset?: number }) => api.get<StoreEggs>('/admin/store/eggs', q),
   egg: (id: string) => api.get<StoreEggDetail>(`/admin/store/eggs/${enc(id)}`),
+  compare: (id: string, template: string) => api.get<TemplateMatch>(`/admin/store/eggs/${enc(id)}/compare/${enc(template)}`),
   install: (id: string, b: { sha: string; name?: string; game?: string; software?: string; replace?: string; keep?: TemplatePart[]; apply?: boolean }) => api.post<{ id: string; applied: number; queued: number }>(`/admin/store/eggs/${enc(id)}/install`, b),
 }
 
