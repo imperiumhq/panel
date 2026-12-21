@@ -13,10 +13,11 @@ export const templatePages: AdminPage[] = [
     n: 'Templates',
     i: 'tools',
     group: 'servers',
-    perm: 'admin.templates',
+    perm: 'admin.templates.read',
+    needs: (id) => (id === 'import' || id === 'new' ? 'admin.templates.edit' : undefined),
     page: list,
     open: (id) => (id === 'import' ? add : one),
     title: (id) => (id === 'import' ? 'Import eggs' : id === 'new' ? 'New template' : templateOf(id)?.name),
   },
-  { id: 'store', n: 'Template store', i: 'store', group: 'servers', perm: 'admin.templates', page: store, open: () => egg, title: () => 'Template' },
+  { id: 'store', n: 'Template store', i: 'store', group: 'servers', perm: 'admin.templates.read', page: store, open: () => egg, title: () => 'Template' },
 ]

@@ -5,7 +5,9 @@ import { currentItem, section, sub } from '../../lib/admin/nav'
 import { pageFor, type Loader } from '../../lib/admin/areas'
 import { usePageTransition } from '../../lib/motion'
 import { adminState, canAdmin } from '../../lib/api/admin'
+import { rightsIn, type AdminPermission } from '../../lib/api/contract'
 import { brand } from '../../lib/brand'
+import Ico from '../../components/Ico.vue'
 import NotLive from '../../shell/admin/ui/NotLive.vue'
 import SkelTable from '../../shell/admin/ui/SkelTable.vue'
 import SkelHead from '../../shell/admin/ui/SkelHead.vue'
@@ -46,7 +48,13 @@ const crumbs = computed(() => {
 })
 
 const pt = usePageTransition({ scroll: true })
-const blocked = computed(() => !missing.value && !canAdmin(((section.value ? currentItem.value.perm : 'admin.overview') ?? 'admin') as never))
+const area = computed(() => (section.value ? currentItem.value.perm : 'admin.overview') ?? 'admin')
+const needed = computed(() => (sub.value && entry.value?.needs?.(sub.value)) || area.value)
+const blocked = computed(() => !missing.value && !canAdmin(needed.value as AdminPermission))
+const looking = computed(() => {
+  const own = area.value.endsWith('.read') ? rightsIn(area.value.slice(0, -5)).filter((r) => r !== area.value) : []
+  return own.length > 0 && !own.some((r) => canAdmin(r))
+})
 
 watch(
   () => [name.value, detail.value],
@@ -57,6 +65,7 @@ watch(
 
 <template>
   <AdminShell :crumbs="crumbs">
+    <p v-if="adminState.loaded && !missing && !blocked && looking" class="flex items-center gap-2 pt-5 text-[12.5px] text-ink-2"><Ico name="eye" class="shrink-0 text-[13px]" />Your role can look at this page, not change it.</p>
     <Transition v-bind="pt">
       <div v-if="!adminState.loaded" key="loading" class="pt-9"><SkelHead /><SkelTable /></div>
       <NotLive v-else-if="blocked" :key="`no-${section}`" :title="currentItem.n" heading="Not part of your role" body="Ask an admin to add this area to your role under Admin, Roles." />

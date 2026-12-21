@@ -11,14 +11,14 @@ let going: Promise<void> | null = null
 
 async function read() {
   const jobs: Promise<unknown>[] = []
-  if (canAdmin('admin.servers'))
+  if (canAdmin('admin.servers.read'))
     jobs.push(
       adminApi.live().then((live) => {
         applyLive(servers, live)
         if (!adminState.filling && isStale(servers, live)) return loadServers()
       }),
     )
-  if (canAdmin('admin.nodes')) jobs.push(loadNodes())
+  if (canAdmin('admin.nodes.read')) jobs.push(loadNodes())
   if (canAdmin('admin.overview') && section.value === '') jobs.push(loadOverview())
   await Promise.allSettled(jobs)
 }

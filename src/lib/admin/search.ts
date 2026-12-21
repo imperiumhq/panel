@@ -18,12 +18,12 @@ add('pages', () =>
 )
 
 add('new', () => [
-  ...(canAdmin('admin.servers') ? [{ id: 'an-server', group: 'Actions', label: 'Create a server', icon: 'plus' as const, run: () => go('admin/servers/new') }] : []),
-  ...(canAdmin('admin.nodes') ? [{ id: 'an-node', group: 'Actions', label: 'Add a node', icon: 'server' as const, run: () => go('admin/nodes/new') }] : []),
+  ...(canAdmin('admin.servers.create') ? [{ id: 'an-server', group: 'Actions', label: 'Create a server', icon: 'plus' as const, run: () => go('admin/servers/new') }] : []),
+  ...(canAdmin('admin.nodes.edit') ? [{ id: 'an-node', group: 'Actions', label: 'Add a node', icon: 'server' as const, run: () => go('admin/nodes/new') }] : []),
   { id: 'an-home', group: 'Actions', label: 'Back to my servers', icon: 'home' as const, run: () => go('home') },
 ])
 
-add('settings', () => (canAdmin('admin.settings') ? settings.list((e) => e.area === 'admin').map((e) => ({ id: `as-${e.id}`, group: 'Settings', label: e.title, hint: e.hint, icon: e.icon, run: () => go(e.id === 'general' ? 'admin/settings' : `admin/settings/${e.id}`) })) : []), true)
+add('settings', () => (canAdmin('admin.settings.read') ? settings.list((e) => e.area === 'admin').map((e) => ({ id: `as-${e.id}`, group: 'Settings', label: e.title, hint: e.hint, icon: e.icon, run: () => go(e.id === 'general' ? 'admin/settings' : `admin/settings/${e.id}`) })) : []), true)
 
 add('servers', () => servers.map((s) => ({ id: `av-${s.id}`, group: 'Servers', label: s.name, hint: [s.ownerName, serverText[s.status]].filter(Boolean).join(' · '), words: `${s.id} ${s.uuid} ${s.address ?? ''} ${s.nodeName ?? ''}`, game: s.game, loader: s.software, dot: serverDot[s.status], plain: true, run: () => go(`admin/servers/${s.id}`) })), true)
 add('users', () => users.map((u) => ({ id: `au-${u.id}`, group: 'People', label: u.name, hint: u.email, words: u.display, icon: 'users' as const, run: () => go(`admin/users/${u.id}`) })), true)

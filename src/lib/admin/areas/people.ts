@@ -10,7 +10,7 @@ export const peoplePages: AdminPage[] = [
     n: 'Users',
     i: 'users',
     group: 'people',
-    perm: 'admin.users',
+    perm: 'admin.users.read',
     count: () => users.length,
     page: list,
     open: () => one,

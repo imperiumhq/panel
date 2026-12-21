@@ -65,10 +65,10 @@ const about = computed(() => {
 const recent = computed(() => (ov.value?.audit ?? []).map(toAudit).filter((a) => !a.system).slice(0, 7))
 
 const quick = computed(() => actions.filter((q) => canAdmin(q.perm)))
-const actions: { n: string; d: string; i: IconRole; perm: 'admin.nodes' | 'admin.servers' | 'admin.users'; run: () => void }[] = [
-  { n: 'Add a node', d: 'One command on a fresh machine', i: 'server', perm: 'admin.nodes', run: () => go('admin/nodes/new') },
-  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', perm: 'admin.servers', run: () => go('admin/servers/new') },
-  { n: 'Invite someone', d: 'Users, support or admins', i: 'invite', perm: 'admin.users', run: () => goWith('admin/users', { invite: true }) },
+const actions: { n: string; d: string; i: IconRole; perm: 'admin.nodes.edit' | 'admin.servers.create' | 'admin.users.edit'; run: () => void }[] = [
+  { n: 'Add a node', d: 'One command on a fresh machine', i: 'server', perm: 'admin.nodes.edit', run: () => go('admin/nodes/new') },
+  { n: 'Create a server', d: 'For anyone, on any node', i: 'plus', perm: 'admin.servers.create', run: () => go('admin/servers/new') },
+  { n: 'Invite someone', d: 'Users, support or admins', i: 'invite', perm: 'admin.users.edit', run: () => goWith('admin/users', { invite: true }) },
 ]
 
 const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server', backup: 'backups', disk: 'disk', update: 'update', ports: 'network', mail: 'mail' }
@@ -77,8 +77,8 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
 <template>
   <div>
     <PageHead title="Overview" :body="about">
-      <button v-if="canAdmin('admin.nodes')" class="btn btn-quiet" @click="go('admin/nodes/new')"><Ico name="server" class="text-[15px]" />Add node</button>
-      <button v-if="canAdmin('admin.servers')" class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
+      <button v-if="canAdmin('admin.nodes.edit')" class="btn btn-quiet" @click="go('admin/nodes/new')"><Ico name="server" class="text-[15px]" />Add node</button>
+      <button v-if="canAdmin('admin.servers.create')" class="btn btn-primary" @click="go('admin/servers/new')"><Ico name="plus" class="text-[15px]" />Create server</button>
     </PageHead>
 
     <div v-if="!ov && adminState.error" class="sheet flow-root">
@@ -133,7 +133,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
             <template #head>
               <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Nodes</h2>
             </template>
-            <template #actions><button v-if="canAdmin('admin.nodes')" class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/nodes')">All nodes<Ico name="right" class="text-[13px]" /></button></template>
+            <template #actions><button v-if="canAdmin('admin.nodes.read')" class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" @click="go('admin/nodes')">All nodes<Ico name="right" class="text-[13px]" /></button></template>
             <div class="hidden grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))_44px] items-center gap-5 border-b border-line px-4 py-2 text-[12px] text-ink-3 md:grid">
               <span>Node</span><span>Memory given out</span><span>Disk given out</span><span class="text-right">Servers</span>
             </div>
@@ -141,7 +141,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
               v-for="n in nodes"
               :key="n.id"
               class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3 border-b border-line px-4 py-3 text-left last:border-b-0 hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)] md:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))_44px]"
-              :disabled="!canAdmin('admin.nodes')"
+              :disabled="!canAdmin('admin.nodes.read')"
               @click="go(`admin/nodes/${n.id}`)"
             >
               <span class="flex min-w-0 items-center gap-3">
@@ -200,7 +200,7 @@ const problemIcon: Record<string, IconRole> = { crash: 'warning', node: 'server'
           <div class="grid h-max gap-4">
             <Panel title="Servers by status" flush>
               <div class="divide-y divide-line">
-                <button v-for="b in byStatus" :key="b.s" class="flex h-10 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" :disabled="!canAdmin('admin.servers')" @click="goWith('admin/servers', { status: b.s })">
+                <button v-for="b in byStatus" :key="b.s" class="flex h-10 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" :disabled="!canAdmin('admin.servers.read')" @click="goWith('admin/servers', { status: b.s })">
                   <StateIcon :tone="serverDot[b.s]" />
                   <span class="flex-1">{{ serverText[b.s] }}</span>
                   <span class="num text-ink-2">{{ b.n }}</span>

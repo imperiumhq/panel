@@ -9,6 +9,7 @@ export type AdminPage = {
   i: IconRole
   group: 'overview' | 'infra' | 'servers' | 'people' | 'platform'
   perm?: string
+  needs?: (id: string) => string | undefined
   to?: string
   soon?: boolean
   count?: () => number | undefined
