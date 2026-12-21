@@ -3,7 +3,7 @@ import { promptSettings } from '../lib/prompts'
 import Check from '../shell/ui/Check.vue'
 import { Icon } from '@iconify/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { iconMap } from '../lib/icon-data'
+import { loadPack, packs } from '../lib/icon-data'
 import { applyPreset, defaults, options, presets, randomize, tweaks, type Tweaks } from '../lib/tweaks'
 import { toast } from '../lib/toast'
 import { toastPlaces, toastPrefs, toastStyles } from '../lib/toastprefs'
@@ -143,6 +143,7 @@ const showAccent = computed(() => canChange('accent') && (!q.value.trim() || hit
 const isOpen = (title: string) => (q.value.trim() ? true : openSec.value === title)
 
 watch(canCustomize, (v) => !v && (open.value = false))
+watch(open, (v) => v && options.icons.forEach((n) => loadPack(n).catch(() => {})), { immediate: true })
 watch(open, (v) => {
   if (v) setTimeout(() => search.value?.focus({ preventScroll: true }), 60)
   else q.value = ''
@@ -377,7 +378,7 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
                       @click="set('icons', v)"
                     >
                       <span class="flex gap-1.5 text-[15px]">
-                        <Icon v-for="ic in previewIcons" :key="ic" :icon="iconMap[v][ic]" class="ico" />
+                        <template v-for="ic in previewIcons" :key="ic"><Icon v-if="packs[v]?.[ic]" :icon="packs[v][ic]" class="ico" /><i v-else class="block size-[1em]" /></template>
                       </span>
                       <span>{{ label(v) }}</span>
                     </button>

@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { Icon, addCollection } from '@iconify/vue'
+import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
-import { collections, iconMap } from '../lib/icon-data'
-import { tweaks } from '../lib/tweaks'
+import { shownPack, type IconRole as Role } from '../lib/icon-data'
 
-for (const c of collections) addCollection(c)
-
-export type IconRole = keyof (typeof iconMap)['lucide']
+export type IconRole = Role
 
 const props = defineProps<{ name: IconRole }>()
-const id = computed(() => iconMap[tweaks.icons][props.name])
+const id = computed(() => shownPack.value[props.name] ?? '')
 </script>
 
 <template>

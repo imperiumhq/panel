@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { getIcons } from '@iconify/utils'
 
 const roles = {
@@ -175,7 +175,6 @@ const load = (p) => (sets[p] ??= p === 'reicon' ? reicon() : JSON.parse(readFile
 const has = (set, n) => !!(set.icons[n] || set.aliases?.[n])
 
 const map = {}
-const used = {}
 const missing = []
 for (const [lib, { prefix, suffix, fa: isFa, fallback }] of Object.entries(libs)) {
   const set = load(prefix)
@@ -186,7 +185,6 @@ for (const [lib, { prefix, suffix, fa: isFa, fallback }] of Object.entries(libs)
       const p = has(set, n) ? prefix : fallback && has(load(fallback), n) ? fallback : null
       if (!p) { missing.push(`${lib}:${role}`); continue }
       map[lib][role] = `${p}:${n}`
-      ;(used[p] ??= new Set()).add(n)
       continue
     }
     let hit = lib === 'reicon' && re[role] && has(set, re[role]) ? re[role] : cands.map((c) => c + suffix).find((n) => has(set, n))
@@ -197,14 +195,22 @@ for (const [lib, { prefix, suffix, fa: isFa, fallback }] of Object.entries(libs)
     }
     if (!hit) { missing.push(`${lib}:${role}`); continue }
     map[lib][role] = `${prefix}:${hit}`
-    ;(used[prefix] ??= new Set()).add(hit)
   }
 }
 
-const collections = Object.entries(used).map(([p, names]) => getIcons(load(p), [...names]))
-writeFileSync(
-  new URL('../src/lib/icon-data.ts', import.meta.url),
-  `import type { IconifyJSON } from '@iconify/vue'\n\nexport const iconMap = ${JSON.stringify(map)} as const\n\nexport const collections = ${JSON.stringify(collections)} as unknown as IconifyJSON[]\n`,
-)
+const dir = new URL('../src/lib/icons/', import.meta.url)
+mkdirSync(dir, { recursive: true })
+for (const [lib, roleMap] of Object.entries(map)) {
+  const names = {}
+  for (const id of Object.values(roleMap)) {
+    const [p, n] = id.split(':')
+    ;(names[p] ??= new Set()).add(n)
+  }
+  const collections = Object.entries(names).map(([p, n]) => getIcons(load(p), [...n]))
+  writeFileSync(
+    new URL(`${lib}.ts`, dir),
+    `import type { IconifyJSON } from '@iconify/vue'\n\nexport const map = ${JSON.stringify(roleMap)} as const\n\nexport const collections = ${JSON.stringify(collections)} as unknown as IconifyJSON[]\n`,
+  )
+}
 console.log('missing', missing)
 for (const l of Object.keys(map)) console.log(l, Object.values(map[l]).map((v) => v.split(':')[1]).join(' '))
