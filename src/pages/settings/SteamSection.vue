@@ -7,8 +7,7 @@ import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
 import { current, currentId } from '../../lib/app/data'
-import { onBack } from '../../lib/api/health'
-import { power } from '../../lib/runtime'
+import { onBack, restartNow } from '../../lib/api/health'
 import { gsltShape, steamApps } from '../../lib/steam'
 import { toast } from '../../lib/toast'
 import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret } from '../../lib/api/settings'
@@ -67,7 +66,7 @@ async function saveToken() {
   try {
     const r = await setSecret('gslt', token.value.trim())
     token.value = ''
-    toast({ title: 'Login token saved', body: r.variable ? `Saved to ${r.variable}. It is used from the next restart` : 'Saved. This template has no token variable, so set it in the startup command if the game needs it', action: { label: 'Restart', run: () => power('restart') } }, 6000)
+    toast({ title: 'Login token saved', body: r.variable ? `Saved to ${r.variable}. It is used from the next restart` : 'Saved. This template has no token variable, so set it in the startup command if the game needs it', action: restartNow() }, 6000)
   } catch (e) {
     tokenErr.value = errorText(e)
   } finally {

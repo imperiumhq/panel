@@ -5,7 +5,8 @@ import Line from '../components/skel/Line.vue'
 import Loaded from '../components/skel/Loaded.vue'
 import AddonDrawer from '../components/AddonDrawer.vue'
 import Empty from '../components/ui/Empty.vue'
-import { power } from '../lib/runtime'
+import { onBack, restartNow } from '../lib/api/health'
+import { can } from '../lib/api/settings'
 import { toast } from '../lib/toast'
 import { computed, ref, watch } from 'vue'
 import AddonIcon from '../components/ui/AddonIcon.vue'
@@ -47,11 +48,13 @@ const allTags = computed(() => {
 })
 
 const ck = computed(() => addonKind(props.kind))
-const locked = computed(() => !canInstall(props.kind, current().loader))
+const wrong = computed(() => !canInstall(props.kind, current().loader))
+const locked = computed(() => wrong.value || !can('content.install'))
 const software = computed(() => current().loader.charAt(0).toUpperCase() + current().loader.slice(1))
 const liveError = computed(() => liveInstalled.error[ck.value])
 const isOff = (a: Addon) => liveInstalled.links[a.id]?.enabled === false
 const refresh = () => loadInstalled(server, ck.value, list.value)
+onBack(refresh)
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The panel saved nothing. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
 const installed = computed(() => list.value.filter((a) => a.installed))
@@ -134,7 +137,7 @@ async function act(a: Addon, what: 'install' | 'update', version = a.latest, qui
       if (r.missing.length && !quiet) toast({ title: `${a.name} needs ${r.missing.length} more`, body: 'Some of what it needs could not be found for this server. Check its page for what to add.', tone: 'info' }, 6000)
     }
     await refresh()
-    if (!quiet) toast({ title: `${what === 'install' ? 'Installed' : 'Updated'} ${a.name} ${name}`.trim(), body: 'It loads on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
+    if (!quiet) toast({ title: `${what === 'install' ? 'Installed' : 'Updated'} ${a.name} ${name}`.trim(), body: 'It loads on the next restart.', action: restartNow() })
     return true
   } catch (e) {
     if (!quiet) fail(e, `Could not ${what} ${a.name}`)
@@ -148,7 +151,7 @@ async function updateAll() {
   const list = [...outdated.value]
   let ok = 0
   for (const a of list) if (await act(a, 'update', a.latest, true)) ok++
-  if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: { label: 'Restart now', run: () => power('restart') } })
+  if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: restartNow() })
   else toast({ title: `Updated ${ok} of ${list.length} ${noun.value}s`, body: 'The rest could not be updated. Try them one by one to see why.', tone: 'bad' }, 5200)
 }
 
@@ -236,7 +239,7 @@ async function setEnabled(a: Addon, on: boolean) {
     </aside>
 
     <div class="min-w-0">
-      <div v-if="locked" class="sheet mb-4 flex items-center gap-3 px-4 py-3 text-[13px]">
+      <div v-if="wrong" class="sheet mb-4 flex items-center gap-3 px-4 py-3 text-[13px]">
         <span class="flex -space-x-1.5"><template v-if="kind === 'mods'"><LoaderIcon name="fabric" :size="26" /><LoaderIcon name="neoforge" :size="26" /></template><LoaderIcon v-else name="paper" :size="26" /></span>
         <span class="text-ink-2">{{ kind === 'mods' ? 'Mods need Fabric or NeoForge.' : 'Plugins need Paper, Purpur or a proxy.' }} This server runs {{ software }}, so you can browse but not install yet.</span>
         <button class="ml-auto whitespace-nowrap font-medium text-accent hover:underline" @click="go('Content', 'Versions')">Switch software</button>
@@ -326,10 +329,10 @@ async function setEnabled(a: Addon, on: boolean) {
               <template v-else-if="a.installed">
                 <template v-if="tab === 'installed'">
                   <span class="num text-[12px] text-ink-3">{{ a.installed }}</span>
-                  <Toggle :model-value="!isOff(a)" @update:model-value="(v: boolean) => setEnabled(a, v)" />
-                  <button class="icon-btn" title="Remove" @click="remove(a)"><Ico name="trash" class="text-[15px]" /></button>
+                  <Toggle :model-value="!isOff(a)" :disabled="!can('content.install')" :aria-label="`${a.name} on`" @update:model-value="(v: boolean) => setEnabled(a, v)" />
+                  <button class="icon-btn" title="Remove" :aria-label="`Remove ${a.name}`" :disabled="!can('content.remove')" @click="remove(a)"><Ico name="trash" class="text-[15px]" /></button>
                 </template>
-                <button v-else-if="a.installed !== a.latest" class="btn btn-quiet h-8" @click="act(a, 'update')">
+                <button v-else-if="a.installed !== a.latest" class="btn btn-quiet h-8" :disabled="!can('content.install')" @click="act(a, 'update')">
                   <span class="num">{{ a.installed }} <span class="text-ink-3">→</span> {{ a.latest }}</span>
                 </button>
                 <span v-else class="flex h-8 items-center gap-1.5 px-2 text-[12.5px] font-medium text-good"><Ico name="check" class="text-[14px]" />Installed</span>
@@ -349,7 +352,7 @@ async function setEnabled(a: Addon, on: boolean) {
         <Empty
           v-else-if="!shown.length"
           :title="tab === 'updates' ? `Every ${noun} is up to date` : tab === 'installed' ? `No ${noun}s yet` : `No ${noun}s match`"
-          :body="tab === 'updates' ? 'We check every hour and tell you here when something new is out.' : tab === 'installed' ? `Find one in Browse and install it in a click.` : 'Try another word, or clear the categories.'"
+          :body="tab === 'updates' ? 'Check again whenever you like.' : tab === 'installed' ? `Find one in Browse and install it in a click.` : 'Try another word, or clear the categories.'"
         >
           <button v-if="tab !== 'browse'" class="btn btn-quiet" @click="tab = 'browse'"><Ico name="search" class="text-[15px]" />Browse {{ noun }}s</button>
           <button v-else-if="tags.size || query" class="btn btn-quiet" @click="((tags = new Set()), (query = ''))">Clear filters</button>

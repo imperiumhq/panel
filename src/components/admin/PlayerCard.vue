@@ -14,7 +14,7 @@ import { addNote, isBanned, loadDetail, meta, removeNote, run, serverFor, setWat
 const props = defineProps<{ state: AdminState; player: GPlayer; point?: { u: number; v: number } | null; world?: McWorld; closable?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-const needs: Partial<Record<string, string>> = { message: 'players.message', warn: 'players.message', kick: 'players.kick', ban: 'players.ban', unban: 'players.ban' }
+const needs: Partial<Record<string, string>> = { message: 'players.message', warn: 'players.message', mute: 'players.message', unmute: 'players.message', teleport: 'map.teleport', kick: 'players.kick', ban: 'players.ban', unban: 'players.ban' }
 const acts = computed(() => actionsFor(props.state.game).filter((a) => can(needs[a.id] ?? 'players.in-game')))
 const quick = computed(() => acts.value.filter((a) => ['message', 'kick', 'ban'].includes(a.id)))
 const open = ref<ActionDef | null>(null)

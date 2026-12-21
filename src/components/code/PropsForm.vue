@@ -65,7 +65,7 @@ const slots = computed(() => val('max-players'))
               <template v-else>{{ meta[k].hint || k }}</template>
             </span>
           </span>
-          <button v-if="val(k) !== was(k)" class="icon-btn size-7 opacity-0 transition-opacity group-hover:opacity-100" title="Put it back" @click="set(k, was(k))">
+          <button v-if="val(k) !== was(k)" class="icon-btn size-7" title="Put it back" @click="set(k, was(k))">
             <Ico name="undo" class="text-[14px]" />
           </button>
           <Toggle v-if="meta[k].kind === 'bool'" :model-value="val(k) === 'true'" @update:model-value="(v: boolean) => set(k, String(v))" />

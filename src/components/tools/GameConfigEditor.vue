@@ -5,8 +5,9 @@ import Panel from '../ui/Panel.vue'
 import Select from '../ui/Select.vue'
 import Toggle from '../ui/Toggle.vue'
 import Password from '../../shell/ui/Password.vue'
+import { openLater } from '../../lib/docs'
 import { go } from '../../lib/nav'
-import { power } from '../../lib/runtime'
+import { onBack, restartNow } from '../../lib/api/health'
 import { gmodConfig, type ConfigField } from '../../lib/steam'
 import { toast } from '../../lib/toast'
 import { can, errorText, loadSecrets, secretOf, setSecret } from '../../lib/api/settings'
@@ -48,7 +49,8 @@ const bad = computed(() => new Set(invalid.value.map((f) => f.key)))
 
 const err = ref('')
 const loaded = ref(false)
-onMounted(async () => {
+async function load() {
+  err.value = ''
   try {
     const [text] = await Promise.all([readCfg(), loadSecrets()])
     for (const f of fields) {
@@ -66,7 +68,9 @@ onMounted(async () => {
   } catch (e) {
     err.value = errorText(e)
   }
-})
+}
+onMounted(load)
+onBack(() => !loaded.value && load())
 
 async function saveLive() {
   saving.value = true
@@ -86,7 +90,7 @@ async function saveLive() {
     }
     for (const f of list) f.value = f.type === 'password' ? (draft[f.key] ? 'set' : '') : draft[f.key]!
     discard()
-    toast({ title: `Saved ${list.length} setting${list.length === 1 ? '' : 's'}`, body: 'They take effect after a restart', action: { label: 'Restart', run: () => power('restart') } }, 6000)
+    toast({ title: `Saved ${list.length} setting${list.length === 1 ? '' : 's'}`, body: 'They take effect after a restart', action: restartNow() }, 6000)
   } catch (e) {
     err.value = errorText(e)
   } finally {
@@ -113,10 +117,11 @@ const sel = (f: ConfigField) => f.options ?? []
       <span class="break-all font-mono text-[12px] text-ink-2">{{ gmodConfig.file }}</span>
     </template>
     <template #actions>
-      <button class="btn btn-quiet" @click="go('Files')"><Ico name="filecode" class="text-[14px]" />Open file</button>
+      <button class="btn btn-quiet" @click="(openLater(server, gmodConfig.file), go('Files'))"><Ico name="filecode" class="text-[14px]" />Open file</button>
     </template>
 
-    <p v-if="!loaded && !err" class="px-4 py-3.5 text-[13px] text-ink-2">Reading the config file…</p>
+    <p v-if="!loaded && !err" class="px-4 py-3.5 text-[13px] text-ink-2">Reading the config file</p>
+    <p v-else-if="!loaded" class="flex flex-wrap items-center gap-2 px-4 py-3.5 text-[13px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ err }}</span><button class="btn btn-quiet h-8" @click="load">Try again</button></p>
     <section v-for="(g, gi) in loaded ? groups : []" :key="g.name" :class="gi ? 'border-t border-line' : ''">
       <h3 class="px-4 pb-1 pt-4 text-[13px] font-semibold tracking-[-0.01em]">{{ g.name }}</h3>
       <div class="divide-y divide-line">
@@ -158,7 +163,7 @@ const sel = (f: ConfigField) => f.options ?? []
         {{ changed.length ? `${changed.length} unsaved change${changed.length === 1 ? '' : 's'}` : 'Saved changes apply after a restart' }}
       </span>
       <button v-if="changed.length" class="btn btn-quiet ml-auto" :disabled="saving" @click="discard">Discard</button>
-      <span v-if="err" class="flex items-center gap-1.5 px-1 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ err }}</span>
+      <span v-if="err && loaded" class="flex items-center gap-1.5 px-1 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ err }}</span>
       <button class="btn btn-primary" :class="!changed.length && 'ml-auto'" :disabled="saving || !changed.length || !!invalid.length || !can('files.write')" @click="save">
         <span v-if="saving" class="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
         {{ saving ? 'Saving' : 'Save' }}
