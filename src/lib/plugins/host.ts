@@ -23,6 +23,7 @@ import {
   areas,
   clientCapabilities,
   isFn,
+  isPending,
   limits,
   localMethods,
   panelEvents,
@@ -34,10 +35,12 @@ import {
   slotArea,
   validLocalId,
   widgetSlots,
+  workMethods,
   type ActionContext,
   type Area,
   type ConfirmInput,
   promptProblem,
+  readLink,
   readPrompt,
   type PromptInput,
   type Fn,
@@ -51,6 +54,7 @@ import {
   type RpcMethod,
   type ServerInfo,
   type ServerRef,
+  type FileTask,
   type Tokens,
 } from './sdk/protocol'
 import type { Imperium, Off, Render } from './sdk/types'
@@ -234,6 +238,7 @@ export async function runAction(entry: ActionEntry, ctx: Omit<ActionContext, 'pl
 export type DialogEntry =
   | { id: number; plugin: string; kind: 'confirm'; o: ConfirmInput; done: (v: boolean) => void }
   | { id: number; plugin: string; kind: 'prompt'; o: PromptInput; done: (v: string | null) => void }
+  | { id: number; plugin: string; kind: 'link'; o: { title: string; body: string; host: string; url: string }; done: (v: boolean) => void }
 export const confirms = reactive<DialogEntry[]>([])
 let confirmSeq = 0
 
@@ -263,6 +268,62 @@ function promptFor(rt: Runtime, raw: unknown) {
   const o = readPrompt(raw)
   if (typeof o === 'string') throw new PluginError('invalid', o)
   return openDialog<string | null>(rt, (id, done) => ({ id, plugin: rt.info.name, kind: 'prompt', o, done }))
+}
+
+const hostIn = (list: readonly string[], host: string) => list.some((d) => (d.startsWith('*.') ? host.endsWith(d.slice(1)) && host.length > d.length - 1 : host === d))
+
+function newTab(url: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  a.click()
+}
+
+async function openLink(rt: Runtime, raw: unknown, from: Channel) {
+  const u = readLink(obj(raw).url)
+  if (!u) throw new PluginError('invalid', 'url must be a full http or https address up to 2000 characters, without a user name or password.')
+  if (!navigator.userActivation?.isActive) throw new PluginError('no_click', 'Links open only right after a click.')
+  const clickedHere = from instanceof Bridge ? from.mode !== 'background' && document.activeElement === from.frame : rt.info.trusted
+  if (clickedHere && u.protocol === 'https:' && !u.port && hostIn(rt.info.hosts ?? [], u.hostname.toLowerCase())) {
+    newTab(u.href)
+    return { opened: true }
+  }
+  const opened = await openDialog<boolean>(rt, (id, done) => ({ id, plugin: rt.info.name, kind: 'link', o: { title: `Open ${u.host}?`, body: u.protocol === 'https:' ? 'This opens a new tab outside the panel.' : 'This opens a new tab outside the panel. The address is not encrypted.', host: u.host, url: u.href }, done }))
+  return { opened }
+}
+
+const FILE_RPC_TIMEOUT = 40_000
+
+async function rpcOnce(rt: Runtime, m: RpcMethod, params: unknown, ms: number) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), ms)
+  try {
+    return await pluginsApi.rpc(rt.info.id, m, params as never, ctrl.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function finishWork(rt: Runtime, server: unknown, task: { id: string; extra: Record<string, unknown> }) {
+  const end = Date.now() + limits.workTimeout
+  let misses = 0
+  while (Date.now() < end) {
+    if (rt.status === 'stopped') throw new PluginError('stopped', 'The plugin is turned off.')
+    let t: FileTask
+    try {
+      t = (await rpcOnce(rt, 'files.task.get', { server, task: task.id, wait: 8 }, FILE_RPC_TIMEOUT)) as FileTask
+      misses = 0
+    } catch (e) {
+      if (++misses > 5) throw e
+      await new Promise((r) => setTimeout(r, 2000))
+      continue
+    }
+    if (t.state === 'done') return { ...t.result, ...task.extra }
+    if (t.state === 'failed') throw new PluginError('daemon_error', t.error ?? 'The node could not finish that.')
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new PluginError('too_slow', 'The node is still working on that after an hour.')
 }
 
 function goTo(rt: Runtime, raw: unknown) {
@@ -300,15 +361,9 @@ async function dispatch(rt: Runtime, method: Method, params: unknown, from: Chan
     const m = method as RpcMethod
     const p = rpcPermission[m]
     if (p) need(rt, p)
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), limits.callTimeout)
-    try {
-      const r = await pluginsApi.rpc(rt.info.id, m, params as never, ctrl.signal)
-      if (m === 'images.sign') return { urls: (r as { urls: (string | null)[] }).urls.map((u) => (u ? new URL(absolute(u), location.href).href : null)) }
-      return r
-    } finally {
-      clearTimeout(timer)
-    }
+    const r = await rpcOnce(rt, m, params, workMethods.includes(m) || m === 'servers.backups.create' ? FILE_RPC_TIMEOUT : limits.callTimeout)
+    if (m === 'images.sign') return { urls: (r as { urls: (string | null)[] }).urls.map((u) => (u ? new URL(absolute(u), location.href).href : null)) }
+    return isPending(r) ? finishWork(rt, obj(params).server, r.$task) : r
   }
   if (!(localMethods as readonly string[]).includes(method)) throw new PluginError('invalid', 'Unknown method.')
   switch (method) {
@@ -344,6 +399,8 @@ async function dispatch(rt: Runtime, method: Method, params: unknown, from: Chan
       return confirmFor(rt, params)
     case 'dialog.prompt':
       return promptFor(rt, params)
+    case 'link.open':
+      return openLink(rt, params, from)
     case 'theme.tokens':
       return readTokens()
     case 'console.subscribe': {

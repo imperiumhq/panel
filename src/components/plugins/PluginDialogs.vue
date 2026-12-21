@@ -30,6 +30,11 @@ function submit() {
   p.done(value.value)
 }
 
+function opened() {
+  const t = top.value
+  if (t?.kind === 'link') setTimeout(() => t.done(true))
+}
+
 function cancel() {
   const t = top.value
   if (!t) return
@@ -67,10 +72,12 @@ function cancel() {
         />
       </Field>
     </form>
-    <p class="text-[12.5px] text-ink-2" :class="prompt && 'mt-3'">Asked by {{ top.plugin }}</p>
+    <p v-if="top.kind === 'link'" class="max-h-40 overflow-y-auto break-all rounded-[var(--r-inner)] bg-surface px-3 py-2.5 font-mono text-[12px] leading-[18px] text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)]">{{ top.o.url }}</p>
+    <p class="text-[12.5px] text-ink-2" :class="(prompt || top.kind === 'link') && 'mt-3'">Asked by {{ top.plugin }}</p>
     <template #foot>
       <button class="btn btn-quiet h-8" @click="cancel">Cancel</button>
       <button v-if="prompt" class="btn btn-primary ml-auto h-8" @click="submit">{{ prompt.o.confirm || 'Save' }}</button>
+      <a v-else-if="top.kind === 'link'" :href="top.o.url" target="_blank" rel="noopener noreferrer" class="btn btn-primary ml-auto h-8" @click="opened">Open in a new tab</a>
       <button
         v-else
         class="btn ml-auto h-8"
