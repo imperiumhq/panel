@@ -1,5 +1,5 @@
 import { reactive, watch, type WatchSource } from 'vue'
-import { currentId, servers } from '../app/data'
+import { currentId, serverById, servers } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
 import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Member, type Server } from './contract'
@@ -18,7 +18,6 @@ export type SecretKey = 'gslt' | 'cfx_license' | 'rcon_password' | 'rustmaps_key
 export type StateKey = 'geyser' | 'steam' | 'cfx' | 'workshop' | 'rust' | 'performance'
 export type SplitLimits = { memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; ports: number }
 export type SplitChild = { id: string; uuid: string; name: string; game: string; software: string; status: string; limits: SplitLimits }
-export type ImportProfile = { id: string; name: string; protocol: 'sftp' | 'ftp' | 'ftps'; host: string; port: number; username: string; path: string; keyAuth: boolean; hasSecret: boolean }
 export type ImportRun = { id: string; url: string | null; profile: string | null; targetDir: string; status: string; bytesDone: number; bytesTotal: number | null; error: string | null; startedAt: string | null; finishedAt: string | null }
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
 export type Template = { id: string; game: string; software: string; name: string }
@@ -54,11 +53,6 @@ export const settingsApi = {
   switchGame: (b: { template: string; keepFiles: boolean; backupFirst: boolean; version?: string }) => api.post<{ status: string; game: string; software: string; task?: string }>(`${s()}/game`, b),
   split: (b: { name: string; memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; template?: string }) => api.post<{ child: SplitChild; parent: SplitLimits }>(`${s()}/split`, b),
   merge: (child: string) => api.del<{ parent: SplitLimits }>(`${s()}/split/${encodeURIComponent(child)}`),
-  profiles: () => api.get<{ items: ImportProfile[] }>(`${s()}/imports/profiles`),
-  saveProfiles: (profiles: (Partial<ImportProfile> & { secret?: string | null })[]) => api.put<{ items: ImportProfile[] }>(`${s()}/imports/profiles`, { profiles }),
-  testImport: (b: Record<string, unknown>) => api.post<{ ok: boolean; kind: string; url?: string }>(`${s()}/imports/test`, b),
-  startImport: (b: Record<string, unknown>) => api.post<ImportRun>(`${s()}/imports`, b),
-  cancelImport: (id: string) => api.del<void>(`${s()}/imports/${id}`),
   repos: () => api.get<{ items: Repo[]; limit: number }>(`${s()}/github`),
   addRepo: (b: Record<string, unknown>) => api.post<{ repo: GitRepo; secret: string }>(`${s()}/github`, b),
   editRepo: (id: string, b: Record<string, unknown>) => api.put<{ repo: GitRepo }>(`${s()}/github/${id}`, b),
@@ -69,6 +63,12 @@ export const settingsApi = {
   remove: (id = currentId.value) => api.del<void>(s(id)),
   detail: (id = currentId.value) => api.get<Server>(s(id)),
   templates: () => api.get<(Template & Record<string, unknown>)[]>('/admin/templates'),
+}
+
+export const importsApi = {
+  list: (id: string) => api.get<{ items: ImportRun[] }>(`${s(id)}/imports`),
+  start: (id: string, b: { url: string; targetDir: string; extract: boolean; overwrite: boolean }) => api.post<ImportRun>(`${s(id)}/imports`, b),
+  cancel: (id: string, run: string) => api.del<void>(`${s(id)}/imports/${encodeURIComponent(run)}`),
 }
 
 export function fail(e: unknown, what: string) {
@@ -115,7 +115,7 @@ export const isOwner = () => !!mine()?.owner || !!user.value?.admin
 export function rename(next: { name?: string; description?: string; icon?: string | null }) {
   const id = currentId.value
   return settingsApi.rename(next).then((r) => {
-    const a = servers.find((x) => x.id === id)
+    const a = serverById(id)
     if (a) {
       a.name = r.name
       a.icon = r.icon ?? undefined

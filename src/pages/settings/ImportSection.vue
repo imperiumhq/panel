@@ -1,262 +1,200 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import FolderPick from '../../components/files/FolderPick.vue'
 import Ico from '../../components/Ico.vue'
-import Menu from '../../components/ui/Menu.vue'
+import Rows from '../../components/skel/Rows.vue'
+import Loaded from '../../components/skel/Loaded.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
-import Seg from '../../components/ui/Seg.vue'
-import Select from '../../components/ui/Select.vue'
 import Check from '../../shell/ui/Check.vue'
-import { size } from '../../lib/data'
+import { dirPath, loadFolder } from '../../lib/api/files'
+import { onBack } from '../../lib/api/health'
+import { can, errorText, fail, importsApi, type ImportRun } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
+import { ago, size } from '../../lib/data'
+import { go } from '../../lib/nav'
+import { nameOf } from '../../lib/paths'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, settingsApi, type ImportProfile } from '../../lib/api/settings'
 
-type Profile = { id: number; name: string; protocol: 'sftp' | 'ftp' | 'ftps'; host: string; port: number; user: string; path: string; key?: boolean }
-
-const importProfiles = reactive<Profile[]>([])
-const liveIds = new Map<number, string>()
-const loadErr = ref('')
-function adoptProfiles(items: ImportProfile[]) {
-  liveIds.clear()
-  importProfiles.splice(
-    0,
-    importProfiles.length,
-    ...items.map((x) => {
-      liveIds.set(Number(x.id), x.id)
-      return { id: Number(x.id), name: x.name, protocol: x.protocol, host: x.host, port: x.port, user: x.username, path: x.path, key: x.keyAuth }
-    }),
-  )
-}
-onMounted(() => {
-  settingsApi
-    .profiles()
-    .then((r) => adoptProfiles(r.items))
-    .catch((e) => (loadErr.value = errorText(e)))
-})
-const asBody = (p: Profile) => ({ id: liveIds.get(p.id), name: p.name, protocol: p.protocol, host: p.host, port: p.port, username: p.user, path: p.path, keyAuth: !!p.key })
-
-const mode = ref<'host' | 'url'>('host')
-
-const c = reactive({ protocol: 'sftp' as Profile['protocol'], host: '', port: 22, user: '', pass: '', key: '', passphrase: '', path: '/', auth: 'password' as 'password' | 'key' })
-const saveAs = ref('')
-const saveIt = ref(false)
-watch(() => c.protocol, (p) => (c.port = p === 'sftp' ? 22 : 21))
-
-const test = ref<'idle' | 'testing' | 'ok' | 'bad'>('idle')
+const server = currentId.value
+const runs = ref<ImportRun[]>([])
+const loaded = ref(false)
 const error = ref('')
-const filled = computed(() => c.host.trim() && c.user.trim() && (c.auth === 'password' ? c.pass : c.key.includes('PRIVATE KEY')))
-watch(() => [c.host, c.port, c.user, c.protocol], () => test.value === 'ok' || test.value === 'bad' ? (test.value = 'idle') : 0)
 
-async function connectLive() {
-  test.value = 'testing'
+const going = (r: ImportRun) => r.status === 'queued' || r.status === 'running'
+const running = computed(() => runs.value.find(going))
+const past = computed(() => runs.value.filter((r) => !going(r)))
+
+const fileOf = (r: ImportRun) => {
   try {
-    if (saveIt.value && saveAs.value.trim()) {
-      const secret = c.auth === 'key' && c.protocol === 'sftp' ? c.key : c.pass
-      const r = await settingsApi.saveProfiles([
-        ...importProfiles.map(asBody),
-        { name: saveAs.value.trim(), protocol: c.protocol, host: c.host.trim(), port: c.port, username: c.user.trim(), path: c.path, keyAuth: c.auth === 'key' && c.protocol === 'sftp', secret },
-      ])
-      adoptProfiles(r.items)
-      saveIt.value = false
-      toast({ title: 'Connection saved', body: 'The password is stored encrypted.' })
-    }
-    await settingsApi.testImport({ protocol: c.protocol, host: c.host.trim(), port: c.port })
-    test.value = 'bad'
-    error.value = 'The node answered, but listing files from another host is not ready yet. Zip the files on the old host and use From a link instead.'
+    const u = new URL(r.url ?? '')
+    return decodeURIComponent(nameOf(u.pathname)) || u.host
+  } catch {
+    return 'Files'
+  }
+}
+const hostOf = (r: ImportRun) => {
+  try {
+    return new URL(r.url ?? '').host
+  } catch {
+    return ''
+  }
+}
+const since = (t: string | null) => (t ? ago((Date.now() - new Date(t).getTime()) / 60_000) : '')
+
+const now = computed(() => {
+  const r = running.value
+  if (!r) return ''
+  if (r.bytesTotal !== null && r.bytesDone < r.bytesTotal) return `${size(r.bytesDone)} of ${size(r.bytesTotal)}`
+  if (r.bytesDone) return `${size(r.bytesDone)} downloaded. Unpacking it now.`
+  return 'The node is downloading it. Big files take a few minutes.'
+})
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let gone = false
+
+async function load() {
+  clearTimeout(timer)
+  const was = running.value?.id
+  try {
+    const next = (await importsApi.list(server)).items
+    if (gone) return
+    runs.value = next
+    loaded.value = true
+    error.value = ''
+    const ended = was ? next.find((r) => r.id === was && !going(r)) : undefined
+    if (ended?.status === 'done') {
+      toast({ title: 'Import finished', body: `${fileOf(ended)}, ${size(ended.bytesDone)} into ${ended.targetDir}` }, 5000)
+      void loadFolder(server, ended.targetDir.split('/').filter(Boolean))
+    } else if (ended?.status === 'failed') toast({ title: 'The import did not finish', body: ended.error ?? undefined, tone: 'bad' }, 6000)
   } catch (e) {
-    test.value = 'bad'
+    if (gone) return
     error.value = errorText(e)
   }
+  if (running.value) timer = setTimeout(load, document.visibilityState === 'visible' ? 2500 : 15_000)
 }
-
-function connect() {
-  if (test.value === 'testing' || !filled.value) return
-  error.value = ''
-  connectLive()
-}
-
-function onEnter(e: KeyboardEvent) {
-  if ((e.target as HTMLElement).tagName === 'INPUT') connect()
-}
-
-function useProfile(p: Profile) {
-  Object.assign(c, { protocol: p.protocol, host: p.host, port: p.port, user: p.user, path: p.path, auth: p.key ? 'key' : 'password' })
-  test.value = 'idle'
-}
-
-const removing = ref<Profile | null>(null)
-async function removeProfile() {
-  const p = removing.value
-  if (!p) return
-  try {
-    adoptProfiles((await settingsApi.saveProfiles(importProfiles.filter((x) => x !== p).map(asBody))).items)
-    removing.value = null
-    toast({ title: `Removed ${p.name}`, tone: 'info' })
-  } catch (e) {
-    fail(e, `Could not remove ${p.name}`)
-  }
-}
-
-const target = ref('/')
-const targets = [
-  { value: '/', label: '/', hint: 'The server root' },
-  { value: '/import', label: '/import', hint: 'A new folder, to sort later' },
-  { value: '/world', label: '/world' },
-  { value: '/plugins', label: '/plugins' },
-]
+onMounted(load)
+onBack(load)
+onBeforeUnmount(() => {
+  gone = true
+  clearTimeout(timer)
+})
 
 const url = ref('')
 const extract = ref(true)
-const urlOk = computed(() => /^https?:\/\/[^\s/]+\.[^\s]+/.test(url.value.trim()))
-const urlName = computed(() => url.value.trim().split('/').pop()?.split('?')[0] || 'download')
+const target = ref<string[]>([])
+const urlOk = computed(() => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url.value.trim()))
+const starting = ref(false)
+const problem = ref('')
+const picking = ref<string[] | null>(null)
 
-type Job = { from: string; files: number; total: number; bytes: number; totalBytes: number; current: string; done: boolean; failed?: string }
-const job = ref<Job | null>(null)
-const overwrite = ref(false)
-
-async function startLive() {
-  const from = new URL(url.value.trim()).host
-  job.value = { from, files: 0, total: 1, bytes: 0, totalBytes: 0, current: urlName.value, done: false }
+async function start() {
+  if (starting.value || running.value || !urlOk.value) return
+  starting.value = true
+  problem.value = ''
   try {
-    const r = await settingsApi.startImport({ url: url.value.trim(), targetDir: target.value, overwrite: overwrite.value, extract: extract.value })
-    const j = job.value
-    if (!j) return
-    j.bytes = j.totalBytes = r.bytesTotal ?? r.bytesDone
-    j.done = true
-    if (r.status === 'done') {
-      j.files = 1
-      toast({ title: 'Import finished', body: `${size(j.totalBytes)} into ${target.value}${extract.value ? ', unpacked if it was an archive' : ''}.` }, 5000)
-    } else j.failed = r.error ?? 'The import failed.'
+    const r = await importsApi.start(server, { url: url.value.trim(), targetDir: dirPath(target.value), extract: extract.value, overwrite: true })
+    runs.value = [r, ...runs.value.filter((x) => x.id !== r.id)]
+    url.value = ''
+    await load()
   } catch (e) {
-    job.value = null
-    fail(e, 'Could not start the import')
+    problem.value = errorText(e)
+  } finally {
+    starting.value = false
   }
 }
 
-function start() {
-  if (!job.value) startLive()
+const stopping = ref(false)
+async function stop(r: ImportRun) {
+  if (stopping.value) return
+  stopping.value = true
+  try {
+    await importsApi.cancel(server, r.id)
+    toast({ title: 'Import stopped', body: 'What was already copied stays on the server.', tone: 'info' })
+  } catch (e) {
+    fail(e, 'Could not stop the import')
+  } finally {
+    stopping.value = false
+    await load()
+  }
 }
+
+function again(r: ImportRun) {
+  url.value = r.url ?? ''
+  target.value = r.targetDir.split('/').filter(Boolean)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+const ends: Record<string, string> = { done: 'Done', failed: 'Failed', cancelled: 'Stopped' }
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <Panel v-if="job" flush>
+    <Panel v-if="running" flush>
       <template #head>
-        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">{{ job.failed ? 'Import failed' : job.done ? 'Import finished' : 'Importing' }}</h2>
-        <span class="text-[12.5px] text-ink-2">From {{ job.from }}</span>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Importing</h2>
+        <span class="text-[12.5px] text-ink-2">From {{ hostOf(running) }}</span>
       </template>
       <template #actions>
-        <button v-if="job.done" class="btn btn-quiet" @click="job = null">Done</button>
+        <button class="btn btn-quiet" :disabled="stopping || !can('settings.import')" @click="stop(running)">{{ stopping ? 'Stopping' : 'Stop' }}</button>
       </template>
-      <div class="flex items-start gap-2.5 p-4 text-[13px]">
-        <span v-if="!job.done" class="mt-0.5 size-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-        <Ico v-else :name="job.failed ? 'warning' : 'check'" class="mt-0.5 shrink-0 text-[14px]" :class="job.failed ? 'text-bad' : 'text-good'" />
+      <div class="flex items-start gap-2.5 p-4 text-[13px]" role="status">
+        <span class="mt-0.5 size-3.5 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
         <span class="min-w-0 flex-1">
-          <span class="block truncate font-mono text-[12.5px]">{{ job.current }}</span>
-          <span class="block text-[12.5px] text-ink-2">{{ job.failed ? job.failed : job.done ? `${size(job.totalBytes)} into ${target}` : 'The node is downloading it. Big files take a few minutes, so keep this page open.' }}</span>
+          <span class="block truncate font-medium">{{ fileOf(running) }}</span>
+          <span class="num block text-[12.5px] leading-[19px] text-ink-2">{{ now }} It goes into {{ running.targetDir }}. You can leave this page.</span>
+          <span v-if="error" class="block text-[12.5px] leading-[19px] text-ink-2">{{ error }} The import may still be going.</span>
         </span>
       </div>
     </Panel>
 
-    <Panel v-if="!job" flush>
+    <Panel v-else flush>
       <template #head>
-        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Import files</h2>
-        <span class="text-[12.5px] text-ink-2">Moving from another host? Bring your files straight across.</span>
+        <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Import from a link</h2>
+        <span class="text-[12.5px] text-ink-2">Moving from another host? Zip your files there and paste the link.</span>
       </template>
-      <template #actions>
-        <Seg v-model="mode" :options="[{ id: 'host', label: 'Another host' }, { id: 'url', label: 'From a link' }]" />
-      </template>
-
-      <div v-if="loadErr" class="flex items-center gap-2 border-b border-line px-4 py-3 text-[12.5px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ loadErr }}</div>
-      <template v-if="mode === 'host'">
-        <div v-if="importProfiles.length" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-[12.5px]">
-          <span class="text-ink-2">Saved</span>
-          <span v-for="p in importProfiles" :key="p.id" class="flex items-center gap-1">
-            <button class="font-medium text-accent hover:underline" @click="useProfile(p)">{{ p.name }}</button>
-            <span class="font-mono text-[12px] text-ink-2">{{ p.user }}@{{ p.host }}</span>
-            <Menu v-if="can('settings.import')" :items="[{ label: 'Remove', icon: 'trash', danger: true, run: () => (removing = p) }]" :width="160" />
-          </span>
-        </div>
-        <div class="grid grid-cols-1 gap-3.5 p-4 @[640px]:grid-cols-[140px_minmax(0,1fr)_96px]" @keydown.enter="onEnter">
-          <label class="block min-w-0">
-            <span class="mb-1.5 block text-[12.5px] text-ink-2">Protocol</span>
-            <Select
-              v-model="c.protocol"
-              class="w-full"
-              :options="[
-                { value: 'sftp', label: 'SFTP', hint: 'Most hosts, port 22 or 2022' },
-                { value: 'ftp', label: 'FTP', hint: 'Older hosts, not encrypted' },
-                { value: 'ftps', label: 'FTPS', hint: 'FTP over TLS' },
-              ]"
-            />
-          </label>
-          <label class="block min-w-0">
-            <span class="mb-1.5 block text-[12.5px] text-ink-2">Host</span>
-            <input v-model="c.host" class="field w-full font-mono" placeholder="files.oldhost.com" spellcheck="false" autocomplete="off" />
-          </label>
-          <label class="block min-w-0">
-            <span class="mb-1.5 block text-[12.5px] text-ink-2">Port</span>
-            <input v-model.number="c.port" type="number" min="1" max="65535" class="field num w-full font-mono" />
-          </label>
-          <label class="block min-w-0 @[640px]:col-span-2">
-            <span class="mb-1.5 block text-[12.5px] text-ink-2">Username</span>
-            <input v-model="c.user" class="field w-full font-mono" placeholder="smp_4821" spellcheck="false" autocomplete="off" />
-          </label>
-          <label class="block min-w-0">
-            <span class="mb-1.5 block text-[12.5px] text-ink-2">Folder</span>
-            <input v-model="c.path" class="field w-full font-mono" spellcheck="false" />
-          </label>
-          <div class="min-w-0 @[640px]:col-span-3">
-            <div class="mb-1.5 flex items-center justify-between gap-3">
-              <span class="text-[12.5px] text-ink-2">{{ c.auth === 'password' ? 'Password' : 'Private key' }}</span>
-              <Seg v-if="c.protocol === 'sftp'" v-model="c.auth" :options="[{ id: 'password', label: 'Password' }, { id: 'key', label: 'Key' }]" />
-            </div>
-            <input v-if="c.auth === 'password' || c.protocol !== 'sftp'" v-model="c.pass" type="password" class="field w-full" autocomplete="new-password" />
-            <template v-else>
-              <textarea v-model="c.key" rows="4" class="field block h-auto w-full resize-y py-2 font-mono text-[12px] leading-[18px]" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" spellcheck="false" />
-              <input v-model="c.passphrase" type="password" class="field mt-2 w-full" placeholder="Passphrase, if the key has one" autocomplete="new-password" />
-            </template>
-          </div>
-          <div class="flex flex-wrap items-center gap-3 @[640px]:col-span-3">
-            <Check v-model="saveIt" label="Save this connection" />
-            <input v-if="saveIt" v-model="saveAs" class="field h-8 w-[200px]" placeholder="Name to save as" />
-            <button class="btn btn-quiet ml-auto" :disabled="!filled || test === 'testing' || !can('settings.import')" @click="connect">
-              <span v-if="test === 'testing'" class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-              <Ico v-else name="link" class="text-[14px]" />{{ test === 'testing' ? 'Connecting…' : 'Test connection' }}
-            </button>
-          </div>
-        </div>
-        <div v-if="test === 'bad'" class="flex items-start gap-2 border-t border-line px-4 py-3 text-[12.5px] text-ink-2">
-          <Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" />{{ error }}
-        </div>
-
-      </template>
-
-      <div v-else class="space-y-3.5 p-4">
+      <form class="space-y-3.5 p-4" @submit.prevent="start">
         <label class="block">
-          <span class="mb-1.5 block text-[12.5px] text-ink-2">Link to a file</span>
-          <input v-model="url" class="field w-full font-mono" placeholder="https://example.com/world-backup.zip" spellcheck="false" />
+          <span class="mb-1.5 block text-[12.5px] font-medium">Link to the file</span>
+          <input v-model="url" type="url" class="field w-full font-mono" placeholder="https://example.com/world-backup.zip" spellcheck="false" autocomplete="off" @input="problem = ''" />
         </label>
-        <Check v-model="extract" label="Unpack it after the download" hint="Works with .zip, .tar.gz and .7z. The archive is deleted afterwards." />
-      </div>
-
-      <div v-if="mode === 'url'" class="flex flex-wrap items-end gap-3 border-t border-line px-4 py-3">
-        <label class="block w-[220px] max-w-full">
-          <span class="mb-1.5 block text-[12.5px] text-ink-2">Put it in</span>
-          <Select v-model="target" :options="targets" mono class="w-full" />
-        </label>
-        <Check v-model="overwrite" label="Replace files that exist" class="mb-1.5" />
-        <button class="btn btn-primary ml-auto" :disabled="!!job || !urlOk || !can('settings.import')" @click="start">
-          <Ico name="download" class="text-[14px]" />{{ job ? 'Importing…' : 'Start import' }}
-        </button>
-      </div>
+        <div>
+          <span class="mb-1.5 block text-[12.5px] font-medium">Put it in</span>
+          <button type="button" class="field flex w-full items-center gap-2 text-left font-mono" @click="picking = target"><Ico name="files" class="text-[14px] text-ink-2" /><span class="min-w-0 flex-1 truncate">{{ dirPath(target) }}</span><span class="font-sans text-ink-2">Change</span></button>
+        </div>
+        <Check v-model="extract" label="Unpack it after the download" hint="Works with zip, tar and 7z. The archive is deleted once it is unpacked." />
+        <p class="text-[12.5px] leading-[19px] text-ink-2">Files with the same names in that folder are replaced.</p>
+        <p v-if="problem" class="flex items-start gap-2 text-[12.5px] leading-[19px]" role="alert"><Ico name="warning" class="mt-[3px] text-[14px] text-bad" />{{ problem }}</p>
+        <div class="flex justify-end">
+          <button class="btn btn-primary" :disabled="starting || !urlOk || !can('settings.import')"><Ico name="download" class="text-[14px]" />{{ starting ? 'Starting' : 'Start import' }}</button>
+        </div>
+      </form>
     </Panel>
 
+    <Panel v-if="!loaded || past.length" title="Earlier imports" flush>
+      <Loaded :until="loaded || !!error">
+        <template #skeleton><Rows :n="2" /></template>
+        <div v-if="error && !loaded" class="flex flex-wrap items-center gap-2 px-4 py-3.5 text-[13px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ error }}</span><button class="btn btn-quiet h-8" @click="load">Try again</button></div>
+        <ul v-else class="divide-y divide-line">
+          <li v-for="r in past" :key="r.id" class="flex items-start gap-3 px-4 py-3 text-[13px]">
+            <Ico :name="r.status === 'done' ? 'check' : r.status === 'failed' ? 'warning' : 'close'" class="mt-0.5 text-[14px]" :class="r.status === 'done' ? 'text-good' : r.status === 'failed' ? 'text-bad' : 'text-ink-2'" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-medium">{{ fileOf(r) }}</span>
+              <span class="num block text-[12.5px] leading-[19px] text-ink-2">{{ ends[r.status] ?? r.status }}{{ r.finishedAt ? ` ${since(r.finishedAt)}` : '' }}, {{ r.bytesDone ? `${size(r.bytesDone)} ` : '' }}into {{ r.targetDir }}</span>
+              <span v-if="r.status === 'failed'" class="block break-words text-[12.5px] leading-[19px]">{{ r.error ?? 'The node did not say why.' }}</span>
+            </span>
+            <button v-if="r.status !== 'done' && r.url && !running" class="btn btn-quiet h-8" @click="again(r)">Try again</button>
+            <button v-else-if="r.status === 'done'" class="btn btn-quiet h-8" @click="go('Files')">Open Files</button>
+          </li>
+        </ul>
+      </Loaded>
+    </Panel>
 
-    <Modal v-if="removing" :title="`Remove ${removing.name}?`" body="The saved host, username and password are deleted from Imperium." @close="removing = null">
+    <Modal v-if="picking" title="Pick a folder" :width="460" @close="picking = null">
+      <FolderPick v-model="picking" :server="server" />
       <template #foot>
-        <button class="btn btn-quiet h-8" @click="removing = null">Cancel</button>
-        <button class="btn ml-auto h-8 !bg-bad !text-white" @click="removeProfile"><Ico name="trash" class="text-[14px]" />Remove</button>
+        <button class="btn btn-quiet h-8" @click="picking = null">Cancel</button>
+        <button class="btn btn-primary ml-auto h-8" @click="((target = picking ?? []), (picking = null))">Use this folder</button>
       </template>
     </Modal>
   </div>
