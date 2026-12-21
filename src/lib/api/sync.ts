@@ -1,4 +1,4 @@
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { currentId, folders, guest, pickServer, playerTrail, serverById, servers, type AppServer } from '../app/data'
 import { go, root, setOpener } from '../app/route'
 import { limits, state, type PowerAction } from '../runtime'
@@ -43,7 +43,16 @@ function toApp(c: ServerCard, was?: AppServer): AppServer {
   }
 }
 
-type Folder = { id: string; name: string; sort: number }
+export type Folder = { id: string; name: string; sort: number }
+
+export const savedFolders = ref<string[]>([])
+export const readFolders = () => api.get<Folder[]>('/me/folders')
+
+export async function saveFolders(list: { id?: string; name: string }[]) {
+  const now = await api.put<Folder[]>('/me/folders', { folders: list })
+  await loadServers().catch(() => {})
+  return now
+}
 
 let loaded = { at: 0, by: '' }
 let loading = 0
@@ -59,10 +68,11 @@ export async function loadServers() {
 }
 
 async function fetchServers() {
-  const [cards, saved] = await Promise.all([serverApi.list(), api.get<Folder[]>('/me/folders').catch(() => [] as Folder[])])
+  const [cards, saved] = await Promise.all([serverApi.list(), readFolders().catch(() => [] as Folder[])])
   const next = cards.map((c) => toApp(c, servers.find((s) => s.id === c.id)))
   servers.splice(0, servers.length, ...next)
   const order = saved.map((f) => f.name)
+  savedFolders.value = order
   const used = [...new Set(next.map((s) => s.folder))]
   const names = [...new Set([...order.filter((n) => used.includes(n)), ...used.filter((n) => !order.includes(n)).sort((a, b) => Number(a === UNSORTED) - Number(b === UNSORTED) || a.localeCompare(b))])]
   if (names.includes(UNSORTED)) names.push(...names.splice(names.indexOf(UNSORTED), 1))

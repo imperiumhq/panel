@@ -19,7 +19,10 @@ import Modal from '../../shell/ui/Dialog.vue'
 import Field from '../../shell/ui/Field.vue'
 import Select from '../../components/ui/Select.vue'
 import type { MenuItem } from '../../components/ui/Menu.vue'
-import { placeServer, unsorted } from '../../lib/api/sync'
+import { placeServer, savedFolders, unsorted } from '../../lib/api/sync'
+import FoldersDialog from './FoldersDialog.vue'
+
+const editing = ref(false)
 
 const placing = ref<AppServer | null>(null)
 const placeFolder = ref('')
@@ -43,7 +46,7 @@ function savePlace() {
   placeServer(s, { folder: f, tags: [...new Set(placeTags.value.split(',').map((t) => t.trim()).filter(Boolean))] })
 }
 
-const folderChoices = computed(() => [...folders.map((f) => ({ value: f, label: f === unsorted ? 'No folder' : f })), { value: NEW, label: 'New folder', icon: 'plus' as const }])
+const folderChoices = computed(() => [...[...new Set([...folders, ...savedFolders.value, unsorted])].map((f) => ({ value: f, label: f === unsorted ? 'No folder' : f })), { value: NEW, label: 'New folder', icon: 'plus' as const }])
 
 function menuFor(s: AppServer): MenuItem[] {
   const base = powerMenu(s)
@@ -149,6 +152,7 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
           <button v-if="q" class="text-ink-3 hover:text-ink" title="Clear" @click="q = ''"><Ico name="close" class="text-[14px]" /></button>
         </label>
         <div class="scroll-thin -mx-1 max-w-full overflow-x-auto px-1 py-0.5"><Seg v-model="folder" :options="folderOpts" /></div>
+        <button class="icon-btn size-8" title="Edit folders" aria-label="Edit folders" @click="editing = true"><Ico name="edit" class="text-[14px]" /></button>
         <div class="ml-auto flex items-center gap-2">
           <button class="btn hidden h-8 px-2 text-[12.5px] text-ink-3 hover:text-ink md:inline-flex" @click="palette = true">Jump to<span class="kbd kbd-combo">⌘K</span></button>
           <div class="flex rounded-[calc(var(--r-ctl)+1px)] p-0.5 well-fill">
@@ -249,6 +253,7 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
         </div>
       </div>
     </template>
+    <FoldersDialog v-if="editing" @close="editing = false" />
     <Modal v-if="placing" title="Folder and tags" :body="`Only you see where ${placing.name} sits.`" @close="placing = null">
       <form class="grid gap-4" @submit.prevent="savePlace">
         <Field label="Folder"><Select v-model="placeFolder" class="h-9 w-full" :options="folderChoices" /></Field>
