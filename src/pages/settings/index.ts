@@ -1,7 +1,8 @@
 import type { Component } from 'vue'
 import type { IconRole } from '../../components/Ico.vue'
 import { current } from '../../lib/app/data'
-import { sectionsFor } from '../../lib/features'
+import { sectionAllowed, sectionsFor } from '../../lib/features'
+import { can, isOwner } from '../../lib/api/settings'
 import { settingsSections, type CoreSection } from '../../lib/nav'
 import { settings } from '../../lib/plugins/registry'
 import DangerSection from './DangerSection.vue'
@@ -45,7 +46,7 @@ for (const id of settingsSections) {
     icon,
     sep: id === 'Danger zone',
     danger: id === 'Danger zone',
-    visible: () => sectionsFor(current().game, [id]).length > 0,
+    visible: () => sectionsFor(current().game, [id]).length > 0 && (id === 'Danger zone' ? isOwner() || can('settings.reinstall') : sectionAllowed(id, can)),
     mount: { kind: 'component', component },
   })
 }

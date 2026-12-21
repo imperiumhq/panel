@@ -5,9 +5,10 @@ import { go, openServer } from '../app/route'
 import { signOut } from '../api/session'
 import { openCustomize } from '../app/ui'
 import { canChange, canCustomize } from '../customize'
-import { managePages, pagesFor } from '../features'
+import { managePages, pageAllowed, pagesFor } from '../features'
 import { pages as corePages, type CorePage } from '../nav'
-import { state } from '../runtime'
+import { health, live } from '../api/health'
+import { can } from '../api/settings'
 import { tweaks } from '../tweaks'
 import { actions, palette, sidebar, widgets, type PaletteItem } from './registry'
 
@@ -32,6 +33,8 @@ export const serverGroups = [
   { id: 'manage', name: 'Manage', icon: 'settings' as IconRole },
 ]
 
+export const pageShown = (p: CorePage) => (managePages.includes(p) || pagesFor(current().game).includes(p)) && pageAllowed(p, can)
+
 for (const p of corePages) {
   const manage = managePages.includes(p)
   sidebar.add({
@@ -41,8 +44,8 @@ for (const p of corePages) {
     area: 'server',
     group: manage ? 'manage' : 'server',
     page: p,
-    visible: manage ? undefined : () => pagesFor(current().game).includes(p),
-    live: p === 'Players' ? () => (state.power === 'running' ? current().players : undefined) : undefined,
+    visible: () => pageShown(p),
+    live: p === 'Players' ? () => (live() && health.players !== null ? health.players : undefined) : undefined,
   })
 }
 
@@ -58,7 +61,6 @@ const playerCore: { id: string; label: string; sep?: boolean; danger?: boolean }
 ]
 for (const a of playerCore) actions.add({ ...a, where: 'player.menu' })
 
-const serverPages: Record<string, IconRole> = { Overview: 'grid', Console: 'console', Files: 'files', Content: 'mods', Players: 'players', Backups: 'backups', Automation: 'schedules', Settings: 'settings', Activity: 'activity' }
 const item = (i: PaletteItem) => i
 
 palette.add({ id: 'new', items: () => (canCreate.value ? [item({ id: 'a-new', group: 'Servers', label: 'New server', icon: 'plus', run: () => go('new') })] : []) })
@@ -84,7 +86,7 @@ palette.add({
   items: () => {
     const cur = serverById(currentId.value)
     if (!cur) return []
-    return Object.entries(serverPages).map(([n, icon]) => item({ id: `sp-${n}`, group: cur.name, label: n, icon, run: () => openServer(n === 'Overview' ? undefined : n, cur.id) }))
+    return corePages.filter(pageShown).map((n) => item({ id: `sp-${n}`, group: cur.name, label: n, icon: pageIcons[n], run: () => openServer(n === 'Overview' ? undefined : n, cur.id) }))
   },
 })
 palette.add({

@@ -1,5 +1,5 @@
 import { onBeforeUnmount, reactive, watch } from 'vue'
-import { currentId, servers } from '../app/data'
+import { currentId, serverById } from '../app/data'
 import { isLive, isStale, reachOf, waitOf, type Condition, type Reach, type Status } from '../condition'
 import { state } from '../runtime'
 import { api, ApiError } from './client'
@@ -55,7 +55,7 @@ async function look(id: string) {
   try {
     const [card, stats] = await Promise.all([api.get<Server>(s(id)), api.get<Stats>(`${s(id)}/stats`).catch((e) => e as unknown)])
     if (!here()) return
-    const own = servers.find((x) => x.id === id)
+    const own = serverById(id)
     if (own && own.name !== card.name) own.name = card.name
     const moved = health.status !== card.status && health.checked
     health.status = card.status
@@ -78,6 +78,7 @@ async function look(id: string) {
     if (!here()) return
     const r = e instanceof ApiError ? reachOf(e) : null
     if (r) health.reach = r
+    if (e instanceof ApiError && e.code === 'suspended') Object.assign(health, { status: 'suspended', reach: 'ok', checked: true })
     health.players = null
   } finally {
     if (here()) {
@@ -127,3 +128,9 @@ watch(
   () => state.power,
   () => users && !health.looking && later(currentId.value),
 )
+
+export function playersText(slots: number) {
+  if (!live()) return ''
+  if (health.players === null) return 'Players not known'
+  return slots ? `${health.players} of ${slots} players` : `${health.players} ${health.players === 1 ? 'player' : 'players'} online`
+}
