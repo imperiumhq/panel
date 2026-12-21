@@ -7,13 +7,15 @@ import Pix from '../ui/Pix.vue'
 import Select from '../ui/Select.vue'
 import Toggle from '../ui/Toggle.vue'
 import ActionModal from './ActionModal.vue'
-import { actionsFor, actionIcon, grid, playtime, since, verbs, worldPos, type ActionDef, type AdminState, type GPlayer, type McWorld, type PNote } from '../../lib/gameadmin'
+import { actionsFor, actionIcon, grid, mapSize, playtime, since, verbs, worldPos, type ActionDef, type AdminState, type GPlayer, type McWorld, type PNote } from '../../lib/gameadmin'
+import { can } from '../../lib/api/settings'
 import { addNote, isBanned, loadDetail, meta, removeNote, run, serverFor, setWatched } from '../../lib/api/players'
 
 const props = defineProps<{ state: AdminState; player: GPlayer; point?: { u: number; v: number } | null; world?: McWorld; closable?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-const acts = computed(() => actionsFor(props.state.game))
+const needs: Partial<Record<string, string>> = { message: 'players.message', warn: 'players.message', kick: 'players.kick', ban: 'players.ban', unban: 'players.ban' }
+const acts = computed(() => actionsFor(props.state.game).filter((a) => can(needs[a.id] ?? 'players.in-game')))
 const quick = computed(() => acts.value.filter((a) => ['message', 'kick', 'ban'].includes(a.id)))
 const open = ref<ActionDef | null>(null)
 const banned = computed(() => isBanned(props.state, props.player))
@@ -52,7 +54,7 @@ function copy(v: string) {
   setTimeout(() => copied.value === v && (copied.value = ''), 1400)
 }
 
-const pos = computed(() => worldPos(props.state.game, props.player.u, props.player.v))
+const pos = computed(() => worldPos(props.state.game, props.player.u, props.player.v, mapSize(props.state)))
 const facts = computed(() => {
   const p = props.player
   const out: [string, string][] = [
@@ -64,7 +66,7 @@ const facts = computed(() => {
   if (p.job) out.push(['Job', p.job])
   if (p.team) out.push(['Team', p.team])
   if (p.held && p.online) out.push(['Holding', p.held])
-  if (p.online) out.push(['Position', props.state.game === 'rust' ? `${grid(p.u, p.v)} · ${pos.value.x}, ${pos.value.z}` : `${pos.value.x}, ${pos.value.z}`])
+  if (p.online && p.placed) out.push(['Position', props.state.game === 'rust' ? `${grid(p.u, p.v, mapSize(props.state))} · ${pos.value.x}, ${pos.value.z}` : `${pos.value.x}, ${pos.value.z}`])
   return out
 })
 

@@ -2,6 +2,10 @@ import { reactive } from 'vue'
 import {
   durations,
   gameOf,
+  mapSize,
+  mapSizes,
+  sizeFor,
+  toUV,
   worldPos,
   type ActionId,
   type AdminGame,
@@ -71,13 +75,6 @@ function identsOf(p: ApiPlayer): Ident[] {
   return out.length ? out : [{ label: 'ID', value: p.gameId }]
 }
 
-const SIZE: Record<AdminGame, number> = { minecraft: 3072, rust: 4250, fivem: 8000, gmod: 2048 }
-
-export function toUV(game: AdminGame, x: number, z: number) {
-  if (game === 'minecraft') return { u: x / SIZE.minecraft + 0.5, v: z / SIZE.minecraft + 0.5 }
-  return { u: x / SIZE[game] + 0.5, v: 0.5 - z / SIZE[game] }
-}
-
 const clampUV = (n: number) => Math.min(0.98, Math.max(0.02, n))
 
 function toPlayer(p: ApiPlayer, was?: GPlayer): GPlayer {
@@ -99,6 +96,7 @@ function toPlayer(p: ApiPlayer, was?: GPlayer): GPlayer {
     u: was?.u ?? 0.5,
     v: was?.v ?? 0.5,
     world: was?.world,
+    placed: p.online && was?.placed,
   }
 }
 
@@ -174,11 +172,15 @@ export async function loadBroadcasts(serverId: string, game: string) {
 export async function loadMap(serverId: string, game: string) {
   const st = liveState(serverId, game)
   const r = await playersApi.map(serverId)
-  st.places.splice(0, st.places.length, ...r.places.map((p) => ({ id: p.id, name: p.name, ...toUV(st.game, p.x, p.z), kind: (['monument', 'water', 'spawn', 'town'].includes(p.kind) ? p.kind : undefined) as Place['kind'], world: p.world })))
+  if (st.game === 'minecraft') st.size = sizeFor([...r.places, ...r.players], mapSizes.minecraft)
+  const size = mapSize(st)
+  st.places.splice(0, st.places.length, ...r.places.map((p) => ({ id: p.id, name: p.name, ...toUV(st.game, p.x, p.z, size), kind: (['monument', 'water', 'spawn', 'town'].includes(p.kind) ? p.kind : undefined) as Place['kind'], world: p.world })))
+  for (const p of st.players) p.placed = false
   for (const x of r.players) {
     const p = st.players.find((y) => y.id === x.id)
     if (!p) continue
-    const uv = toUV(st.game, x.x, x.z)
+    const uv = toUV(st.game, x.x, x.z, size)
+    p.placed = true
     p.u = clampUV(uv.u)
     p.v = clampUV(uv.v)
     p.world = (['overworld', 'nether', 'end'].includes(x.world) ? x.world : 'overworld') as McWorld
@@ -222,7 +224,7 @@ export function targetsFor(st: AdminState, p: GPlayer, world?: McWorld) {
 }
 
 function targetOf(st: AdminState, val: Values): unknown {
-  if (val.u !== undefined && val.v !== undefined && (!val.target || val.target === 'point')) return worldPos(st.game, val.u, val.v)
+  if (val.u !== undefined && val.v !== undefined && (!val.target || val.target === 'point')) return worldPos(st.game, val.u, val.v, mapSize(st))
   if (!val.target) return undefined
   const [kind, id] = val.target.split(':')
   return kind === 'p' ? `player:${id}` : `place:${id}`
@@ -364,11 +366,12 @@ export async function saveBroadcasts(st: AdminState, next: Broadcast[]): Promise
 export async function addPlace(st: AdminState, world: string, name: string, u: number, v: number): Promise<boolean> {
   const id = serverFor(st)
   const here = (st.places as (Place & { world?: string })[]).filter((p) => (p.world ?? 'overworld') === world)
-  const pos = worldPos(st.game, u, v)
+  const size = mapSize(st)
+  const pos = worldPos(st.game, u, v, size)
   try {
     await playersApi.savePlaces(id, world, [
       ...here.map((p) => {
-        const w = worldPos(st.game, p.u, p.v)
+        const w = worldPos(st.game, p.u, p.v, size)
         return { name: p.name, x: w.x, z: w.z, kind: p.kind ?? 'place' }
       }),
       { name, x: pos.x, z: pos.z, kind: 'place' },

@@ -27,6 +27,7 @@ export type GPlayer = {
   u: number
   v: number
   world?: 'overworld' | 'nether' | 'end'
+  placed?: boolean
 }
 
 export type ActionId = 'message' | 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'unban' | 'teleport' | 'heal' | 'freeze' | 'unfreeze' | 'kill' | 'strip' | 'revive' | 'slay' | 'respawn' | 'note'
@@ -41,7 +42,7 @@ export type PNote = { id: number; playerId: string; kind: 'note' | 'warning' | '
 export type Broadcast = { id: number; message: string; every: number }
 export type Place = { id: string; name: string; u: number; v: number; kind?: 'monument' | 'water' | 'spawn' | 'town' }
 
-export type AdminState = { game: AdminGame; players: GPlayer[]; bans: Ban[]; log: LogEntry[]; notes: PNote[]; broadcasts: Broadcast[]; places: Place[] }
+export type AdminState = { size?: number; game: AdminGame; players: GPlayer[]; bans: Ban[]; log: LogEntry[]; notes: PNote[]; broadcasts: Broadcast[]; places: Place[] }
 
 const MIN = 60_000
 const now = () => Date.now()
@@ -196,9 +197,21 @@ export function grid(u: number, v: number, size = 4250) {
   return `${letters}${row}`
 }
 
-export function worldPos(game: AdminGame, u: number, v: number) {
-  if (game === 'minecraft') return { x: Math.round((u - 0.5) * 3072), z: Math.round((v - 0.5) * 3072) }
-  const size = game === 'rust' ? 4250 : game === 'fivem' ? 8000 : 2048
+export const mapSizes: Record<AdminGame, number> = { minecraft: 3072, rust: 4250, fivem: 8000, gmod: 2048 }
+
+export const mapSize = (st: { game: AdminGame; size?: number }) => st.size ?? mapSizes[st.game]
+
+export function sizeFor(points: { x: number; z: number }[], least: number) {
+  const far = Math.max(0, ...points.flatMap((p) => [Math.abs(p.x), Math.abs(p.z)]))
+  return Math.max(least, Math.ceil((far * 2.2) / 1024) * 1024)
+}
+
+export function toUV(game: AdminGame, x: number, z: number, size = mapSizes[game]) {
+  return { u: x / size + 0.5, v: game === 'minecraft' ? z / size + 0.5 : 0.5 - z / size }
+}
+
+export function worldPos(game: AdminGame, u: number, v: number, size = mapSizes[game]) {
+  if (game === 'minecraft') return { x: Math.round((u - 0.5) * size), z: Math.round((v - 0.5) * size) }
   return { x: Math.round((u - 0.5) * size), z: Math.round((0.5 - v) * size) }
 }
 

@@ -11,8 +11,10 @@ import Check from '../shell/ui/Check.vue'
 import ActionModal from '../components/admin/ActionModal.vue'
 import MapCanvas from '../components/admin/MapCanvas.vue'
 import PlayerCard from '../components/admin/PlayerCard.vue'
+import { live, onBack } from '../lib/api/health'
+import { can, settingsApi } from '../lib/api/settings'
 import { current, currentId } from '../lib/app/data'
-import { actionsFor, grid, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
+import { actionsFor, grid, mapSize, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
 
 const server = currentId.value
 
@@ -28,8 +30,16 @@ async function refresh() {
     mapError.value = e instanceof Error ? e.message : 'The map could not be loaded.'
   }
 }
-onMounted(refresh)
-const RUST_SIZE = 4250
+async function loadSize() {
+  if (current().game !== 'rust' || !can('startup.read')) return
+  const st = await settingsApi.startup().catch(() => null)
+  const v = st?.variables.find((x) => /(WORLD|MAP|LEVEL)_?SIZE/i.test(x.env))
+  const n = Number(v?.value || v?.default)
+  if (Number.isFinite(n) && n >= 1000 && n <= 6000) s.value.size = n
+}
+onMounted(() => loadSize().finally(refresh))
+onBack(refresh)
+const span = computed(() => mapSize(s.value))
 const isRust = computed(() => s.value.game === 'rust')
 const world = ref<McWorld>('overworld')
 
@@ -38,13 +48,14 @@ const places = ref(true)
 const sleepers = ref(true)
 const showGrid = ref(true)
 
-const cells = computed(() => (isRust.value ? Math.floor(RUST_SIZE / 146.3) : 0))
-const label = (c: number, r: number) => grid((c + 0.5) / cells.value, (r + 0.5) / cells.value, RUST_SIZE)
+const cells = computed(() => (isRust.value ? Math.floor(span.value / 146.3) : 0))
+const label = (c: number, r: number) => grid((c + 0.5) / cells.value, (r + 0.5) / cells.value, span.value)
 
-const online = computed(() => s.value.players.filter((p) => p.online && (isRust.value || (p.world ?? 'overworld') === world.value)))
+const online = computed(() => s.value.players.filter((p) => p.online && p.placed && (isRust.value || (p.world ?? 'overworld') === world.value)))
 const sleeping = computed(() => (isRust.value && sleepers.value ? s.value.players.filter((p) => !p.online && p.sleeping) : []))
 const landmarks = computed(() => (isRust.value ? s.value.places : ((s.value.places as { world?: string }[]).filter((p) => (p.world ?? 'overworld') === world.value) as typeof s.value.places)))
 const everyone = computed(() => s.value.players.filter((p) => p.online))
+const lost = computed(() => !!info.value?.loaded && info.value.reachable && everyone.value.length > 0 && !everyone.value.some((p) => p.placed))
 
 const picked = ref<string | null>(null)
 const player = computed(() => s.value.players.find((p) => p.id === picked.value) ?? null)
@@ -56,7 +67,7 @@ const map = ref<InstanceType<typeof MapCanvas>>()
 function choose(p: GPlayer, fly = false) {
   if (!isRust.value && p.world && p.world !== world.value) world.value = p.world
   picked.value = p.id
-  if (fly) setTimeout(() => map.value?.focus(p.u, p.v), 0)
+  if (fly && p.placed) setTimeout(() => map.value?.focus(p.u, p.v), 0)
 }
 
 function ground(u: number, v: number) {
@@ -64,8 +75,8 @@ function ground(u: number, v: number) {
 }
 
 const where = (u: number, v: number) => {
-  const w = worldPos(s.value.game, u, v)
-  return isRust.value ? `${grid(u, v, RUST_SIZE)} · ${w.x}, ${w.z}` : `x ${w.x}, z ${w.z}`
+  const w = worldPos(s.value.game, u, v, span.value)
+  return isRust.value ? `${grid(u, v, span.value)} · ${w.x}, ${w.z}` : `x ${w.x}, z ${w.z}`
 }
 
 const tp = computed(() => actionsFor(s.value.game).find((a) => a.id === 'teleport')!)
@@ -116,7 +127,8 @@ onBeforeUnmount(() => clearInterval(timer))
           <Check v-if="isRust" v-model="showGrid">Grid</Check>
         </div>
       </header>
-      <p v-if="mapError || (info?.loaded && !info.reachable)" class="flex items-start gap-2 px-3 pb-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-warn" />{{ mapError || 'The node is not answering, so no players show on the map. Places still work.' }}</p>
+      <p v-if="mapError || (info?.loaded && !info.reachable)" class="flex items-start gap-2 px-3 pb-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-warn" />{{ mapError || (live() ? 'The game did not answer, so no players show on the map. Places still work.' : 'The server is not running, so no players show on the map. Places still work.') }}</p>
+      <p v-else-if="lost" class="flex items-start gap-2 px-3 pb-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px]" />The game does not say where players are by itself. {{ isRust ? 'The Rust plugin for this panel adds that.' : 'A map plugin for this panel adds that.' }} Saved places still work.</p>
       <div class="inset aspect-square w-full overflow-hidden sm:aspect-auto sm:h-[min(68vh,720px)] sm:min-h-[360px]">
         <MapCanvas ref="map" :cells="cells" :show-grid="isRust && showGrid" :label="label" @ground="ground">
           <template #default="{ place, size }">
@@ -149,7 +161,7 @@ onBeforeUnmount(() => clearInterval(timer))
                   <Ico name="location" class="shrink-0 text-[13px] text-accent" />
                   <span class="num truncate">{{ where(spot.u, spot.v) }}</span>
                 </span>
-                <button v-if="player && player.online" class="btn btn-primary h-7 px-2.5 text-[12.5px]" @click="teleporting = true">Teleport {{ player.name }} here</button>
+                <button v-if="player && player.online && can('map.teleport')" class="btn btn-primary h-7 px-2.5 text-[12.5px]" @click="teleporting = true">Teleport {{ player.name }} here</button>
                 <span v-else class="text-[12px] text-ink-2">Pick a player to send them here</span>
                 <button class="btn btn-quiet h-7 px-2.5 text-[12.5px]" @click="naming = true">Save as a place</button>
                 <button class="icon-btn size-7" title="Clear" @click="spot = null"><Ico name="close" class="text-[14px]" /></button>
@@ -169,9 +181,9 @@ onBeforeUnmount(() => clearInterval(timer))
           <span class="num text-[12.5px] text-ink-2">{{ everyone.length }}</span>
         </template>
         <div class="border-b border-line px-3 py-2">
-          <label class="field field-wrap w-full text-ink-3">
+          <label class="field field-wrap w-full text-ink-2">
             <Ico name="search" class="text-[14px]" />
-            <input v-model="query" placeholder="Find a player" class="text-ink placeholder:text-ink-3" />
+            <input v-model="query" placeholder="Find a player" class="text-ink placeholder:text-ink-2" />
           </label>
         </div>
         <div class="scroll-thin max-h-[420px] divide-y divide-line overflow-y-auto">
@@ -186,11 +198,11 @@ onBeforeUnmount(() => clearInterval(timer))
             <Pix v-else :seed="p.name" :size="24" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{{ p.name }}</span>
-              <span class="num block truncate text-[12px] text-ink-2">{{ isRust ? grid(p.u, p.v, RUST_SIZE) : p.world === 'nether' ? 'Nether' : 'Overworld' }} · {{ p.ping }} ms</span>
+              <span class="num block truncate text-[12px] text-ink-2">{{ !p.placed ? 'Place not known' : isRust ? grid(p.u, p.v, span) : p.world === 'nether' ? 'Nether' : p.world === 'end' ? 'The End' : 'Overworld' }}{{ p.ping ? `, ${p.ping} ms` : '' }}</span>
             </span>
-            <Ico name="location" class="shrink-0 text-[14px] text-ink-3" />
+            <Ico name="location" class="shrink-0 text-[14px] text-ink-2" />
           </button>
-          <p v-if="!list.length" class="px-4 py-4 text-[12.5px] text-ink-2">{{ query ? 'No player matches.' : 'Nobody is online right now.' }}</p>
+          <p v-if="!list.length" class="px-4 py-4 text-[12.5px] text-ink-2">{{ query ? 'No player matches.' : info?.loaded ? 'Nobody is online right now.' : 'Loading' }}</p>
         </div>
       </Panel>
     </div>
