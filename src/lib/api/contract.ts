@@ -35,6 +35,15 @@ export type Page<T> = { items: T[]; next: string | null }
 export type ApiError = { error: { code: string; message: string; field?: string } }
 
 export type Power = 'running' | 'starting' | 'stopping' | 'offline'
+export type NodeSays = {
+  status: 'ready' | 'node_starting' | 'docker_down' | 'installing' | 'install_failed' | 'install_interrupted' | 'suspended' | 'moving' | 'restoring' | null
+  detail: string | null
+  startError: string | null
+  work: { action: string; step: string; percent: number | null; text: string | null } | null
+  disk: { limitMiB: number | null; usedMiB: number; trashMiB: number; over: boolean } | null
+  pendingRestart: string[]
+  unmet: { what: string; reason: string }[]
+}
 export type LivePower = Power | 'crashed' | 'unknown'
 export type ServerStatus = 'installing' | 'install_failed' | 'reinstall_failed' | 'suspended' | 'restoring' | 'transferring' | null
 
@@ -42,9 +51,16 @@ export type TaskKind = 'game' | 'version' | 'modpack' | 'reinstall' | 'restore' 
 export type ServerTask = { id: string; kind: TaskKind; subject: string; state: 'running' | 'done' | 'failed'; steps: string[]; step: string | null; result: Record<string, unknown> | null; error: string | null; startedAt: Time; finishedAt: Time | null }
 export type TaskStarted = { task: string; state: 'running' }
 
-export type Me = { id: Id; username: string; email: string; name: string; admin: boolean; twoFactor: boolean; emailVerified: boolean; appearance: Record<string, unknown>; hasPassword: boolean; createdAt: Time; avatar: string | null; locale: string; timeZone: string; pendingEmail: string | null; adminRole: MyAdminRole | null }
+export type Me = { id: Id; username: string; email: string; name: string; admin: boolean; twoFactor: boolean; emailVerified: boolean; appearance: Record<string, unknown>; hasPassword: boolean; createdAt: Time; avatar: string | null; locale: string; timeZone: string; pendingEmail: string | null; adminRole: MyAdminRole | null; canCreate: boolean; staff: string | null }
 export type MyAdminRole = { id: Id; name: string; permissions: AdminPermission[] }
 export type RecoveryCodes = { enabled: boolean; remaining: number }
+export type ApiKey = { id: Id; name: string; prefix: string; scopes: string[]; allowedIps: string[]; createdAt: Time; usedAt: Time | null; usedIp: string | null; expiresAt: Time | null }
+export type AdminApiKey = ApiKey & { application: boolean; owner: { id: Id; username: string; suspended: boolean } }
+export type LimitKey = 'servers' | 'memoryMiB' | 'diskMiB' | 'cpuPct' | 'databases' | 'backups' | 'ports'
+export type PersonLimits = Record<LimitKey, number>
+export type PersonUsage = Record<LimitKey, number>
+export type MyLimits = { canCreate: boolean; staff: boolean; limits: PersonLimits; used: PersonUsage }
+export type UserLimits = { defaults: PersonLimits; own: Record<LimitKey, number | null>; used: PersonUsage; staff: boolean }
 export type NotificationPref = { event: 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node'; email: boolean; push: boolean; discord: boolean }
 export type QuietHours = { from: string; to: string; tz: string }
 export type NotificationSettings = { prefs: NotificationPref[]; webhookUrl: string | null; quietHours: QuietHours | null; weeklySummary: boolean }
@@ -119,6 +135,7 @@ export type Server = ServerCard & {
   children: { id: Id; name: string }[]
   task: ServerTask | null
   sync: { waiting: boolean; since: Time | null; error: string | null }
+  nodeSays: NodeSays | null
   maintenance: boolean
   suspended: { at: Time | null; reason: string } | null
 }
@@ -179,12 +196,46 @@ export type UsagePoint = { t: Time; cpu: number | null; cpuPeak: number | null; 
 
 export type Job = { id: Id; kind: string; status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; progress: number | null; step: string | null; error: string | null }
 
-export type TemplateChoice = { id: Id; game: string; software: string; name: string; description: string; images: { label: string; image: string }[]; variables: { env: string; name: string; description: string; defaultValue: string; rules: string; userEditable: boolean }[] }
+export type TemplateDefaults = { memoryMiB?: number; cpuPct?: number; diskMiB?: number }
+export type TemplateChoice = { id: Id; game: string; software: string; name: string; description: string; images: { label: string; image: string }[]; defaults: TemplateDefaults; variables: { env: string; name: string; description: string; defaultValue: string; rules: string; userEditable: boolean }[] }
+export type GameKind = 'game' | 'voice' | 'bot' | 'app'
+export type GameInfo = { id: string; name: string; ownName: boolean; kind: GameKind; enabled: boolean; order: number | null; templates: number; servers: number; memoryMiB: number | null; cpuPct: number | null; diskMiB: number | null }
+export type TemplatePart = 'description' | 'author' | 'images' | 'startup' | 'stop' | 'ready' | 'files' | 'logs' | 'install' | 'features' | 'denylist' | 'variables'
+export type TemplateChange = { part: TemplatePart; before: string; after: string }
+export type EggReading = {
+  name: string
+  game: string
+  software: string
+  description: string
+  author: string
+  images: { label: string; image: string }[]
+  startup: string
+  stop: string
+  ready: string[]
+  files: string[]
+  features: string[]
+  installImage: string | null
+  installEntrypoint: string | null
+  installScript: string | null
+  variables: { env: string; name: string; description: string; defaultValue: string; rules: string; userViewable: boolean; userEditable: boolean }[]
+  notes: string[]
+}
+export type TemplateMatch = { id: Id; name: string; game: string; software: string; servers: number; changes: TemplateChange[]; mine: TemplatePart[] | null }
+export type EggPreview = { name: string; egg: unknown; reading: EggReading | null; match: TemplateMatch | null; error: string | null }
+export type TemplateOrigin = { repo: string; path: string; commit: string; sha: string; license: string; print: string }
+export type TemplateVersion = { id: Id; reason: 'edit' | 'import' | 'store' | 'restore'; by: string | null; at: Time; origin: TemplateOrigin | null }
+export type StoreRepo = { id: Id; repo: string; branch: string | null; license: string; enabled: boolean; commit: string | null; eggs: number; skipped: number; error: string | null; syncedAt: Time | null; syncing: boolean }
+export type StoreUpdate = { template: Id; name: string; game: string; software: string; servers: number; repo: string }
+export type StoreView = { repos: StoreRepo[]; total: number; updates: StoreUpdate[]; token: boolean; pausedUntil: Time | null }
+export type StoreEgg = { id: Id; name: string; description: string; author: string; game: string; software: string; repo: string; path: string; installed: { id: Id; name: string }[] }
+export type StoreEggs = { items: StoreEgg[]; total: number }
+export type StoreEggDetail = StoreEgg & { commit: string; sha: string; license: string; format: string; exportedAt: Time | null; link: string; licenseLink: string; reading: EggReading; similar: { id: Id; name: string }[] }
+export type TemplateUpdate = { egg: Id; sha: string; commit: string; repo: string; path: string; license: string; link: string; notes: string[]; skipped: boolean; match: TemplateMatch }
 export type LocationChoice = { id: Id; short: string; name: string; country: string; nodes: number; freeMemoryMiB: number | null; freeDiskMiB: number | null; freePorts: number }
 export type SftpDetails = { host: string; port: number; username: string; fingerprint: string | null; ready: boolean; message: string | null }
 
 export type LiveCounts = Record<LivePower, number>
-export type LiveRow = { id: Id; status: ServerStatus; power: LivePower; players: number; cpuPct: number; memMiB: number; diskMiB: number }
+export type LiveRow = { id: Id; status: ServerStatus; power: LivePower; players: number | null; cpuPct: number; memMiB: number; diskMiB: number }
 export type AdminLive = { at: Time; total: number; newest: Id | null; silent: Id[]; servers: LiveRow[] }
 export type Problem = { id: string; tone: 'bad' | 'warn'; kind: 'crash' | 'node' | 'backup' | 'disk' | 'update' | 'ports' | 'mail'; title: string; body: string; at: Time | null; to: string }
 

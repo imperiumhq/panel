@@ -1,5 +1,6 @@
 import { reactive, watch } from 'vue'
-import { gameOf, type GameId } from './games'
+import type { TemplateChoice } from '../api/contract'
+import { gameOf, softwareOf } from './games'
 
 const KEY = 'iq:new-server'
 
@@ -7,9 +8,10 @@ const blank = () => ({
   step: 0,
   reached: 0,
   phase: 'edit' as 'edit' | 'installing' | 'done',
-  game: '' as GameId | '',
+  game: '',
   software: '',
-  version: '',
+  template: '',
+  values: {} as Record<string, string>,
   name: '',
   named: false,
   desc: '',
@@ -43,45 +45,29 @@ export function resetDraft() {
   Object.assign(draft, blank())
 }
 
-const names: Record<GameId, string> = {
+const names: Record<string, string> = {
   minecraft: 'Survival world',
   bedrock: 'Bedrock realm',
   rust: 'Rust weekly',
   fivem: 'Roleplay city',
-  valheim: 'Valheim',
-  terraria: 'Terraria',
-  palworld: 'Palworld',
   gmod: 'Sandbox',
   discord: 'Community bot',
 }
 
-export function pickGame(id: GameId) {
-  if (draft.game === id) return
-  const g = gameOf(id)!
-  draft.game = id
-  draft.software = g.software[0].id
-  draft.version = g.software[0].versions[0]
-  draft.memory = g.memory
-  draft.cpu = g.cpu
-  draft.disk = g.disk
+const gib = (mib: number | undefined, or: number) => (mib ? Math.max(1, Math.round(mib / 1024)) : or)
+
+export function pickTemplate(t: TemplateChoice) {
+  if (draft.template === t.id) return
+  const g = gameOf(t.game)!
+  const fresh = draft.game !== t.game
+  Object.assign(draft, { game: t.game, software: t.software, template: t.id, values: {} })
+  const proxy = t.software === 'velocity' || t.software === 'bungeecord' || t.software === 'waterfall'
+  const heavy = t.software === 'neoforge' || t.software === 'forge'
+  draft.memory = gib(t.defaults.memoryMiB, proxy ? 2 : heavy ? Math.max(g.memory, 10) : g.memory)
+  draft.cpu = t.defaults.cpuPct ? Math.max(1, Math.round(t.defaults.cpuPct / 100)) : proxy ? 2 : heavy ? Math.max(g.cpu, 4) : g.cpu
+  draft.disk = gib(t.defaults.diskMiB, proxy ? 5 : g.disk)
+  if (!fresh) return
   draft.eula = false
   draft.reached = 0
-  if (!draft.named) draft.name = names[id]
+  if (!draft.named) draft.name = names[t.game] ?? softwareOf(g, t.software)?.name ?? g.name
 }
-
-export function pickSoftware(id: string) {
-  const g = gameOf(draft.game)
-  const s = g?.software.find((x) => x.id === id)
-  if (!s) return
-  draft.software = id
-  if (!s.versions.includes(draft.version)) draft.version = s.versions[0]
-  if (id === 'velocity') {
-    draft.memory = 2
-    draft.cpu = 2
-    draft.disk = 5
-  } else if (id === 'neoforge' || id === 'forge') {
-    draft.memory = Math.max(draft.memory, 10)
-    draft.cpu = Math.max(draft.cpu, 4)
-  }
-}
-

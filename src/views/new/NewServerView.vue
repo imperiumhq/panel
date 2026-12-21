@@ -12,15 +12,18 @@ import NetworkStep from './NetworkStep.vue'
 import ExtrasStep from './ExtrasStep.vue'
 import ReviewStep from './ReviewStep.vue'
 import { go } from '../../lib/app/route'
-import { gameLabel, gameOf, nodes, softwareLabel, softwareOf } from '../../lib/app/games'
-import { draft, resetDraft } from '../../lib/app/newserver'
+import { gameLabel, gameOf, needsPort, nodes } from '../../lib/app/games'
+import { draft, pickTemplate, resetDraft } from '../../lib/app/newserver'
 import Spin from '../../shell/ui/Spin.vue'
 import { message } from '../../lib/api/client'
-import { catalog, hasTemplate, loadCatalog } from '../../lib/api/create'
+import { asks, catalog, chosen, loadCatalog, templatesFor, wrongValue } from '../../lib/api/create'
 
 onMounted(() => {
   loadCatalog()
     .then(() => {
+      const first = draft.game && !chosen(draft) ? templatesFor(draft.game).find((t) => t.software === draft.software) ?? templatesFor(draft.game)[0] : undefined
+      if (first) pickTemplate(first)
+      else if (draft.game && !chosen(draft)) resetDraft()
       if (nodes.length && !nodes.some((n) => n.id === draft.node)) draft.node = nodes[0]!.id
     })
     .catch((e) => {
@@ -47,7 +50,8 @@ function onReveal() {
 }
 
 const g = computed(() => gameOf(draft.game))
-const sw = computed(() => softwareOf(g.value, draft.software))
+const sw = computed(() => chosen(draft))
+const wrong = computed(() => (sw.value ? sw.value.variables.filter((v) => v.userEditable && wrongValue(draft, v)) : []))
 const node = computed(() => nodes.find((n) => n.id === draft.node) ?? nodes[0] ?? { id: '', name: 'the node', where: '', memory: 0, memUsed: 0, cpu: 0, cpuUsed: 0, disk: 0, diskUsed: 0, ports: [] as number[] })
 const mc = computed(() => !!g.value?.eula)
 const fits = computed(() => draft.memory <= node.value.memory - node.value.memUsed && draft.cpu <= node.value.cpu - node.value.cpuUsed && draft.disk <= node.value.disk - node.value.diskUsed)
@@ -55,10 +59,10 @@ const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`
 
 const steps = computed(() => [
   { name: 'Game', sub: g.value ? gameLabel(g.value) : undefined, title: 'What are you running?', body: 'Pick a game. You can add mods, plugins and other versions later.' },
-  { name: 'Software', sub: sw.value ? softwareLabel(sw.value, draft.version) : undefined, title: g.value?.id === 'discord' ? 'Pick a runtime' : 'Pick the software', body: g.value?.id === 'minecraft' ? 'Each one runs Minecraft a little differently. Paper suits most servers.' : g.value?.id === 'discord' ? 'Pick the language your bot is written in.' : 'This decides what you can install on top of the game.' },
+  { name: 'Software', sub: sw.value?.name, title: g.value?.id === 'discord' ? 'Pick a runtime' : 'Pick the software', body: g.value?.id === 'minecraft' ? 'Each one runs Minecraft a little differently. Paper suits most servers.' : g.value?.id === 'discord' ? 'Pick the language your bot is written in.' : asks(sw.value).first.length ? 'Choose what it runs, then fill in what it needs.' : 'Choose what it runs.' },
   { name: 'Name and look', sub: draft.name, title: 'Name your server', body: 'This is what you and your players see in the panel.' },
   { name: 'Resources', sub: `${draft.memory} GB · ${cores(draft.cpu)}`, title: 'How much power it gets', body: `We picked a starting point for ${sw.value?.name ?? 'this game'}. You can change it any time without reinstalling.` },
-  { name: 'Network', sub: g.value?.port ? 'Next free port' : 'No port needed', title: 'How players connect', body: g.value?.port ? 'The panel picks a free port for it.' : 'Bots connect out to Discord, so there is nothing to open.' },
+  { name: 'Network', sub: needsPort(g.value) ? 'Next free port' : 'No port needed', title: 'How players connect', body: needsPort(g.value) ? 'The panel picks a free port for it.' : 'Bots connect out to Discord, so there is nothing to open.' },
   { name: 'Extras', sub: draft.start ? 'Starts when ready' : 'Stays off', title: 'A few extras', body: 'Small things that save you a trip to the settings later.' },
   { name: 'Review', title: draft.phase === 'edit' ? 'Check and create' : draft.phase === 'installing' ? `Setting up ${draft.name}` : `${draft.name} is ready`, body: draft.phase === 'edit' ? 'Everything here can be changed after it is created.' : draft.phase === 'installing' ? 'This usually takes under a minute.' : 'Taking you to its overview.' },
 ])
@@ -66,9 +70,9 @@ const steps = computed(() => [
 const ok = computed(() => {
   switch (draft.step) {
     case 0:
-      return !!g.value && hasTemplate(g.value.id)
+      return !!g.value && !!sw.value
     case 1:
-      return !!sw.value && !!draft.version
+      return !!sw.value && !wrong.value.length
     case 2:
       return draft.name.trim().length >= 2
     case 3:
@@ -82,7 +86,7 @@ const ok = computed(() => {
 
 const blocked = computed(() => {
   if (ok.value) return ''
-  if (draft.step === 0 && g.value) return 'No template for this game yet'
+  if (draft.step === 1 && wrong.value.length) return `Check ${wrong.value[0]!.name}`
   return ['Pick a game', 'Pick the software', 'Give it a name', `Too much for ${node.value.name}`, '', 'Accept the EULA to start it', ''][draft.step]
 })
 
@@ -122,7 +126,7 @@ function restart() {
             <ServerIcon :game="draft.game" :loader="draft.software" :src="draft.icon" :size="28" />
             <div class="min-w-0">
               <div class="truncate text-[13px] font-medium">{{ draft.name || 'Untitled' }}</div>
-              <div class="truncate text-[12px] text-ink-3">{{ softwareLabel(sw, draft.version) }}</div>
+              <div class="truncate text-[12px] text-ink-3">{{ sw?.name }}</div>
             </div>
           </div>
           <p class="num mt-3 font-mono text-[11.5px] leading-[17px] text-ink-3">{{ draft.memory }} GB · {{ cores(draft.cpu) }} · {{ draft.disk }} GB<br />{{ node.name }}</p>

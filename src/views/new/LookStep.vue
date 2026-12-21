@@ -5,13 +5,14 @@ import Select from '../../components/ui/Select.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Field from '../../shell/ui/Field.vue'
 import { folders } from '../../lib/app/data'
-import { gameLabel, gameOf, softwareOf } from '../../lib/app/games'
+import { gameLabel, gameOf } from '../../lib/app/games'
+import { chosen } from '../../lib/api/create'
 import { draft } from '../../lib/app/newserver'
 import { toast } from '../../lib/toast'
 
 const file = ref<HTMLInputElement>()
 const g = computed(() => gameOf(draft.game)!)
-const sw = computed(() => softwareOf(g.value, draft.software))
+const sw = computed(() => chosen(draft))
 const auto = computed(() => (g.value.id === 'minecraft' && draft.software !== 'vanilla' ? `the ${sw.value?.name} icon` : g.value.id === 'discord' ? `the ${sw.value?.name} icon` : `the ${gameLabel(g.value)} icon`))
 const folderOpts = folders.map((f) => ({ value: f as string, label: f }))
 

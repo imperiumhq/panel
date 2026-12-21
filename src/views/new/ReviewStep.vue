@@ -4,20 +4,20 @@ import Ico from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { pickServer } from '../../lib/app/data'
-import { gameLabel, gameOf, nodes, softwareLabel, softwareOf } from '../../lib/app/games'
+import { gameLabel, gameOf, needsPort, nodes } from '../../lib/app/games'
 import { draft, resetDraft } from '../../lib/app/newserver'
 import { openServer } from '../../lib/app/route'
 import { toast } from '../../lib/toast'
 import { api, message } from '../../lib/api/client'
-import { createServer, templateFor, waitInstalled } from '../../lib/api/create'
+import { chosen, createServer, waitInstalled } from '../../lib/api/create'
 import { filesApi, serverApi } from '../../lib/api/server'
 import { loadServers } from '../../lib/api/sync'
 
 const emit = defineEmits<{ jump: [i: number] }>()
 const g = computed(() => gameOf(draft.game)!)
-const sw = computed(() => softwareOf(g.value, draft.software)!)
+const sw = computed(() => chosen(draft))
 const node = computed(() => nodes.find((n) => n.id === draft.node) ?? { name: 'the node', where: '' })
-const address = computed(() => (g.value.port ? `Next free port on ${node.value.name}` : 'No address needed'))
+const address = computed(() => (needsPort(g.value) ? `Next free port on ${node.value.name}` : 'No address needed'))
 const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`
 
 const extras = computed(() => {
@@ -27,7 +27,7 @@ const extras = computed(() => {
 })
 
 const rows = computed(() => [
-  { k: 'Game', v: `${gameLabel(g.value)}, ${softwareLabel(sw.value, draft.version)}`, step: 0 },
+  { k: 'Game', v: [gameLabel(g.value), sw.value?.name].filter((x, i, all) => x && all.indexOf(x) === i).join(', '), step: 0 },
   { k: 'Folder', v: draft.folder || 'No folder', step: 2 },
   { k: 'Resources', v: `${draft.memory} GB, ${cores(draft.cpu)}, ${draft.disk} GB disk`, step: 3 },
   { k: 'Node', v: [node.value.name, node.value.where].filter(Boolean).join(', '), step: 3 },
@@ -49,8 +49,7 @@ const tasks = computed<Task[]>(() => {
       },
     },
     {
-      label: `Installing ${sw.value.name}`,
-      detail: templateFor(draft.game, draft.software)?.name,
+      label: `Installing ${sw.value?.name ?? gameLabel(g.value)}`,
       run: async (ctx) => {
         if (!(await waitInstalled(ctx.id, stopped))) toast({ title: 'Still installing', body: 'It keeps going on the node. Watch it in the console.', tone: 'info' })
       },
@@ -117,7 +116,7 @@ onBeforeUnmount(() => {
       <ServerIcon :game="draft.game" :loader="draft.software" :src="draft.icon" :size="40" />
       <div class="min-w-0 flex-1">
         <div class="truncate text-[15px] font-semibold tracking-[-0.015em]">{{ draft.name }}</div>
-        <div class="truncate text-[12.5px] text-ink-3">{{ draft.desc || softwareLabel(sw, draft.version) }}</div>
+        <div class="truncate text-[12.5px] text-ink-3">{{ draft.desc || sw?.name }}</div>
       </div>
       <button v-if="draft.phase === 'edit'" class="shrink-0 text-[12.5px] text-ink-3 hover:text-ink" @click="emit('jump', 2)">Edit</button>
     </div>

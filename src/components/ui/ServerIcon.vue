@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { gameOf, softwareOf } from '../../lib/app/games'
 import { loaderIcons } from '../../lib/loader-icons'
+import Ico from '../Ico.vue'
 import LoaderIcon from './LoaderIcon.vue'
 
 const props = withDefaults(defineProps<{ game?: string; loader?: string; src?: string; size?: number }>(), { size: 36 })
@@ -24,5 +25,5 @@ const round = computed(() => !props.src && !sw.value?.img && g.value?.round)
     draggable="false"
   />
   <LoaderIcon v-else-if="loaderSvg" :name="loaderSvg" :size="size" :tile="false" />
-  <LoaderIcon v-else name="" :size="size" />
+  <span v-else class="grid shrink-0 place-items-center text-ink-2" :style="{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.8)}px` }"><Ico :name="g?.icon ?? 'gamepad'" /></span>
 </template>

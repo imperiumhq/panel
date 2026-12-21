@@ -2,14 +2,14 @@
 import { computed, ref } from 'vue'
 import Ico from '../Ico.vue'
 import ServerIcon from '../ui/ServerIcon.vue'
-import { gameLabel, games } from '../../lib/app/games'
+import { gameLabel, games, gamesIn } from '../../lib/app/games'
 
 const props = defineProps<{ current?: string; note?: (id: string) => string; only?: string[] }>()
 const model = defineModel<string | null>({ required: true })
 const q = ref('')
 const list = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return games.filter((g) => !props.only || props.only.includes(g.id)).filter((g) => !s || gameLabel(g).toLowerCase().includes(s) || g.short.toLowerCase().includes(s))
+  return (props.only ? gamesIn(props.only) : games).filter((g) => !s || gameLabel(g).toLowerCase().includes(s) || g.short.toLowerCase().includes(s))
 })
 </script>
 

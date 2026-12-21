@@ -2,17 +2,18 @@
 import { computed } from 'vue'
 import Select from '../../components/ui/Select.vue'
 import Field from '../../shell/ui/Field.vue'
-import { gameOf, nodes, softwareOf } from '../../lib/app/games'
+import { gameLabel, gameOf, nodes } from '../../lib/app/games'
+import { chosen } from '../../lib/api/create'
 import { draft } from '../../lib/app/newserver'
 
 const g = computed(() => gameOf(draft.game)!)
-const sw = computed(() => softwareOf(g.value, draft.software))
+const sw = computed(() => chosen(draft))
 const node = computed(() => nodes.find((n) => n.id === draft.node)!)
 
 const sliders = computed(() => [
-  { k: 'memory' as const, label: 'Memory', min: g.value.id === 'discord' ? 0.5 : 1, max: 32, step: 0.5, total: node.value.memory, free: node.value.memory - node.value.memUsed },
+  { k: 'memory' as const, label: 'Memory', min: g.value.kind && g.value.kind !== 'game' ? 0.5 : 1, max: 32, step: 0.5, total: node.value.memory, free: node.value.memory - node.value.memUsed },
   { k: 'cpu' as const, label: 'CPU', min: 1, max: 16, step: 1, total: node.value.cpu, free: node.value.cpu - node.value.cpuUsed },
-  { k: 'disk' as const, label: 'Disk', min: 5, max: 200, step: 5, total: node.value.disk, free: node.value.disk - node.value.diskUsed },
+  { k: 'disk' as const, label: 'Disk', min: g.value.kind && g.value.kind !== 'game' ? 1 : 5, max: 200, step: g.value.kind && g.value.kind !== 'game' ? 1 : 5, total: node.value.disk, free: node.value.disk - node.value.diskUsed },
 ])
 const pct = (v: number, min: number, max: number) => `${((v - min) / (max - min)) * 100}%`
 const fmt = (k: string, v: number) => (k === 'cpu' ? `${v} ${v === 1 ? 'core' : 'cores'}` : `${v} GB`)
@@ -29,7 +30,8 @@ const tip = computed(() => {
   if (g.value.id === 'rust') return 'Rust maps use a lot of memory. 12 GB suits a 3500 map with 100 players.'
   if (g.value.id === 'palworld') return 'Palworld needs 16 GB for a busy 16 player world.'
   if (g.value.id === 'discord') return 'Most bots stay under 300 MB. Raise it for music or AI bots.'
-  return `This is a good start for ${g.value.name} with friends.`
+  if (g.value.kind && g.value.kind !== 'game') return 'This is a starting point. Raise it if it runs out.'
+  return `This is a starting point for ${gameLabel(g.value)}. You can change it later.`
 })
 
 function setNode(id: string) {
