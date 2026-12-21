@@ -288,7 +288,9 @@ async function dispatch(rt: Runtime, method: Method, params: unknown, from: Chan
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), limits.callTimeout)
     try {
-      return await pluginsApi.rpc(rt.info.id, m, params as never, ctrl.signal)
+      const r = await pluginsApi.rpc(rt.info.id, m, params as never, ctrl.signal)
+      if (m === 'images.sign') return { urls: (r as { urls: (string | null)[] }).urls.map((u) => (u ? new URL(absolute(u), location.href).href : null)) }
+      return r
     } finally {
       clearTimeout(timer)
     }
@@ -402,6 +404,7 @@ export function frameFor(rt: Runtime, frame: HTMLIFrameElement, where: Where | n
     plugin: { id: rt.info.id, name: rt.info.name, version: rt.info.version, permissions: rt.info.permissions },
     code: () => codeFor(rt),
     assetBase: new URL(absolute(routes.asset(rt.info.id, '')), location.href).href,
+    imageBase: new URL(absolute(routes.image(rt.info.id)), location.href).href,
     mode: where?.mode ?? 'background',
     target: where?.target ?? null,
     context: where ? contextFor(rt.info.id, where) : null,

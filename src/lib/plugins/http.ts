@@ -36,7 +36,7 @@ export const pluginsApi = {
 
 export async function routeFetch(id: string, path: string, init: { method?: string; body?: unknown; query?: Record<string, string> }, signal: AbortSignal) {
   const clean = path.replace(/^\/+/, '')
-  if (/(^|\/)\.\.?(\/|$)/.test(clean) || /^[a-z]+:/i.test(clean) || clean.includes('\\') || clean === 'rpc' || clean.startsWith('rpc/') || clean.startsWith('rpc?') || clean.startsWith('asset/')) throw new ApiError(400, 'bad_path', 'That path is not allowed.')
+  if (/(^|\/)\.\.?(\/|$)/.test(clean) || /^[a-z]+:/i.test(clean) || clean.includes('\\') || clean === 'rpc' || clean.startsWith('rpc/') || clean.startsWith('rpc?') || clean.startsWith('asset/') || clean === 'img' || clean.startsWith('img?')) throw new ApiError(400, 'bad_path', 'That path is not allowed.')
   const q = init.query ? `?${new URLSearchParams(Object.entries(init.query).map(([k, v]) => [k, String(v)]))}` : ''
   const method = (init.method ?? 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new ApiError(400, 'bad_method', 'That method is not allowed.')

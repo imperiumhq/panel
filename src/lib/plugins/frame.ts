@@ -8,6 +8,7 @@ export type FrameOptions = {
   plugin: Init['plugin']
   code: () => Promise<string>
   assetBase: string
+  imageBase: string
   mode: FrameMode
   target: string | null
   context: RenderContext | null
@@ -35,12 +36,12 @@ function tokenCss(t: Tokens) {
   return out.join(';')
 }
 
-export function srcdoc(o: { code: string; nonce: string; hello: string; origin: string; assetBase: string; tokens: Tokens }) {
+export function srcdoc(o: { code: string; nonce: string; hello: string; origin: string; assetBase: string; imageBase: string; tokens: Tokens }) {
   const csp = [
     "default-src 'none'",
     `script-src 'nonce-${o.nonce}'`,
     "style-src 'unsafe-inline'",
-    `img-src data: blob: ${o.assetBase}`,
+    `img-src data: blob: ${o.assetBase} ${o.imageBase}`,
     `font-src data: ${o.assetBase}`,
     `media-src data: blob: ${o.assetBase}`,
     "connect-src 'none'",
@@ -93,7 +94,7 @@ export class Bridge implements Channel {
       return this.fail(e instanceof Error ? e.message : 'Could not load the plugin code.')
     }
     if (this.dead) return
-    this.frame.srcdoc = srcdoc({ code, nonce: rand(), hello: this.hello, origin: location.origin, assetBase: this.o.assetBase, tokens: this.o.tokens() })
+    this.frame.srcdoc = srcdoc({ code, nonce: rand(), hello: this.hello, origin: location.origin, assetBase: this.o.assetBase, imageBase: this.o.imageBase, tokens: this.o.tokens() })
     this.readyTimer = setTimeout(() => this.fail('It did not start in time.'), limits.readyTimeout)
   }
 
