@@ -26,6 +26,7 @@ onMounted(load)
 onBack(() => !sftp.value && load())
 
 const ready = computed(() => sftp.value?.ready !== false)
+const keysOnly = computed(() => sftp.value?.passwords === false)
 const rows = computed(() =>
   sftp.value
     ? [
@@ -58,10 +59,11 @@ const rows = computed(() =>
           <Copy :text="r.v" :title="`Copy the ${r.k.toLowerCase()}`" />
         </div>
         <div class="flex min-h-12 items-center gap-4 px-4 py-2">
-          <span class="w-20 shrink-0 text-ink-2 sm:w-24">Password</span>
-          <span class="min-w-0 flex-1">The one you sign in here with, or an <button class="font-medium underline decoration-edge underline-offset-2 hover:text-accent" @click="go('account/ssh')">SSH key</button> from your account</span>
+          <span class="w-20 shrink-0 text-ink-2 sm:w-24">{{ keysOnly ? 'Sign in' : 'Password' }}</span>
+          <span v-if="keysOnly" class="min-w-0 flex-1 leading-[19px]">With an <button class="font-medium underline decoration-edge underline-offset-2 hover:text-accent" @click="go('account/ssh')">SSH key</button> from your account. This node takes no passwords, because they would not travel safely.</span>
+          <span v-else class="min-w-0 flex-1">The one you sign in here with, or an <button class="font-medium underline decoration-edge underline-offset-2 hover:text-accent" @click="go('account/ssh')">SSH key</button> from your account</span>
         </div>
-        <p class="px-4 py-3 text-[12.5px] leading-[19px] text-ink-2">In FileZilla, open File, Site Manager, add a new site, pick SFTP and paste these in.</p>
+        <p class="px-4 py-3 text-[12.5px] leading-[19px] text-ink-2">In FileZilla, open File, Site Manager, add a new site, pick SFTP and paste these in.{{ keysOnly ? ' Set Logon Type to Key file and pick your private key.' : '' }}</p>
       </div>
     </Loaded>
   </Panel>
