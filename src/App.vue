@@ -8,7 +8,7 @@ import { startPlugins } from './lib/plugins/host'
 import AppRoot from './shell/AppRoot.vue'
 import { views, warm, whenQuiet } from './shell/views'
 import { root } from './lib/app/route'
-import { servers } from './lib/app/data'
+import { current } from './lib/app/data'
 import { loadDemo } from './lib/api/demo'
 import { booted } from './lib/api/session'
 import { start } from './lib/api/sync'
@@ -20,7 +20,7 @@ void loadDemo()
 start()
 startPlugins()
 
-const ready = computed(() => booted.value && (!!root.value || servers.length > 0))
+const ready = computed(() => booted.value && (!!root.value || !!current().name))
 
 watch(
   () => !!root.value,

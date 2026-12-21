@@ -1,6 +1,6 @@
-import { watch } from 'vue'
-import { currentId, folders, pickServer, playerTrail, servers, type AppServer } from '../app/data'
-import { go, root } from '../app/route'
+import { computed, watch } from 'vue'
+import { currentId, folders, guest, pickServer, playerTrail, serverById, servers, type AppServer } from '../app/data'
+import { go, root, setOpener } from '../app/route'
 import { limits, state, type PowerAction } from '../runtime'
 import { toast } from '../toast'
 import { api, message, titleFor } from './client'
@@ -65,7 +65,7 @@ async function fetchServers() {
   const names = [...new Set([...order.filter((n) => used.includes(n)), ...used.filter((n) => !order.includes(n)).sort((a, b) => Number(a === UNSORTED) - Number(b === UNSORTED) || a.localeCompare(b))])]
   if (names.includes(UNSORTED)) names.push(...names.splice(names.indexOf(UNSORTED), 1))
   folders.splice(0, folders.length, ...names)
-  if (next.length && !next.some((s) => s.id === currentId.value)) pickServer(next[0]!.id)
+  if (next.length && (root.value !== null || !currentId.value) && !serverById(currentId.value)) pickServer(next[0]!.id)
   playerTrail.value = [...playerTrail.value.slice(-23), next.reduce((a, s) => a + s.players, 0)]
 }
 
@@ -89,7 +89,7 @@ export const unsorted = UNSORTED
 
 export async function loadServer(id: string) {
   const s = await serverApi.get(id)
-  const a = servers.find((x) => x.id === id)
+  const a = serverById(id)
   if (a) Object.assign(a, toApp(s, a))
   if (currentId.value === id) {
     limits.memGiB = s.limits.memoryMiB / 1024
@@ -103,7 +103,7 @@ export async function loadServer(id: string) {
 }
 
 export async function powerServer(id: string, signal: PowerAction) {
-  const a = servers.find((x) => x.id === id)
+  const a = serverById(id)
   try {
     const r = await serverApi.power(id, signal)
     if (a) a.power = r.power
@@ -112,6 +112,24 @@ export async function powerServer(id: string, signal: PowerAction) {
     toast({ title: titleFor(e, `Could not ${signal} ${a?.name ?? 'the server'}`), body: message(e), tone: 'bad' }, 5200)
   }
 }
+
+let visits = 0
+
+export async function visit(id: string, quiet = false) {
+  const mine = ++visits
+  try {
+    const s = await serverApi.get(id)
+    if (mine !== visits) return false
+    if (!servers.some((x) => x.id === s.id)) guest.value = toApp(s)
+    pickServer(s.id)
+    return true
+  } catch (e) {
+    if (mine === visits && !quiet) toast({ title: titleFor(e, 'Could not open the server'), body: message(e), tone: 'bad' }, 5200)
+    return false
+  }
+}
+
+setOpener((id) => visit(id))
 
 const inServer = () => !!user.value && root.value === null
 
@@ -135,11 +153,13 @@ function watchOnline(id: string, perms: string[]) {
 
 function follow() {
   watch(
-    [inServer, currentId],
-    ([on, id]) => {
-      if (!on || !servers.some((s) => s.id === id)) {
+    [inServer, currentId, computed(() => !!serverById(currentId.value))],
+    ([on, id, known]) => {
+      if (!on || !known) {
         clearInterval(onlinePoll)
-        return disconnect()
+        disconnect()
+        if (on) (id ? visit(id) : Promise.resolve(false)).then((ok) => !ok && inServer() && !serverById(currentId.value) && go('home'))
+        return
       }
       loadServer(id)
         .then((s) => watchOnline(id, s.permissions))
@@ -161,13 +181,13 @@ function follow() {
   )
 }
 
-function openLinked() {
+async function openLinked() {
   const m = location.hash.match(/^#\/servers\/([^/?]+)/)
   if (!m) return
-  if (servers.some((s) => s.id === m[1])) {
-    pickServer(m[1]!)
-    go('')
-  } else go('home')
+  const id = decodeURIComponent(m[1]!)
+  if (serverById(id)) pickServer(id)
+  else if (!(await visit(id))) return go('home')
+  go('')
 }
 
 export const setPower = (s: AppServer, action: PowerAction) => powerServer(s.id, action)
@@ -179,8 +199,8 @@ export function start() {
   bootSession(async () => {
     const waiting = user.value?.admin && (root.value === null || root.value === 'home') ? setupWaiting() : null
     await loadServers()
-    openLinked()
-    if (root.value === null && !servers.length) go('home')
+    await openLinked()
+    if (root.value === null && !serverById(currentId.value) && !(currentId.value && (await visit(currentId.value, true)))) go('home')
     if ((await waiting) && root.value === 'home') go('setup')
   }).then(follow)
 }

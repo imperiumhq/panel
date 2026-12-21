@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { pickServer } from './data'
+import { pickServer, serverById } from './data'
 
 export const appRoots = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', 'claim', 'setup', 'import', 'new', 'home', 'account', 'notifications', 'admin', '404'] as const
 export type AppRoot = (typeof appRoots)[number]
@@ -23,7 +23,11 @@ export function go(to: string) {
   }
 }
 
+let opener: (id: string) => Promise<boolean> = async () => false
+export const setOpener = (fn: typeof opener) => void (opener = fn)
+
 export function openServer(page?: string, id?: string) {
+  if (id && !serverById(id)) return void opener(id).then((ok) => ok && openServer(page))
   if (id) pickServer(id)
   if (page) go(page.toLowerCase())
   else go('')

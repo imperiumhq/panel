@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import { findOpened, keepOpened } from './opened'
 
 export type Power = 'running' | 'starting' | 'stopping' | 'offline' | 'installing'
 
@@ -51,7 +52,17 @@ export const me = reactive({
 })
 
 export const currentId = ref(localStorage.getItem('panel-concept:server') || '')
-export const current = () => (servers.find((s) => s.id === currentId.value) ?? servers[0])!
+export const guest = ref<AppServer | null>(null)
+export const serverById = (id: string) => findOpened(servers, guest.value, id)
+
+const blank = (id: string): AppServer => ({ id, name: '', game: '', loader: '', version: '', address: '', node: '', power: 'offline', players: 0, slots: 0, cpu: [], cpuMax: 100, ram: 0, ramMax: 1, folder: '', tags: [] })
+let last: AppServer | null = null
+
+export function current(): AppServer {
+  last = keepOpened(serverById(currentId.value), last, currentId.value, blank)
+  return last
+}
+
 export function pickServer(id: string) {
   currentId.value = id
   localStorage.setItem('panel-concept:server', id)
