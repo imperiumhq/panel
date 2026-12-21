@@ -1,5 +1,6 @@
 import type { GameId } from '../../../lib/app/games'
 import type { Parser, Template, TemplateVar } from '../../../lib/admin/data'
+import { doneIn, doneOut, parsersIn, parsersOut } from '../../../lib/admin/template-config'
 
 type Egg = {
   meta?: { version?: string }
@@ -15,8 +16,6 @@ type Egg = {
 }
 
 export function toEgg(t: Template) {
-  const files: Record<string, { parser: string; find: Record<string, string> }> = {}
-  for (const p of t.parsers) files[p.file] = { parser: p.parser, find: Object.fromEntries(p.find) }
   return JSON.stringify(
     {
       _comment: 'Exported from Imperium. Works in Pterodactyl and Pelican too.',
@@ -29,7 +28,7 @@ export function toEgg(t: Template) {
       docker_images: Object.fromEntries(t.images.map((i) => [i.label, i.image])),
       file_denylist: [],
       startup: t.startup,
-      config: { files: JSON.stringify(files), startup: JSON.stringify({ done: t.done }), logs: '{}', stop: t.stop },
+      config: { files: JSON.stringify(parsersOut(t.parsers)), startup: JSON.stringify(doneOut(t.done, {})), logs: '{}', stop: t.stop },
       scripts: { installation: { script: t.install, container: t.installImage, entrypoint: t.install.startsWith('#!/bin/ash') ? 'ash' : 'bash' } },
       variables: t.vars.map((v) => ({ name: v.name, description: v.desc, env_variable: v.env, default_value: v.value, user_viewable: v.visible, user_editable: v.editable, rules: v.rules, field_type: 'text' })),
     },
@@ -52,14 +51,13 @@ export function fromEgg(text: string): Parsed {
   if (e.meta?.version && e.meta.version !== 'PTDL_v2') warnings.push(`Made with ${e.meta.version}. It was converted, check the variables.`)
   let parsers: Parser[] = []
   try {
-    const files = JSON.parse(e.config?.files || '{}') as Record<string, { parser: string; find: Record<string, string> }>
-    parsers = Object.entries(files).map(([file, v]) => ({ file, parser: (['properties', 'yaml', 'json', 'ini', 'file'].includes(v.parser) ? v.parser : 'file') as Parser['parser'], find: Object.entries(v.find ?? {}) }))
+    parsers = parsersIn(JSON.parse(e.config?.files || '{}'))
   } catch {
     warnings.push('The config file parsers couldn’t be read and were left out.')
   }
   let done = ''
   try {
-    done = (JSON.parse(e.config?.startup || '{}') as { done?: string | string[] }).done?.toString() ?? ''
+    done = doneIn(JSON.parse(e.config?.startup || '{}'))
   } catch {
     done = ''
   }

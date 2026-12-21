@@ -20,6 +20,7 @@ import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { serversUsing, templateOf, type Parser, type Template, type TemplateVar } from '../../../lib/admin/data'
 import { sub, tab } from '../../../lib/admin/nav'
+import { brokenJson } from '../../../lib/admin/template-config'
 import { download } from '../../../lib/admin/ui'
 import { check, describeRules, toEgg } from './egg'
 import { errorFor, saveTemplate } from '../../../lib/api/admin'
@@ -46,7 +47,7 @@ const varErrors = computed(() =>
 )
 const defaultErrors = computed(() => (d.value.vars ?? []).map((v) => check(v.rules, v.value)))
 const unknown = computed(() => [...(d.value.startup ?? '').matchAll(/\{\{([A-Z_]+)\}\}/g)].map((m) => m[1]).filter((e) => !['SERVER_MEMORY', 'SERVER_PORT', 'SERVER_IP'].includes(e) && !d.value.vars.some((v) => v.env === e)))
-const bad = computed(() => varErrors.value.some(Boolean) || defaultErrors.value.some(Boolean) || !d.value.name?.trim() || !d.value.images?.length)
+const bad = computed(() => varErrors.value.some(Boolean) || defaultErrors.value.some(Boolean) || !d.value.name?.trim() || !d.value.images?.length || !!d.value.parsers?.some((p) => p.find.some(brokenJson)))
 
 const tabs = computed(() => [
   { id: 'general' as T, label: 'General' },
@@ -114,6 +115,8 @@ const parserOpts = [
   { value: 'yaml', label: 'YAML', hint: 'config.yml, paper-global.yml' },
   { value: 'json', label: 'JSON' },
   { value: 'ini', label: 'INI' },
+  { value: 'toml', label: 'TOML' },
+  { value: 'xml', label: 'XML' },
   { value: 'file', label: 'Plain text', hint: 'Find and replace whole lines' },
 ]
 function addParser() {
@@ -159,7 +162,7 @@ const lines = computed(() => (d.value.install ?? '').split('\n').length)
                 <Row label="Description" hint="Shown when someone picks a template."><textarea v-model="d.desc" rows="2" class="field w-full resize-none py-2 leading-[19px]" /></Row>
                 <Row label="Author"><input v-model="d.author" class="field h-9 w-full" /></Row>
                 <Row label="Stop command" hint="Sent to the console to stop the server cleanly."><input v-model="d.stop" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /></Row>
-                <Row label="Started when the log says" hint="The panel marks the server as running once this shows up."><input v-model="d.done" class="field h-9 w-full font-mono text-[12.5px]" spellcheck="false" /></Row>
+                <Row label="Started when the log says" hint="The server counts as running once one of these shows up. One per line, spaces count."><textarea v-model="d.done" :rows="Math.max(2, d.done.split('\n').length)" class="field w-full resize-none py-2 font-mono text-[12.5px] leading-[19px]" spellcheck="false" /></Row>
                 <Row label="Features" hint="Extra help the panel gives, like accepting the EULA.">
                   <div class="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px]">
                     <label v-for="f in ['eula', 'java_version', 'pid_limit', 'steam_disk_space']" :key="f" class="flex cursor-pointer items-center gap-2">
@@ -277,7 +280,7 @@ const lines = computed(() => (d.value.install ?? '').split('\n').length)
               <div class="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_28px] gap-3 border-b border-line px-4 py-2 text-[12px] text-ink-3 sm:grid"><span>Find</span><span>Set to</span><span /></div>
               <div v-for="(f, j) in p.find" :key="j" class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_28px] items-center gap-3 border-b border-line px-4 py-2 last:border-b-0">
                 <input v-model="f[0]" class="field h-8 font-mono text-[12px]" :placeholder="keyHint(p)" spellcheck="false" />
-                <input v-model="f[1]" class="field h-8 font-mono text-[12px]" :list="`ph-${i}`" placeholder="{{server.build.default.port}}" spellcheck="false" />
+                <input v-model="f[1]" class="field h-8 font-mono text-[12px]" :class="brokenJson(f) && 'text-bad'" :title="brokenJson(f) ? 'This value is JSON and is not complete.' : undefined" :list="`ph-${i}`" placeholder="{{server.build.default.port}}" spellcheck="false" />
                 <button class="icon-btn size-7 text-ink-3 hover:text-bad" title="Remove" @click="p.find.splice(j, 1)"><Ico name="close" class="text-[13px]" /></button>
               </div>
               <datalist :id="`ph-${i}`"><option v-for="ph in placeholders" :key="ph" :value="ph" /></datalist>
