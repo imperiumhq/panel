@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, watch } from 'vue'
+import { computed, defineAsyncComponent, watch, type Component } from 'vue'
 import AdminShell from '../../shell/admin/AdminShell.vue'
 import { currentItem, section, sub } from '../../lib/admin/nav'
 import { nodeOf, serverOf, templateOf, userOf, roles } from '../../lib/admin/data'
@@ -13,6 +13,7 @@ import PluginMount from '../../components/plugins/PluginMount.vue'
 import PageHead from '../../shell/admin/ui/PageHead.vue'
 import { pages as pluginPages } from '../../lib/plugins/registry'
 import { isPluginPage } from '../../lib/nav'
+import { warm } from '../../shell/views'
 
 const offline = ['store', 'domains', 'integrations', 'api', 'announcements', 'updates']
 
@@ -53,6 +54,8 @@ const which = computed<keyof typeof pages>(() => {
   if (s in pages) return s as keyof typeof pages
   return 'overview'
 })
+
+watch(which, (w) => warm(pages[w] as Component), { immediate: true })
 
 const key = computed(() => (['nodes', 'servers', 'templates', 'users'].includes(section.value) ? `${section.value}/${sub.value}` : section.value))
 

@@ -21,12 +21,17 @@ function toLogin() {
 
 type Opts = { body?: unknown; query?: Record<string, string | number | boolean | undefined>; quiet401?: boolean; signal?: AbortSignal }
 
+let inflight = 0
+export const busy = () => inflight > 0
+
 export const apiUrl = (path: string) => (/^\/api\//.test(path) ? `${base}${path}` : path)
 
 export async function request<T = unknown>(method: string, path: string, opts: Opts = {}): Promise<T> {
   const q = opts.query ? Object.entries(opts.query).filter(([, v]) => v !== undefined) : []
   const url = `${base}/api${path}${q.length ? `?${new URLSearchParams(q.map(([k, v]) => [k, String(v)]))}` : ''}`
   let res: Response
+  let text = ''
+  inflight++
   try {
     res = await fetch(url, {
       method,
@@ -35,12 +40,14 @@ export async function request<T = unknown>(method: string, path: string, opts: O
       body: opts.body === undefined ? undefined : opts.body instanceof Blob ? opts.body : JSON.stringify(opts.body),
       signal: opts.signal,
     })
+    if (res.status !== 204) text = await res.text()
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
     throw new ApiError(0, 'network', 'Could not reach the panel. Check your connection and try again.')
+  } finally {
+    inflight--
   }
   if (res.status === 204) return undefined as T
-  const text = await res.text()
   let data: unknown = undefined
   try {
     data = text ? JSON.parse(text) : undefined

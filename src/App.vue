@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import DemoBar from './components/DemoBar.vue'
 import TweaksPanel from './components/TweaksPanel.vue'
 import Toasts from './components/ui/Toasts.vue'
 import PluginDialogs from './components/plugins/PluginDialogs.vue'
 import { startPlugins } from './lib/plugins/host'
 import AppRoot from './shell/AppRoot.vue'
+import { views, warm, whenQuiet } from './shell/views'
 import { root } from './lib/app/route'
 import { servers } from './lib/app/data'
 import { loadDemo } from './lib/api/demo'
@@ -26,11 +27,8 @@ watch(
   () => window.scrollTo({ top: 0, behavior: 'instant' }),
 )
 
-onMounted(() => {
-  const warm = () => (NewPanel as { __asyncLoader?: () => Promise<unknown> }).__asyncLoader?.()
-  if ('requestIdleCallback' in window) requestIdleCallback(warm)
-  else setTimeout(warm, 300)
-})
+warm(root.value ? views[root.value] : NewPanel)
+watch(ready, (r) => r && whenQuiet(() => warm(NewPanel)), { immediate: true })
 </script>
 
 <template>
