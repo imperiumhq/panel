@@ -168,6 +168,7 @@ async function testMail() {
 
         <Transition name="tab" mode="out-in">
           <div :key="current" class="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
+            <fieldset :disabled="!canAdmin('admin.settings.edit')" class="contents">
             <div>
               <h2 class="text-[17px] font-semibold tracking-[-0.015em]">{{ meta.label }}</h2>
               <p class="mt-0.5 text-[13px] text-ink-3">{{ meta.hint }}</p>
@@ -329,7 +330,7 @@ async function testMail() {
             <Panel v-else-if="meta.entry.owner !== CORE" flush>
               <PluginMount :entry="meta.entry" />
             </Panel>
-
+            </fieldset>
           </div>
         </Transition>
       </div>

@@ -16,10 +16,12 @@ import { platformApi } from '../../../lib/api/admin-platform'
 import { attempt } from '../../../lib/api/attempt'
 import { message } from '../../../lib/api/client'
 import type { AdminCustomDomain, AdminDomains, AdminSubdomain } from '../../../lib/api/contract'
+import { canAdmin } from '../../../lib/api/admin'
 import { demo } from '../../../lib/api/demo'
 import { usePaged } from '../../../lib/api/paged'
 import { toast } from '../../../lib/toast'
 
+const may = computed(() => !demo.on && canAdmin('admin.settings.edit'))
 const d = ref<AdminDomains | null>(null)
 const problem = ref('')
 async function load() {
@@ -124,7 +126,7 @@ const menu = (s: AdminSubdomain): MenuItem[] => [{ label: 'Try again', icon: 're
             <Row label="Cloudflare token" hint="From dash.cloudflare.com, then My Profile, API Tokens. It needs Zone read and DNS edit for your domains.">
               <div v-if="d.token && !replacing" class="flex flex-wrap items-center gap-2 text-[13px]">
                 <Ico name="lock" class="text-[13px] text-ink-3" /><span class="min-w-0 flex-1 text-ink-2">{{ d.token === 'saved' ? 'Saved. Nobody can read it back.' : 'Set by CLOUDFLARE_TOKEN on the server.' }}</span>
-                <template v-if="!demo.on"><button class="btn btn-quiet h-8" @click="replacing = true">{{ d.token === 'saved' ? 'Replace' : 'Use another' }}</button><button v-if="d.token === 'saved'" class="btn h-8 text-ink-2 hover:text-ink" :disabled="!!busy" @click="saveToken(null)">Remove</button></template>
+                <template v-if="may"><button class="btn btn-quiet h-8" @click="replacing = true">{{ d.token === 'saved' ? 'Replace' : 'Use another' }}</button><button v-if="d.token === 'saved'" class="btn h-8 text-ink-2 hover:text-ink" :disabled="!!busy" @click="saveToken(null)">Remove</button></template>
               </div>
               <form v-else class="flex flex-wrap gap-2" @submit.prevent="token.trim() && saveToken(token.trim())">
                 <input v-model="token" type="password" class="field h-9 min-w-0 flex-1 font-mono text-[12.5px]" autocomplete="off" spellcheck="false" aria-label="Cloudflare token" />
@@ -137,12 +139,12 @@ const menu = (s: AdminSubdomain): MenuItem[] => [{ label: 'Try again', icon: 're
                 <li v-for="z in d.zones" :key="z.zone" class="py-2 text-[13px] first:pt-0">
                   <div class="flex items-center gap-2">
                     <span class="min-w-0 flex-1 truncate"><span class="font-medium">{{ z.zone }}</span><span class="num ml-2 text-[12.5px] text-ink-2">{{ z.subdomains }} {{ z.subdomains === 1 ? 'subdomain' : 'subdomains' }}</span></span>
-                    <template v-if="!demo.on"><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" :disabled="!d.token || !!busy" @click="check(z.zone)"><Spin v-if="busy === `check:${z.zone}`" />Check</button><button class="icon-btn size-7" :title="`Remove ${z.zone}`" @click="removing = z"><Ico name="trash" class="text-[13px]" /></button></template>
+                    <template v-if="may"><button class="btn h-7 px-2 text-[12.5px] text-ink-2 hover:text-ink" :disabled="!d.token || !!busy" @click="check(z.zone)"><Spin v-if="busy === `check:${z.zone}`" />Check</button><button class="icon-btn size-7" :title="`Remove ${z.zone}`" @click="removing = z"><Ico name="trash" class="text-[13px]" /></button></template>
                   </div>
                   <p v-if="results[z.zone]" class="mt-0.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-ink-2"><Ico :name="results[z.zone].ok ? 'check' : 'warning'" class="mt-0.5 shrink-0 text-[13px]" :class="results[z.zone].ok ? 'text-good' : 'text-bad'" />{{ results[z.zone].ok ? 'Works. A test record was written and removed again.' : results[z.zone].error }}</p>
                 </li>
               </ul>
-              <form v-if="!demo.on" class="flex gap-2" @submit.prevent="addZone"><input v-model="zone" class="field h-9 min-w-0 flex-1" placeholder="play.example.com" spellcheck="false" aria-label="Domain to add" /><button class="btn btn-quiet h-9" :disabled="!zoneOk || !!busy"><Spin v-if="busy === 'zone'" />Add</button></form>
+              <form v-if="may" class="flex gap-2" @submit.prevent="addZone"><input v-model="zone" class="field h-9 min-w-0 flex-1" placeholder="play.example.com" spellcheck="false" aria-label="Domain to add" /><button class="btn btn-quiet h-9" :disabled="!zoneOk || !!busy"><Spin v-if="busy === 'zone'" />Add</button></form>
               <p v-if="errors['domains.zones']" class="mt-1.5 text-[12px] text-bad">{{ errors['domains.zones'] }}</p>
               <p v-if="d.zones.length && !d.token" class="mt-3 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-0.5 shrink-0 text-[13px] text-warn" />Subdomains are not offered to people until there is a token.</p>
             </Row>
@@ -162,14 +164,14 @@ const menu = (s: AdminSubdomain): MenuItem[] => [{ label: 'Try again', icon: 're
             <div v-for="s in subs.items.value" :key="s.id" class="flex items-center gap-4 border-b border-line px-4 py-3 text-[12.5px] last:border-b-0">
               <span class="min-w-0 flex-1"><span class="block truncate text-[13px] font-medium">{{ s.address }}</span><span class="block truncate text-ink-2">{{ s.server.name }} · {{ s.owner }}</span><span v-if="s.error" class="block leading-[17px] text-ink-2">{{ s.error }}</span></span>
               <span class="flex items-center gap-1.5 text-ink-2"><Ico :name="icon[s.state][0]" class="text-[13px]" :class="icon[s.state][1]" />{{ icon[s.state][2] }}</span>
-              <Menu v-if="!demo.on" :items="menu(s)" />
+              <Menu v-if="may" :items="menu(s)" />
             </div>
           </template>
           <template v-else>
             <div v-for="c in customs.items.value" :key="c.id" class="flex items-center gap-4 border-b border-line px-4 py-3 text-[12.5px] last:border-b-0">
               <span class="min-w-0 flex-1"><span class="block truncate text-[13px] font-medium">{{ c.domain }}</span><span class="block truncate text-ink-2">{{ c.server.name }} · {{ c.owner }}</span><span v-if="c.error" class="block leading-[17px] text-ink-2">{{ c.error }}</span></span>
               <span class="text-ink-2">{{ c.status === 'active' ? 'Points here' : c.status === 'failed' ? 'Does not point here' : 'Not checked yet' }}</span>
-              <button v-if="!demo.on" class="icon-btn size-7" :title="`Remove ${c.domain}`" @click="dropping = { kind: 'custom', id: c.id, name: c.domain }"><Ico name="trash" class="text-[13px]" /></button>
+              <button v-if="may" class="icon-btn size-7" :title="`Remove ${c.domain}`" @click="dropping = { kind: 'custom', id: c.id, name: c.domain }"><Ico name="trash" class="text-[13px]" /></button>
             </div>
           </template>
           <template #foot><More :shown="now.items.value.length" :what="tab === 'sub' ? 'subdomains' : 'domains'" :next="now.next.value" :loading="now.loading.value" :error="now.error.value" @more="now.more" @again="now.again" /></template>

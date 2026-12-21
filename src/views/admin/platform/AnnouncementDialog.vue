@@ -33,7 +33,7 @@ const f = reactive({
 const onNodes = reactive<Record<string, boolean>>(Object.fromEntries((e?.nodes ?? []).map((n) => [n, true])))
 const onGames = reactive<Record<string, boolean>>(Object.fromEntries((e?.games ?? []).map((g) => [g, true])))
 const games = computed(() => [...new Set([...servers.map((s) => s.game), ...(e?.games ?? [])])].sort())
-const nodeList = computed(() => (canAdmin('admin.nodes') ? nodes.map((n) => ({ id: n.id, name: n.name })) : []))
+const nodeList = computed(() => (canAdmin('admin.nodes.read') ? nodes.map((n) => ({ id: n.id, name: n.name })) : []))
 const picked = (r: Record<string, boolean>) => Object.keys(r).filter((k) => r[k])
 
 const wrongEnd = computed(() => !!f.ends && f.ends <= (f.starts ?? new Date()))

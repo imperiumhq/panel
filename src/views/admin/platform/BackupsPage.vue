@@ -11,6 +11,7 @@ import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import Dialog from '../../../shell/ui/Dialog.vue'
 import Spin from '../../../shell/ui/Spin.vue'
+import { canAdmin } from '../../../lib/api/admin'
 import { since } from '../../../lib/api/admin-people'
 import { platformApi } from '../../../lib/api/admin-platform'
 import { attempt } from '../../../lib/api/attempt'
@@ -58,15 +59,15 @@ async function drop() {
 }
 const menu = (b: AdminBackup): MenuItem[] => [
   { label: 'Open the server', icon: 'arrowright', run: () => go(`admin/servers/${b.server.id}`) },
-  ...(b.stored === 'stuck' && !demo.on ? [{ label: 'Send it again', icon: 'restart' as const, run: () => retry(b) }] : []),
-  ...(b.state !== 'running' && !b.locked && !demo.on ? [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (dropping.value = b) }] : []),
+  ...(b.stored === 'stuck' && !demo.on && canAdmin('admin.servers.edit') ? [{ label: 'Send it again', icon: 'restart' as const, run: () => retry(b) }] : []),
+  ...(b.state !== 'running' && !b.locked && !demo.on && canAdmin('admin.servers.delete') ? [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (dropping.value = b) }] : []),
 ]
 </script>
 
 <template>
   <div>
     <PageHead title="Backups" body="Every backup on the panel, where it is and what went wrong.">
-      <button class="btn btn-quiet" @click="go('admin/storage')"><Ico name="cloud" class="text-[14px]" />Backup storage</button>
+      <button v-if="canAdmin('admin.resources.read')" class="btn btn-quiet" @click="go('admin/storage')"><Ico name="cloud" class="text-[14px]" />Backup storage</button>
     </PageHead>
     <Loaded :until="loaded">
       <template #skeleton><SkelTable :cols="cols" :n="6" :rows="8" :h="58" :lead="false" /></template>

@@ -55,10 +55,10 @@ const rows = computed(() => items.value.map((a) => ({ a, ...sentence(a), when: c
           <Ico :name="r.a.failed ? 'warning' : icons[r.a.kind]" class="mt-0.5 shrink-0 text-[14px]" :class="r.a.failed ? 'text-bad' : 'text-ink-3'" />
           <div class="min-w-0 flex-1 leading-[19px]">
             <p class="[overflow-wrap:anywhere]">
-              <button v-if="r.a.actor.id && canAdmin('admin.users')" class="font-medium hover:text-accent" @click="go(`admin/users/${r.a.actor.id}`)">{{ r.who }}</button>
+              <button v-if="r.a.actor.id && canAdmin('admin.users.read')" class="font-medium hover:text-accent" @click="go(`admin/users/${r.a.actor.id}`)">{{ r.who }}</button>
               <span v-else class="font-medium">{{ r.who }}</span>
               {{ r.text }}
-              <button v-if="r.a.server && canAdmin('admin.servers')" class="font-medium hover:text-accent" @click="go(`admin/servers/${r.a.server.id}`)">{{ r.a.server.name }}</button>
+              <button v-if="r.a.server && canAdmin('admin.servers.read')" class="font-medium hover:text-accent" @click="go(`admin/servers/${r.a.server.id}`)">{{ r.a.server.name }}</button>
               <span v-else-if="r.a.server" class="font-medium">{{ r.a.server.name }}</span>
             </p>
             <p class="truncate text-[12.5px] text-ink-2">{{ [r.note, r.a.subject, r.a.ip].filter(Boolean).join(' · ') }}<span class="num sm:hidden">{{ r.note || r.a.subject || r.a.ip ? ' · ' : '' }}{{ r.when }}</span></p>

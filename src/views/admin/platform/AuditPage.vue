@@ -117,7 +117,7 @@ const groups = computed(() => {
 })
 const endText = computed(() => (next.value ? 'There are older entries.' : 'That is everything.'))
 const toggle = (id: string) => (open.value = open.value.includes(id) ? open.value.filter((x) => x !== id) : [...open.value, id])
-const canOpen = (a: Audit) => !!a.link && canAdmin(`admin.${a.link.split('/')[0]}` as 'admin.servers')
+const canOpen = (a: Audit) => !!a.link && canAdmin(`admin.${a.link.split('/')[0]}.read` as 'admin.servers.read')
 
 const filtered = computed(() => kind.value !== 'all' || who.value !== 'everyone' || range.value !== 'all' || risky.value || !!q.value)
 function reset() {
