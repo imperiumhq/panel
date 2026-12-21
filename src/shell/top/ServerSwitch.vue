@@ -7,7 +7,7 @@ import { go, openServer } from '../../lib/app/route'
 
 const props = defineProps<{ inServer?: boolean }>()
 
-const dot = { running: 'bg-good', starting: 'bg-warn', stopping: 'bg-warn', installing: 'bg-warn', offline: 'bg-ink-3' } as const
+const dot = { running: 'bg-good', starting: 'bg-warn', stopping: 'bg-warn', installing: 'bg-warn', offline: 'bg-ink-3', unknown: 'bg-warn' } as const
 const label = () => (props.inServer ? current().name : 'Servers')
 </script>
 

@@ -46,3 +46,15 @@ test('it looks more often while something is going on', () => {
   assert.ok(waitOf(c({ reach: 'node' }), 0) < waitOf(c({ reach: 'node' }), 5))
   assert.equal(waitOf(c({ reach: 'node' }), 99), 15_000)
 })
+
+test('a suspension gives the reason the host wrote', () => {
+  assert.match(noticeOf(c({ status: 'suspended', reason: 'Unpaid invoice.' }), '')!.body, /^Unpaid invoice\. It can not/)
+  assert.match(noticeOf(c({ status: 'suspended', reason: '' }), '')!.body, /^Your host turned it off/)
+})
+
+test('maintenance does not hide a server that still runs', () => {
+  const running = c({ power: 'running', quiet: true })
+  assert.equal(lookOf(running).label, 'Running')
+  assert.deepEqual(signalsOf(running), ['restart', 'stop'])
+  assert.match(noticeOf(running, 'n1')!.title, /maintenance/)
+})

@@ -7,7 +7,7 @@ import Toggle from '../ui/Toggle.vue'
 import Select from '../ui/Select.vue'
 import { getProp, setProp } from '../../lib/code'
 import { properties } from '../../lib/data'
-import { state } from '../../lib/runtime'
+import { health } from '../../lib/api/health'
 import { current } from '../../lib/app/data'
 
 const props = defineProps<{ original: string }>()
@@ -40,7 +40,7 @@ const slots = computed(() => val('max-players'))
           <span class="flex items-baseline justify-between gap-3">
             <span>{{ current().name }}</span>
             <span class="flex items-center gap-2 text-[#aaa]">
-              {{ state.online.length }}/{{ slots }}
+              {{ health.players ?? '?' }}/{{ slots }}
               <span class="flex items-end gap-[1.5px]">
                 <i v-for="b in 5" :key="b" class="w-[2px] bg-[#55ff55]" :style="{ height: `${b * 2 + 1}px` }" />
               </span>

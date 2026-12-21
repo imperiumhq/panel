@@ -1,18 +1,25 @@
 import { onBeforeUnmount, reactive, watch } from 'vue'
 import { currentId, serverById } from '../app/data'
 import { isLive, isStale, reachOf, waitOf, type Condition, type Reach, type Status } from '../condition'
-import { state } from '../runtime'
+import { power, state } from '../runtime'
 import { api, ApiError } from './client'
 import { nudge, onDrop, socketOpen } from './console'
 import type { Server, Stats } from './contract'
-import { detail } from './settings'
+import { can, detail } from './settings'
 import { loadServer } from './sync'
 
 export const health = reactive({ server: '', status: null as Status, reach: 'ok' as Reach, checked: false, players: null as number | null, misses: 0, looking: false })
 
-export const condition = (): Condition => ({ status: health.status, reach: health.reach, power: state.power, checked: health.checked })
+const about = () => {
+  const d = detail.id === health.server ? detail.server : null
+  return { reason: d?.suspended?.reason ?? '', quiet: !!d?.maintenance, waiting: !!d?.sync?.waiting }
+}
+
+export const condition = (): Condition => ({ status: health.status, reach: health.reach, power: state.power, checked: health.checked, ...about() })
 export const live = () => isLive(condition())
 export const stale = () => isStale(condition())
+
+export const restartNow = () => (live() && can('power.restart') ? { label: 'Restart now', run: () => void power('restart') } : undefined)
 
 const s = (id: string) => `/servers/${encodeURIComponent(id)}`
 
@@ -60,7 +67,7 @@ async function look(id: string) {
     const moved = health.status !== card.status && health.checked
     health.status = card.status
     if (moved) void loadServer(id).catch(() => {})
-    if (detail.id === id && detail.server) Object.assign(detail.server, { status: card.status, permissions: card.permissions, task: card.task })
+    if (detail.id === id && detail.server) Object.assign(detail.server, { status: card.status, permissions: card.permissions, task: card.task, sync: card.sync, maintenance: card.maintenance, suspended: card.suspended })
     if (stats && typeof stats === 'object' && 'uptimeSecs' in stats) {
       const st = stats as Stats
       health.reach = 'ok'

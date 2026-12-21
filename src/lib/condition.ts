@@ -1,7 +1,7 @@
 export type Reach = 'ok' | 'node' | 'maintenance' | 'unlinked' | 'panel' | 'gone'
 export type Status = 'installing' | 'install_failed' | 'reinstall_failed' | 'suspended' | 'restoring' | 'transferring' | null
 export type Power = 'running' | 'starting' | 'stopping' | 'offline'
-export type Condition = { status: Status; reach: Reach; power: Power; checked: boolean }
+export type Condition = { status: Status; reach: Reach; power: Power; checked: boolean; reason?: string; quiet?: boolean; waiting?: boolean }
 export type Signal = 'start' | 'stop' | 'restart' | 'kill'
 
 export function reachOf(e: { status: number; code: string }): Reach | null {
@@ -50,7 +50,7 @@ export function noticeOf(c: Condition, node: string): Notice | null {
   const on = node ? ` ${node}` : ''
   if (c.reach === 'panel') return say('The panel is not answering', 'It may be restarting. Your server keeps running, and this page comes back by itself.', { busy: true, act: 'check' })
   if (c.reach === 'gone') return say('This server is not here any more', 'It was deleted, or you no longer have access to it.', { tone: 'bad', act: 'home' })
-  if (c.status === 'suspended') return say('This server is suspended', 'Your host turned it off, and it can not be started until they lift it. Your files are still there.', { tone: 'bad' })
+  if (c.status === 'suspended') return say('This server is suspended', `${c.reason ? `${c.reason.replace(/[.\s]+$/, '')}. ` : 'Your host turned it off. '}It can not be started until they lift it. Your files are still there.`, { tone: 'bad' })
   if (c.reach === 'maintenance') return say(`The node${on} is under maintenance`, 'The console, files and power are off until your host is done.', { busy: true, act: 'check' })
   if (c.reach === 'unlinked') return say(`The node${on} is not connected yet`, 'Its setup is not finished, so nothing on this server works yet.', { busy: true, act: 'check' })
   if (c.reach === 'node') return say(`The node${on} is not reachable`, 'Your server may still be running. This page keeps looking and comes back by itself.', { busy: true, act: 'check' })
@@ -59,6 +59,8 @@ export function noticeOf(c: Condition, node: string): Notice | null {
   if (c.status === 'transferring') return say('The server is moving to another node', 'It stays off until the move is done. Files and backups can not be opened until then.', { busy: true })
   if (c.status === 'install_failed') return say('The install did not finish', 'The end of the console usually says why. Fix that, then install again.', { tone: 'bad', act: 'again' })
   if (c.status === 'reinstall_failed') return say('The last reinstall did not finish', 'Your files are still there, but the server may not start until it is installed again.', { tone: 'bad', act: 'again' })
+  if (c.quiet) return say(`The node${on} is under maintenance`, 'Your server keeps working, but it may go off for a moment while your host works on it.')
+  if (c.waiting) return say('Some changes are waiting for the node', 'They are saved, and the node gets them as soon as it answers.')
   return null
 }
 

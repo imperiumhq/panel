@@ -1,7 +1,7 @@
 import { reactive, ref } from 'vue'
 import { findOpened, keepOpened } from './opened'
 
-export type Power = 'running' | 'starting' | 'stopping' | 'offline' | 'installing'
+export type Power = 'running' | 'starting' | 'stopping' | 'offline' | 'installing' | 'unknown'
 
 export type AppServer = {
   id: string
@@ -13,7 +13,7 @@ export type AppServer = {
   address: string
   node: string
   power: Power
-  players: number
+  players: number | null
   slots: number
   cpu: number[]
   cpuMax: number

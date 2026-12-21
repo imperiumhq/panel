@@ -28,9 +28,9 @@ function toApp(c: ServerCard, was?: AppServer): AppServer {
     version: [cap(c.software), c.version].filter(Boolean).join(' '),
     address: c.address,
     node: c.node,
-    power: c.status === 'installing' ? 'installing' : c.power,
+    power: c.status === 'installing' ? 'installing' : c.power === 'crashed' ? 'offline' : c.power,
     players: c.players,
-    slots: c.slots,
+    slots: c.slots ?? 0,
     cpu: c.cpuPct === null ? (was?.cpu ?? []) : [...(was?.cpu ?? []).slice(-23), Math.round(c.cpuPct)],
     cpuMax: c.limits.cpuPct || 100,
     ram: c.memMiB === null ? 0 : +(c.memMiB / 1024).toFixed(2),
@@ -67,7 +67,7 @@ async function fetchServers() {
   if (names.includes(UNSORTED)) names.push(...names.splice(names.indexOf(UNSORTED), 1))
   folders.splice(0, folders.length, ...names)
   if (next.length && (root.value !== null || !currentId.value) && !serverById(currentId.value)) pickServer(next[0]!.id)
-  playerTrail.value = [...playerTrail.value.slice(-23), next.reduce((a, s) => a + s.players, 0)]
+  playerTrail.value = [...playerTrail.value.slice(-23), next.reduce((a, s) => a + (s.players ?? 0), 0)]
 }
 
 export async function placeServer(a: AppServer, change: { folder?: string; tags?: string[]; pinned?: boolean }) {
@@ -97,9 +97,9 @@ export async function loadServer(id: string) {
     limits.memGiB = s.limits.memoryMiB / 1024
     limits.diskGiB = s.limits.diskMiB / 1024
     limits.cpu = s.limits.cpuPct
-    limits.slots = s.slots
+    limits.slots = s.slots ?? 0
     limits.backups = s.limits.backups
-    state.power = s.power
+    state.power = s.power === 'crashed' || s.power === 'unknown' ? 'offline' : s.power
   }
   return s
 }

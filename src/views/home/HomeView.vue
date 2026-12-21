@@ -67,9 +67,9 @@ const groups = computed(() => {
   const names = folder.value === 'all' ? [...folders] : [folder.value]
   return names.map((n) => ({ name: n, items: shown.value.filter((s) => s.folder === n).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)) })).filter((g) => g.items.length)
 })
-const live = computed(() => list.value.filter((s) => s.power !== 'offline'))
+const live = computed(() => list.value.filter((s) => s.power !== 'offline' && s.power !== 'unknown'))
 const running = computed(() => list.value.filter((s) => s.power === 'running').length)
-const players = computed(() => list.value.reduce((a, s) => a + s.players, 0))
+const players = computed(() => list.value.reduce((a, s) => a + (s.players ?? 0), 0))
 const ramUsed = computed(() => list.value.reduce((a, s) => a + s.ram, 0))
 const ramTotal = computed(() => list.value.reduce((a, s) => a + s.ramMax, 0))
 const cpuAvg = computed(() => (live.value.length ? Math.round(live.value.reduce((a, s) => a + cpuNow(s) / s.cpuMax, 0) / live.value.length * 100) : 0))
@@ -187,19 +187,21 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
                   <span class="relative size-2 rounded-full" :class="powerDot[s.power]" />
                 </span>
                 <span class="font-medium">{{ powerText[s.power] }}</span>
-                <span v-if="s.power === 'running' && s.slots" class="num ml-auto text-ink-2"><span class="text-ink">{{ s.players }}</span> / {{ s.slots }} players</span>
+                <span v-if="s.power === 'running' && s.players === null" class="ml-auto text-ink-2">Players not known</span>
+                <span v-else-if="s.power === 'running' && s.slots" class="num ml-auto text-ink-2"><span class="text-ink">{{ s.players }}</span> / {{ s.slots }} players</span>
               </div>
               <div v-if="s.power === 'offline'" class="flex h-10 items-center justify-between gap-3 border-y border-dashed border-line text-[12.5px] text-ink-3">
                 Not running
                 <button class="btn btn-quiet h-7 px-2.5 text-[12px]" @click.stop="setPower(s, 'start')"><Ico name="play" class="text-[12px]" />Start</button>
               </div>
+              <div v-else-if="s.power === 'unknown'" class="flex h-10 items-center border-y border-dashed border-line text-[12.5px] text-ink-2">The node is not answering</div>
               <div v-else class="relative -mx-1">
                 <Spark :values="s.cpu" :max="Math.max(...s.cpu) * 1.6" :h="40" />
               </div>
               <div class="grid grid-cols-2 gap-4 text-[12px]">
                 <div>
-                  <div class="mb-1.5 flex justify-between text-ink-3"><span>CPU</span><span class="num text-ink-2">{{ s.power === 'offline' ? '–' : `${cpuPct(s)}%` }}</span></div>
-                  <Meter :value="s.power === 'offline' ? 0 : cpuPct(s)" />
+                  <div class="mb-1.5 flex justify-between text-ink-3"><span>CPU</span><span class="num text-ink-2">{{ s.power === 'offline' || s.power === 'unknown' ? '–' : `${cpuPct(s)}%` }}</span></div>
+                  <Meter :value="s.power === 'offline' || s.power === 'unknown' ? 0 : cpuPct(s)" />
                 </div>
                 <div>
                   <div class="mb-1.5 flex justify-between text-ink-3"><span>Memory</span><span class="num text-ink-2">{{ s.ram.toFixed(1) }} / {{ s.ramMax }} GB</span></div>
@@ -235,8 +237,8 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
             <div class="flex items-center gap-2 text-[12.5px] max-md:hidden">
               <span class="size-1.5 rounded-full" :class="powerDot[s.power]" />{{ powerText[s.power] }}
             </div>
-            <div class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.power === 'running' && s.slots ? `${s.players} / ${s.slots}` : '–' }}</div>
-            <div class="relative h-6 max-md:hidden"><Spark v-if="s.power !== 'offline'" :values="s.cpu" :max="Math.max(...s.cpu) * 1.5" :h="24" mode="line" /><span v-else class="block h-px translate-y-3 bg-line" /></div>
+            <div class="num text-[12.5px] text-ink-2 max-md:hidden">{{ s.power === 'running' && s.players !== null ? (s.slots ? `${s.players} / ${s.slots}` : s.players) : '–' }}</div>
+            <div class="relative h-6 max-md:hidden"><Spark v-if="s.power !== 'offline' && s.power !== 'unknown'" :values="s.cpu" :max="Math.max(...s.cpu) * 1.5" :h="24" mode="line" /><span v-else class="block h-px translate-y-3 bg-line" /></div>
             <div class="grid gap-1.5 max-md:hidden">
               <span class="num text-[11.5px] text-ink-3">{{ s.ram.toFixed(1) }} / {{ s.ramMax }} GB</span>
               <Meter :value="ramPct(s)" />

@@ -11,6 +11,8 @@ import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength
 import { toast } from '../../lib/toast'
 import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings'
 import { currentId } from '../../lib/app/data'
+import { limits } from '../../lib/runtime'
+import { health, onBack } from '../../lib/api/health'
 import { filesApi } from '../../lib/api/server'
 
 const server = currentId.value
@@ -156,7 +158,7 @@ function copyLink() {
             <span class="flex items-baseline justify-between gap-3">
               <span>{{ current().name }}</span>
               <span class="flex items-center gap-2 text-[#aaa]">
-                {{ current().players }}/{{ current().slots }}
+                {{ health.players ?? '?' }}/{{ limits.slots || '?' }}
                 <span class="flex items-end gap-[1.5px]">
                   <i v-for="b in 5" :key="b" class="w-[2px] bg-[#55ff55]" :style="{ height: `${b * 2 + 1}px` }" />
                 </span>

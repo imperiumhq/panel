@@ -12,7 +12,8 @@ import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Copy from '../../components/cross/Copy.vue'
-import { limits, power, state } from '../../lib/runtime'
+import { limits, power } from '../../lib/runtime'
+import { health, playersText } from '../../lib/api/health'
 import { current } from '../../lib/app/data'
 import { gameOf } from '../../lib/app/games'
 import { copy } from '../../lib/server'
@@ -462,7 +463,7 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
                 <div class="min-w-0 flex-1 font-mono text-[11.5px] leading-[15px]">
                   <div class="flex items-center gap-2">
                     <span class="truncate text-white">{{ srv.name }}</span>
-                    <span class="num ml-auto text-[#a8a8a8]">{{ state.online.length }}/{{ limits.slots }}</span>
+                    <span class="num ml-auto text-[#a8a8a8]">{{ health.players ?? '?' }}/{{ limits.slots || '?' }}</span>
                     <span class="flex h-2.5 items-end gap-px" title="24 ms">
                       <i v-for="b in 5" :key="b" class="w-[2px] bg-[#55ff55]" :style="{ height: `${b * 20}%` }" />
                     </span>
@@ -476,7 +477,7 @@ const hasJoin = computed(() => srv.value.game !== 'discord')
               <ServerIcon :game="srv.game" :loader="srv.loader" :size="36" />
               <span class="min-w-0">
                 <span class="block truncate text-[13px] font-medium">{{ srv.name }}</span>
-                <span class="num block truncate text-[12.5px] text-ink-2">{{ srv.players }} of {{ srv.slots }} online · {{ game?.proto ?? 'TCP' }}</span>
+                <span class="num block truncate text-[12.5px] text-ink-2">{{ playersText(limits.slots) || 'Not running' }} · {{ game?.proto ?? 'TCP' }}</span>
               </span>
             </div>
             <div class="mt-3.5 text-[12px] text-ink-2">Server address</div>

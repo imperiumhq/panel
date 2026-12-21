@@ -36,7 +36,7 @@ export const send = (raw: string) => sendLine(currentId.value, raw)
 watch(currentId, () => {
   commandHints.splice(0, commandHints.length, ...hintsFor(serverNow()?.game))
   const now = serverNow()?.power
-  state.power = now === 'installing' || !now ? 'offline' : now
+  state.power = now === 'installing' || now === 'unknown' || !now ? 'offline' : now
   state.online = []
   state.diskGiB = 0
   events.value = []
