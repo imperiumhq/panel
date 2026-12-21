@@ -43,7 +43,7 @@ These pages or parts show "Not available yet" or are left out until the API has 
 | FiveM resources, recipes, server build | resource list and install, recipe install, FXServer artifacts |
 | Bedrock (Geyser, packs, worlds) | a Bedrock route |
 | Import from Pterodactyl | an import route |
-| Admin: template store, domains, integrations, API keys, announcements, updates | their `/admin/*` routes |
+| Admin: template store, domains, integrations, API keys, announcements | their `/admin/*` routes |
 | Backup schedule and offsite storage per server | backups run from Automation; per-server backup settings need a route |
 | New server: port, subdomain, starter pack | fields on `POST /servers` |
 | Folder rename, reorder, delete | `PUT /me/folders` (Home only reads them) |

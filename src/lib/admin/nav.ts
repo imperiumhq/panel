@@ -2,10 +2,11 @@ import { computed, reactive } from 'vue'
 import type { IconRole } from '../../components/Ico.vue'
 import { go, parts } from '../app/route'
 import { nodes, servers, users } from './data'
+import { updates } from './updates'
 import { CORE, pages, parseKey, sidebar, sidebarGroups } from '../plugins/registry'
 import { openExternal } from '../plugins/links'
 
-export type NavItem = { id: string; n: string; i: IconRole; to?: string; count?: () => number | undefined; alert?: () => boolean; perm?: string; run?: () => void }
+export type NavItem = { id: string; n: string; i: IconRole; to?: string; count?: () => number | undefined; alert?: () => boolean; visible?: () => boolean; perm?: string; run?: () => void }
 export type NavGroup = { id: string; name: string; i: IconRole; items: NavItem[] }
 
 const adminCore: NavGroup[] = [
@@ -52,7 +53,7 @@ const adminCore: NavGroup[] = [
       { id: 'integrations', n: 'Integrations', i: 'plugins', perm: 'admin.settings' },
       { id: 'api', n: 'API keys', i: 'key', perm: 'admin' },
       { id: 'announcements', n: 'Announcements', i: 'megaphone', perm: 'admin' },
-      { id: 'updates', n: 'Updates', i: 'update', perm: 'admin' },
+      { id: 'updates', n: 'Updates', i: 'update', perm: 'admin', visible: () => !updates.hidden },
       { id: 'plugins', n: 'Plugins', i: 'plugins', perm: 'admin' },
       { id: 'themes', n: 'Themes', i: 'palette', perm: 'admin' },
       { id: 'audit', n: 'Audit log', i: 'scroll', perm: 'admin.audit' },
@@ -61,7 +62,7 @@ const adminCore: NavGroup[] = [
   },
 ]
 
-for (const g of adminCore) for (const it of g.items) sidebar.add({ id: it.id, label: it.n, icon: it.i, area: 'admin', group: g.id, href: it.to, perm: it.perm, count: it.count, alert: it.alert })
+for (const g of adminCore) for (const it of g.items) sidebar.add({ id: it.id, label: it.n, icon: it.i, area: 'admin', group: g.id, href: it.to, perm: it.perm, count: it.count, alert: it.alert, visible: it.visible })
 
 export const adminGroups = computed<NavGroup[]>(() =>
   sidebarGroups(

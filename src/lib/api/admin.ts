@@ -31,6 +31,7 @@ import {
   type Storage,
   type Template,
 } from '../admin/data'
+import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
 import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
@@ -521,6 +522,7 @@ const kindOf = (action: string): AuditKind => {
   if (p === 'users') return 'users'
   if (p === 'templates') return 'templates'
   if (p === 'auth' || p === 'sessions') return 'auth'
+  if (p === 'updates') return 'updates'
   return 'settings'
 }
 
@@ -570,6 +572,10 @@ const words: Record<string, string> = {
   'scim.token_rotate': 'replaced the SCIM token',
   'scim.token_revoke': 'turned off SCIM',
   'audit.export': 'exported the audit log as',
+  'updates.settings': 'changed how updates are checked',
+  'updates.panel': 'started updating the panel to',
+  'updates.nodes': 'started updating the nodes',
+  'updates.finish': 'finished an update to',
   'audit.retention': 'changed how long the audit log is kept',
 }
 
@@ -758,6 +764,7 @@ export async function loadAdmin() {
       canAdmin('admin.audit') ? loadAudit() : null,
       loadRoles(),
       canAdmin('admin.servers') ? loadServers(templatesIn) : null,
+      canAdmin('admin') ? loadUpdates() : null,
     ])
     findProblems()
     adminState.loaded = true

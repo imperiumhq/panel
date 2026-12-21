@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, watch, type Component } from 'vue'
 import AdminShell from '../../shell/admin/AdminShell.vue'
 import { currentItem, section, sub } from '../../lib/admin/nav'
 import { nodeOf, serverOf, templateOf, userOf, roles } from '../../lib/admin/data'
+import { updates } from '../../lib/admin/updates'
 import { usePageTransition } from '../../lib/motion'
 import { adminState, canAdmin } from '../../lib/api/admin'
 import { brand } from '../../lib/brand'
@@ -15,7 +16,7 @@ import { pages as pluginPages } from '../../lib/plugins/registry'
 import { isPluginPage } from '../../lib/nav'
 import { warm } from '../../shell/views'
 
-const offline = ['store', 'domains', 'integrations', 'api', 'announcements', 'updates']
+const offline = ['store', 'domains', 'integrations', 'api', 'announcements']
 
 const lazy = (f: () => Promise<{ default: unknown }>) => defineAsyncComponent(f as never)
 
@@ -41,6 +42,7 @@ const pages = {
   audit: lazy(() => import('./platform/AuditPage.vue')),
   license: lazy(() => import('./platform/LicensePage.vue')),
   plugins: lazy(() => import('./platform/PluginsPage.vue')),
+  updates: lazy(() => import('./platform/UpdatesPage.vue')),
   themes: lazy(() => import('./platform/ThemesPage.vue')),
 }
 
@@ -51,6 +53,7 @@ const which = computed<keyof typeof pages>(() => {
   if (s === 'servers') return id === 'new' ? 'serverNew' : id ? 'server' : 'servers'
   if (s === 'templates') return id === 'import' ? 'templateImport' : id ? 'template' : 'templates'
   if (s === 'users') return id ? 'user' : 'users'
+  if (s === 'updates' && updates.hidden) return 'overview'
   if (s in pages) return s as keyof typeof pages
   return 'overview'
 })
