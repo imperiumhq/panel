@@ -225,7 +225,7 @@ const info = (p: Permission) => permissionInfo[p]
         <div v-if="review.review.images?.length" class="mt-3 text-[12.5px] leading-[18px] text-ink-2">
           <span>Shows pictures from</span>
           <span class="ml-1 inline-flex flex-wrap gap-x-3 font-mono text-[12px] text-ink"><span v-for="d in review.review.images" :key="d">{{ d }}</span></span>
-          <span class="block">The panel fetches them for the plugin, so those sites never see your visitors.</span>
+          <span class="block">The panel fetches them, so those sites never see your visitors. The plugin writes each address, so what it knows can reach those sites that way.</span>
         </div>
         <p class="mt-3 text-[12.5px] leading-[18px] text-ink-2">Its panel code runs in a sandbox and always acts as the person using it, so it never sees more than they can.</p>
       </template>
