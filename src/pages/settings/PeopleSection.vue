@@ -149,7 +149,7 @@ async function inviteLive() {
     inviting.value = false
     const hit = subusers.find((u) => u.email.toLowerCase() === e.toLowerCase())
     if (hit) selId.value = hit.id
-    toast(r.member ? { title: `Added ${r.member.user.username}`, body: 'They already had an account, so they have access now.' } : { title: 'Invite sent', body: `${e} has 7 days to accept.` })
+    toast(r.mailed ? { title: 'Invite sent', body: `${e} has 7 days to accept it.` } : { title: 'Invite made, but no email went out', body: 'This panel can not send email. If they have an account with that address, the invite waits on their home page.', tone: 'info' }, r.mailed ? undefined : 7000)
   } catch (err) {
     if (fieldOf(err) === 'email' || fieldOf(err) === 'permissions') inviteErr.value = errorText(err)
     else fail(err, 'Could not send the invite')
@@ -219,7 +219,7 @@ function seen(u: SubUser) {
             <button type="button" class="btn btn-quiet h-8" @click="inviting = false">Cancel</button>
             <button class="btn btn-primary h-8" :disabled="!emailOk || emailTaken"><Ico name="mail" class="text-[14px]" />Send invite</button>
           </div>
-          <div class="mt-1.5 text-[12px] leading-[17px]" :class="emailTaken || inviteErr ? 'text-bad' : 'text-ink-3'">{{ inviteErr || (emailTaken ? 'They already have access.' : `${roleHint[inviteRole]} They get an email with a link to join.`) }}</div>
+          <div class="mt-1.5 text-[12px] leading-[17px]" :class="emailTaken || inviteErr ? 'text-bad' : 'text-ink-3'">{{ inviteErr || (emailTaken ? 'They already have access.' : `${roleHint[inviteRole]} They get access once they accept the invite in their email.`) }}</div>
         </form>
       </Transition>
       <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_36px] @[620px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">

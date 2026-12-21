@@ -20,7 +20,9 @@ import Field from '../../shell/ui/Field.vue'
 import Select from '../../components/ui/Select.vue'
 import type { MenuItem } from '../../components/ui/Menu.vue'
 import { placeServer, savedFolders, unsorted } from '../../lib/api/sync'
+import { demo } from '../../lib/api/demo'
 import FoldersDialog from './FoldersDialog.vue'
+import Invites from './Invites.vue'
 
 const editing = ref(false)
 
@@ -96,6 +98,8 @@ const folderOpts = computed(() => [{ id: 'all', label: 'All', count: list.value.
         <button v-if="canCreate" class="btn btn-primary" @click="go('new')"><Ico name="plus" class="text-[15px]" />New server</button>
       </div>
     </section>
+
+    <Invites v-if="!demo.on" />
 
     <div v-if="!list.length" class="sheet">
       <Empty title="No servers yet" :body="canCreate ? 'Create your first one in about a minute.' : 'Someone who runs this panel makes servers here. Yours show up once they do.'">

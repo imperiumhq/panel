@@ -26,7 +26,7 @@ const words: Record<NoticeKind, [string, string]> = {
   backup: ['Backups', 'One failed, or did not reach the storage'],
   update: ['Finished and failed work', 'Installs, version changes, schedules and imports'],
   login: ['New sign-in', 'From a browser you have not used here before'],
-  invite: ['Access', 'Someone added you, or accepted your invite'],
+  invite: ['Access', 'Someone invited you, or accepted your invite'],
   node: ['Machines', 'A server moved, or a node went away'],
   plugin: ['Plugins and webhooks', 'One was turned off because of a problem'],
 }

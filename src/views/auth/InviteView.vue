@@ -55,7 +55,7 @@ const decline = () => go('home')
       <button class="font-medium text-ink hover:text-accent" @click="signOut">Not you?</button>
     </p>
   </AuthShell>
-  <AuthShell v-else title="Open the link in your invite" sub="Server owners invite you by email. The link sets up your account and adds you to the server. Already have an account? The server is waiting on your home page.">
+  <AuthShell v-else title="Open the link in your invite" sub="Server owners invite you by email. The link sets up your account and adds you to the server. Already have an account? The invite is waiting on your home page.">
     <template #art><Ico name="mail" class="mb-5 text-[26px] text-accent" /></template>
     <div class="grid gap-2">
       <button class="btn btn-primary h-10 w-full justify-center" @click="accept">Go to my servers</button>

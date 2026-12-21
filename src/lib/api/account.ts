@@ -183,6 +183,7 @@ const accountWords: Record<string, string> = {
   'account.registered': 'Created the account',
   'account.verification_resent': 'Asked for a new verification email',
   'account.invite_accepted': 'Accepted an invite',
+  'account.invite_declined': 'Declined an invite',
 }
 
 const plain = (e: string) => {
