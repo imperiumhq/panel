@@ -84,7 +84,10 @@ function key(e: KeyboardEvent) {
   else if (e.key === 'Enter') {
     const o = filtered.value[active.value]
     if (o) choose(o)
-  } else if (e.key === 'Escape' || e.key === 'Tab') return hide(e.key === 'Escape')
+  } else if (e.key === 'Escape') {
+    e.stopPropagation()
+    return hide()
+  } else if (e.key === 'Tab') return hide(false)
   else return
   e.preventDefault()
   scrollActive()
