@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Line from '../skel/Line.vue'
 import PluginFailed from './PluginFailed.vue'
 import { ext, frameFor, frames, unsubscribe } from '../../lib/plugins/host'
@@ -7,7 +7,7 @@ import type { Bridge } from '../../lib/plugins/frame'
 import type { Where } from '../../lib/plugins/registry'
 
 const props = defineProps<{ owner: string; where: Where }>()
-const emit = defineEmits<{ retry: [] }>()
+const emit = defineEmits<{ retry: []; hidden: [boolean] }>()
 
 const el = ref<HTMLIFrameElement>()
 const height = ref(0)
@@ -16,6 +16,9 @@ const failed = ref<string | null>(null)
 const rt = computed(() => ext.runtimes[props.owner])
 const name = computed(() => rt.value?.info.name ?? props.owner)
 const min = computed(() => (props.where.mode === 'page' ? 240 : 72))
+const shown = ref(true)
+const hidden = computed(() => props.where.mode === 'widget' && !failed.value && (!shown.value || (ready.value && height.value === 0)))
+watch(hidden, (v) => emit('hidden', v))
 let bridge: Bridge | null = null
 
 onMounted(() => {
@@ -25,6 +28,7 @@ onMounted(() => {
     onReady: () => (ready.value = true),
     onFail: (m) => (failed.value = m),
     onSize: (h) => (height.value = h),
+    onVisible: (v) => (shown.value = v),
   })
   frames.add(bridge)
   void bridge.start()

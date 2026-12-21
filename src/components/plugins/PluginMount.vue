@@ -10,6 +10,7 @@ import { contextFor, ext, restartPlugin } from '../../lib/plugins/host'
 import { parseKey, type Mountable } from '../../lib/plugins/registry'
 
 const props = defineProps<{ entry?: Mountable; missing?: string }>()
+const emit = defineEmits<{ hidden: [boolean] }>()
 
 const tries = ref(0)
 const failed = ref<string | null>(null)
@@ -24,6 +25,7 @@ const ownerFailed = computed(() => (ownerRt.value?.status === 'failed' ? (ownerR
 const waiting = computed(() => !props.entry && !!props.missing && !!parseKey(props.missing) && (!ext.loaded || ext.runtimes[parseKey(props.missing)!.plugin]?.status === 'loading'))
 
 watch(key, () => (failed.value = null))
+watch(failed, (f) => f && emit('hidden', false))
 
 function retry() {
   failed.value = null
@@ -44,7 +46,7 @@ onErrorCaptured((e) => {
   <PluginFailed v-else-if="!entry && ownerFailed" :name="ownerRt?.info.name ?? 'This plugin'" :reason="ownerFailed" :retry="() => restartPlugin(owner!)" />
   <NotYet v-else-if="!entry || entry.mount.kind === 'inline'" />
   <PluginFailed v-else-if="failed" :name="name" :reason="failed" :retry="retry" :compact="where?.mode !== 'page'" />
-  <PluginFrame v-else-if="entry.mount.kind === 'frame'" :key="key" :owner="entry.owner" :where="entry.mount.where" @retry="retry" />
-  <RenderHost v-else-if="entry.mount.kind === 'render' && ctx" :key="key" :render="entry.mount.render" :ctx="ctx" @fail="failed = $event" />
+  <PluginFrame v-else-if="entry.mount.kind === 'frame'" :key="key" :owner="entry.owner" :where="entry.mount.where" @retry="retry" @hidden="emit('hidden', $event)" />
+  <RenderHost v-else-if="entry.mount.kind === 'render' && ctx" :key="key" :render="entry.mount.render" :ctx="ctx" :widget="where?.mode === 'widget'" @fail="failed = $event" @hidden="emit('hidden', $event)" />
   <component :is="entry.mount.component" v-else-if="entry.mount.kind === 'component'" :key="key" :ctx="ctx" />
 </template>
