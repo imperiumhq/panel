@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { currentId } from '../app/data'
 import { backups, type Backup as Row } from '../data'
+import { saveLink } from '../save'
 import { toast } from '../toast'
 import { ApiError, message, titleFor } from './client'
 import { samePanel } from './relay'
@@ -135,7 +136,7 @@ export async function lockBackup(b: Row, locked: boolean, id = currentId.value) 
 export async function downloadBackup(b: Row, id = currentId.value) {
   try {
     const { url } = await backupsApi.downloadUrl(id, String(b.id))
-    window.open(samePanel(url), '_blank', 'noopener')
+    saveLink(samePanel(url))
   } catch (e) {
     fail(e, `Could not download ${b.name}`)
   }
