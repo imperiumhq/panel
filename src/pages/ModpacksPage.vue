@@ -11,7 +11,8 @@ import TaskSteps from '../components/ui/TaskSteps.vue'
 import Check from '../shell/ui/Check.vue'
 import { current } from '../lib/app/data'
 import { compact, days } from '../lib/data'
-import { power, state } from '../lib/runtime'
+import { limits, power, state } from '../lib/runtime'
+import { can } from '../lib/api/settings'
 import { installed, packVersions, searchPacks, type Pack, type PackVersion } from '../lib/modpacks'
 import { toast } from '../lib/toast'
 import { message, titleFor } from '../lib/api/client'
@@ -101,9 +102,10 @@ async function run() {
   sending.value = true
   eulaMissed.value = false
   failure.value = ''
-  const steps = ['pack', ...(backup.value ? ['backup'] : []), ...(clean.value ? ['files'] : []), 'download', 'configs']
+  const save = backup.value && limits.backups > 0
+  const steps = ['pack', ...(save ? ['backup'] : []), ...(clean.value ? ['files'] : []), 'download', 'configs']
   try {
-    const r = await contentApi.modpack(id, { source: 'modrinth', projectId: p.id, versionId: v.id, backupFirst: backup.value, clean: clean.value })
+    const r = await contentApi.modpack(id, { source: 'modrinth', projectId: p.id, versionId: v.id, backupFirst: save, clean: clean.value })
     if (r.task) startTask(id, r.task, { kind: 'modpack', subject: p.name, steps })
   } catch (e) {
     failure.value = message(e)
@@ -241,7 +243,7 @@ async function update() {
             <div v-else class="flex h-9 items-center gap-2 text-[12.5px] text-ink-3"><span class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Loading versions</div>
             <p v-if="chosen" class="mt-1.5 text-[12.5px] text-ink-2">Minecraft {{ chosen.games[0] }} on {{ chosen.loaders.join(', ') || 'its own loader' }}</p>
           </div>
-          <Check v-model="backup" label="Back up first" hint="A locked backup you can restore in one click" />
+          <Check v-if="limits.backups" v-model="backup" label="Back up first" hint="A locked backup you can go back to" />
           <Check v-model="clean" label="Clean install" hint="Moves old mods to the trash first. Worlds are kept" />
           <Check v-model="eula">I agree to the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener" class="underline underline-offset-2">Minecraft EULA</a></Check>
         </div>
@@ -257,7 +259,7 @@ async function update() {
           </template>
           <template v-else>
             <span class="min-w-0 flex-1 text-[12.5px] text-ink-2">{{ installing ? '' : !eula ? 'Accept the EULA to continue' : '' }}</span>
-            <button class="btn btn-primary" :disabled="installing || !eula || !chosen" @click="confirming = true"><Ico name="download" class="text-[14px]" />{{ installing ? 'Installing…' : 'Install' }}</button>
+            <button class="btn btn-primary" :disabled="installing || !eula || !chosen || !can('content.modpack')" @click="confirming = true"><Ico name="download" class="text-[14px]" />{{ installing ? 'Installing…' : 'Install' }}</button>
           </template>
         </div>
       </Panel>

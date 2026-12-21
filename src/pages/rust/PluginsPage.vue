@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
+import Rows from '../../components/skel/Rows.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import { compact } from '../../lib/data'
+import { onBack } from '../../lib/api/health'
+import { can } from '../../lib/api/settings'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
@@ -20,6 +23,7 @@ const removeBusy = ref(false)
 const rows = ref<Item[]>([])
 const latest = ref<Record<string, string>>({})
 const loadError = ref('')
+const loaded = ref(false)
 const hits = ref<UmodHit[]>([])
 const total = ref(0)
 const searching = ref(false)
@@ -30,12 +34,14 @@ async function load() {
   loadError.value = ''
   try {
     rows.value = (await contentApi.list(server, 'plugin')).filter((r) => r.source === 'umod' || r.source === 'upload')
+    loaded.value = true
   } catch (e) {
     rows.value = []
     loadError.value = message(e)
   }
 }
 load()
+onBack(load)
 
 let seq = 0
 async function search() {
@@ -194,9 +200,10 @@ async function remove() {
         </template>
 
         <template v-else>
-          <Empty v-if="loadError" title="Could not load the plugins" :body="loadError">
+          <Empty v-if="loadError" title="Can't load the plugins" :body="loadError">
             <button class="btn btn-quiet" @click="load">Try again</button>
           </Empty>
+          <Rows v-else-if="!loaded" :n="4" />
           <Empty v-else-if="!shown.length" :title="tab === 'updates' ? 'Everything is up to date' : 'No plugins yet'" :body="tab === 'updates' ? 'Check again any time.' : 'Find some under Browse uMod.'" />
           <div class="divide-y divide-line">
             <div v-for="p in shown" :key="p.id" class="flex items-center gap-4 px-4 py-3.5">

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AddonIcon from '../../components/ui/AddonIcon.vue'
+import Rows from '../../components/skel/Rows.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
@@ -12,6 +13,7 @@ import { compact } from '../../lib/data'
 import { datapackFile, gameVersion, gameVersions, searchDatapacks, type PackHit } from '../../lib/mcextra'
 import { send, state } from '../../lib/runtime'
 import { go } from '../../lib/nav'
+import { can } from '../../lib/api/settings'
 import { toast } from '../../lib/toast'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item } from '../../lib/api/content'
@@ -26,10 +28,12 @@ const server = currentId.value
 type Row = { id: string; rowId: string; name: string; enabled: boolean; desc: string; icon?: string; slug: string; projectId: string; path: string }
 const rows = ref<Item[]>([])
 const loadError = ref('')
+const loaded = ref(false)
 async function loadRows() {
   loadError.value = ''
   try {
     rows.value = await contentApi.list(server, 'datapack')
+    loaded.value = true
   } catch (e) {
     rows.value = []
     loadError.value = message(e)
@@ -177,6 +181,7 @@ async function remove() {
       <Empty v-if="loadError" title="Could not load the datapacks" :body="loadError">
         <button class="btn btn-quiet" @click="loadRows">Try again</button>
       </Empty>
+      <Rows v-else-if="!loaded" :n="4" />
       <Empty v-else-if="!list.length" :title="`No datapacks in ${world}`" body="Find one below. It goes straight into this world's datapacks folder." />
       <div v-else class="divide-y divide-line">
         <div v-for="d in list" :key="d.id" class="flex items-center gap-3 px-4 py-3">
@@ -186,8 +191,8 @@ async function remove() {
             <span class="block truncate text-[12.5px] text-ink-2">{{ d.desc || 'No description' }}</span>
             <span class="block truncate font-mono text-[12px] text-ink-2">{{ d.path }}</span>
           </span>
-          <Toggle v-model="d.enabled" :aria-label="`${d.name} on or off`" @update:model-value="flip(d)" />
-          <button class="icon-btn" :aria-label="`Remove ${d.name}`" title="Remove" @click="removing = d"><Ico name="trash" class="text-[15px]" /></button>
+          <Toggle v-model="d.enabled" :disabled="!can('content.install')" :aria-label="`${d.name} on or off`" @update:model-value="flip(d)" />
+          <button class="icon-btn" :aria-label="`Remove ${d.name}`" title="Remove" :disabled="!can('content.remove')" @click="removing = d"><Ico name="trash" class="text-[15px]" /></button>
         </div>
       </div>
 

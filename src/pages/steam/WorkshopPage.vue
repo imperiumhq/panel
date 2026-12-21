@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AddonIcon from '../../components/ui/AddonIcon.vue'
+import Rows from '../../components/skel/Rows.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
@@ -9,6 +10,8 @@ import Seg from '../../components/ui/Seg.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import WorkshopCollection from '../../components/steam/WorkshopCollection.vue'
 import { parseId, steamDate, workshopMax, workshopTarget, type WorkshopRow } from '../../lib/workshop'
+import { onBack } from '../../lib/api/health'
+import { can } from '../../lib/api/settings'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
@@ -28,6 +31,7 @@ const reordered = ref(false)
 const removing = ref<WorkshopRow | null>(null)
 const items = ref<WorkshopRow[]>([])
 const loadError = ref('')
+const loaded = ref(false)
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The list is saved in the panel. Apply again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
 function take(rows: Item[]) {
@@ -39,12 +43,14 @@ async function load() {
   loadError.value = ''
   try {
     take(await contentApi.list(server, 'workshop'))
+    loaded.value = true
   } catch (e) {
     items.value = []
     loadError.value = message(e)
   }
 }
 load()
+onBack(load)
 
 async function addOne(id: string) {
   const r = await contentApi.install(server, { kind: 'workshop', source: 'steam', projectId: id })
@@ -199,7 +205,7 @@ async function remove() {
             class="field min-w-[200px] flex-1 font-mono text-[12.5px]"
             @keydown.enter="add"
           />
-          <button class="btn btn-quiet" :disabled="!parsed || adding" @click="add">
+          <button class="btn btn-quiet" :disabled="!parsed || adding || !can('content.install')" @click="add">
             <span v-if="adding" class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
             <Ico v-else :name="addMode === 'item' ? 'plus' : 'download'" class="text-[14px]" />{{ addMode === 'item' ? 'Add' : 'Import' }}
           </button>
@@ -211,6 +217,7 @@ async function remove() {
       <Empty v-if="loadError" title="Could not load the Workshop list" :body="loadError">
         <button class="btn btn-quiet" @click="load">Try again</button>
       </Empty>
+      <Rows v-else-if="!loaded" :n="4" />
       <Empty v-else-if="!items.length" title="No items yet" body="Add one above, or import a collection." />
       <Empty v-else-if="!mine.length" :title="`Nothing matches “${query}”`" body="Search by name or Workshop ID." />
       <ol class="divide-y divide-line">
