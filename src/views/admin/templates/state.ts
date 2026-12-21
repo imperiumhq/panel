@@ -14,7 +14,7 @@ export function useTemplate(id: string) {
   const stored = shallowRef<FullTemplate | null>(null)
   const form = ref<TemplateForm>(toForm(blankTemplate()))
   const s = reactive({ gone: false, error: '', saving: false, asking: false })
-  const editable = computed(() => canAdmin('admin.templates'))
+  const editable = computed(() => canAdmin('admin.templates.edit'))
 
   function show(t: FullTemplate) {
     stored.value = t

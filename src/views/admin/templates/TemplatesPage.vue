@@ -20,7 +20,7 @@ import { go } from '../../../lib/app/route'
 
 const q = ref('')
 const show = ref<'all' | 'store' | 'own' | 'off'>('all')
-const can = computed(() => canAdmin('admin.templates'))
+const can = computed(() => canAdmin('admin.templates.edit'))
 onMounted(loadShelf)
 
 const groups = computed(() => shelf.games.map((g) => ({ g, items: shelf.list.filter((t) => t.game === g.id) })).filter((x) => x.items.length))
@@ -75,7 +75,8 @@ function menu(t: FullTemplate, items: FullTemplate[], i: number): MenuItem[] {
     { label: can.value ? 'Edit' : 'Open', icon: can.value ? 'edit' : 'eye', run: () => go(`admin/templates/${t.id}`) },
     { label: 'Export as egg', icon: 'download', run: () => void exportEgg(t) },
   ]
-  if (!can.value) return look
+  const drop: MenuItem[] = canAdmin('admin.templates.delete') ? [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash', danger: true, run: () => (deleting.value = t) }] : []
+  if (!can.value) return [...look, ...drop]
   return [
     ...look,
     { label: 'Duplicate', icon: 'copy', run: () => void copyTemplate(t) },
@@ -83,8 +84,7 @@ function menu(t: FullTemplate, items: FullTemplate[], i: number): MenuItem[] {
     ...(t.servers ? [{ label: 'Move servers', icon: 'swap' as const, run: () => (moving.value = t) }] : []),
     ...(!narrowed.value && i > 0 ? [{ label: 'Move up', icon: 'updown' as const, run: () => void moveTemplate(items, i, -1) }] : []),
     ...(!narrowed.value && i < items.length - 1 ? [{ label: 'Move down', icon: 'updown' as const, run: () => void moveTemplate(items, i, 1) }] : []),
-    { sep: true, label: '' },
-    { label: 'Delete', icon: 'trash', danger: true, run: () => (deleting.value = t) },
+    ...drop,
   ]
 }
 const since = (t: FullTemplate) => days((Date.now() - new Date(t.updatedAt).getTime()) / 864e5)

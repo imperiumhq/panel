@@ -23,6 +23,7 @@ import { useTemplate } from './state'
 import { sub, tab } from '../../../lib/admin/nav'
 import { count, loadShelf, shelf } from '../../../lib/api/admin-templates'
 import { gameLabel, gameOf } from '../../../lib/app/games'
+import { canAdmin } from '../../../lib/api/admin'
 import { go } from '../../../lib/app/route'
 import { copyTemplate, exportEgg, turnTemplate } from './actions'
 
@@ -81,10 +82,9 @@ const menu = computed(() => [
         { label: 'Duplicate', icon: 'copy' as const, run: () => t.value && copyTemplate(t.value) },
         { label: t.value?.enabled ? 'Turn off' : 'Turn on', icon: (t.value?.enabled ? 'pause' : 'play') as 'pause' | 'play', run: () => void turn() },
         ...(servers.value ? [{ label: 'Move servers', icon: 'swap' as const, run: () => (moving.value = true) }] : []),
-        { sep: true, label: '' },
-        { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (deleting.value = true) },
       ]
     : []),
+  ...(canAdmin('admin.templates.delete') ? [{ sep: true, label: '' }, { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (deleting.value = true) }] : []),
 ])
 </script>
 

@@ -27,7 +27,7 @@ const e = ref<StoreEggDetail | null>(null)
 const s = reactive({ gone: false, error: '', busy: false, comparing: false })
 const f = reactive({ into: '', name: '', game: '', software: '', keep: [] as TemplatePart[], apply: false })
 const match = ref<TemplateMatch | null>(null)
-const can = computed(() => canAdmin('admin.templates'))
+const can = computed(() => canAdmin('admin.templates.edit'))
 
 async function load() {
   Object.assign(s, { gone: false, error: '' })
