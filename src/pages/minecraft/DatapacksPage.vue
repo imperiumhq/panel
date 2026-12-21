@@ -15,6 +15,11 @@ import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item } from '../../lib/api/content'
+import { toolsApi } from '../../lib/api/filetools'
+import { onBack } from '../../lib/api/health'
+import { filesApi } from '../../lib/api/server'
+import { getProp } from '../../lib/code'
+import { worldsFrom } from '../../lib/worlds'
 
 const server = currentId.value
 
@@ -37,9 +42,21 @@ const bedrock = computed(() => current().loader === 'bedrock')
 const proxy = computed(() => ['velocity', 'bungeecord', 'waterfall'].includes(current().loader))
 const running = computed(() => state.power === 'running')
 
-const worldList = computed(() => [...new Set(['world', ...rows.value.map((r) => r.world ?? 'world')])].map((name) => ({ name, isDefault: name === 'world' })))
-const world = ref(worldList.value.find((w) => w.isDefault)?.name ?? worldList.value[0]?.name ?? 'world')
-const worldOptions = computed(() => worldList.value.map((w) => ({ value: w.name, label: w.name, hint: w.isDefault ? 'Active world' : undefined })))
+const mainWorld = ref('world')
+const foundWorlds = ref<string[]>([])
+const worldList = computed(() => [...new Set([mainWorld.value, ...foundWorlds.value, ...rows.value.map((r) => r.world ?? 'world')])].map((name) => ({ name, isDefault: name === mainWorld.value })))
+const world = ref('world')
+const worldOptions = computed(() => worldList.value.map((w) => ({ value: w.name, label: w.name, hint: w.isDefault ? 'The world it uses' : undefined })))
+async function loadWorlds() {
+  const text = await filesApi.read(server, '/server.properties').then((r) => r.content, () => '')
+  const found = await toolsApi.search(server, '/', 'level.dat', false).catch(() => [])
+  const was = mainWorld.value
+  mainWorld.value = getProp(text, 'level-name').trim() || 'world'
+  foundWorlds.value = worldsFrom(found.map((f) => f.path), mainWorld.value).map((w) => w.name)
+  if (world.value === was) world.value = mainWorld.value
+}
+loadWorlds()
+onBack(() => (loadRows(), loadWorlds()))
 const toRow = (r: Item): Row => ({ id: r.id, rowId: r.id, name: r.name, enabled: r.enabled, desc: r.versionName ? `Version ${r.versionName}` : '', slug: r.projectId, projectId: r.projectId, path: r.path })
 const list = computed<Row[]>(() => rows.value.filter((r) => (r.world ?? 'world') === world.value).map(toRow))
 const pending = ref(false)
