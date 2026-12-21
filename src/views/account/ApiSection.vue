@@ -1,23 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Menu from '../../components/ui/Menu.vue'
-import Select from '../../components/ui/Select.vue'
-import Modal from '../../shell/ui/Dialog.vue'
 import Card from '../../shell/ui/Card.vue'
-import Check from '../../shell/ui/Check.vue'
-import Cmd from '../../shell/ui/Cmd.vue'
-import Field from '../../shell/ui/Field.vue'
-import Note from '../../shell/ui/Note.vue'
-import Spin from '../../shell/ui/Spin.vue'
 import { apiKeys, type ApiKey } from '../../lib/app/account'
 import { toast } from '../../lib/toast'
 import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
 import { message } from '../../lib/api/client'
-import { permissions } from '../../lib/api/contract'
-import { accountApi, createKey, loadKeys } from '../../lib/api/account'
+import { accountApi, loadKeys } from '../../lib/api/account'
+import { user } from '../../lib/api/session'
+import { adminScopes, scopeText } from '../../lib/app/scopes'
+import KeyDialog from '../../components/keys/KeyDialog.vue'
 
 const loaded = ref(false)
 onMounted(() =>
@@ -26,50 +21,8 @@ onMounted(() =>
     .finally(() => (loaded.value = true)),
 )
 
-const scopeList = [
-  { id: 'servers:read', label: 'See servers', hint: 'Console, status, usage and activity', perms: [...permissions.console.filter((p) => p !== 'console.send'), ...permissions.usage, ...permissions.activity] },
-  { id: 'servers:power', label: 'Start and stop servers', hint: 'Power actions and console commands', perms: [...permissions.power, 'console.send'] },
-  { id: 'files', label: 'Files', hint: 'Read, write and upload', perms: [...permissions.files] },
-  { id: 'backups', label: 'Backups', hint: 'Make, download and restore', perms: [...permissions.backups] },
-  { id: '*', label: 'Everything', hint: 'Anything you can do yourself', perms: ['*'] },
-]
-const scopeLabel = (perms: string[]) => (perms.includes('*') ? 'everything' : scopeList.filter((s) => s.perms.every((p) => perms.includes(p))).map((s) => s.id).join(', ') || `${perms.length} permissions`)
-
-const expiry = [
-  { value: '7', label: '7 days' },
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
-  { value: 'never', label: 'Never', hint: 'Not recommended' },
-]
-
 const open = ref(false)
-const name = ref('')
-const scopes = ref<Record<string, boolean>>({ 'servers:read': true })
-const exp = ref('90')
-const busy = ref(false)
-const made = ref('')
-
-function start() {
-  name.value = ''
-  scopes.value = { 'servers:read': true }
-  exp.value = '90'
-  made.value = ''
-  open.value = true
-}
-
-async function create() {
-  if (!name.value.trim()) return
-  busy.value = true
-  const picked = scopeList.filter((s) => scopes.value[s.id]).flatMap((s) => s.perms)
-  try {
-    made.value = await createKey(name.value.trim(), picked.includes('*') ? ['*'] : [...new Set(picked)], exp.value)
-  } catch (e) {
-    toast({ title: 'Could not create the key', body: message(e), tone: 'bad' })
-  } finally {
-    busy.value = false
-  }
-}
+const admin = computed(() => (user.value?.admin ? adminScopes.map((x) => x.id) : (user.value?.adminRole?.permissions ?? [])))
 
 function copyPrefix(p: string) {
   navigator.clipboard?.writeText(p).catch(() => {})
@@ -92,7 +45,7 @@ async function revoke(k: ApiKey) {
     <Loaded :until="loaded">
       <template #skeleton>
         <div class="grid gap-4">
-          <Card title="Your keys" body="A key can do what you can do, within the scopes you pick." flush>
+          <Card title="Your keys" body="For bots and scripts that work with your servers." flush>
             <template #actions><button class="btn btn-primary" tabindex="-1"><Ico name="plus" class="text-[14px]" />Create key</button></template>
             <ul class="divide-y divide-line">
               <li v-for="i in 2" :key="i" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_150px_120px_32px]">
@@ -113,16 +66,17 @@ async function revoke(k: ApiKey) {
         </div>
       </template>
       <div class="grid gap-4">
-        <Card title="Your keys" body="A key can do what you can do, within the scopes you pick." flush>
-          <template #actions><button class="btn btn-primary" @click="start"><Ico name="plus" class="text-[14px]" />Create key</button></template>
+        <Card title="Your keys" body="For bots and scripts that work with your servers." flush>
+          <template #actions><button class="btn btn-primary" @click="open = true"><Ico name="plus" class="text-[14px]" />Create key</button></template>
           <Empty v-if="!apiKeys.length" title="No keys yet" body="Make one for a Discord bot, a status page or your own scripts." />
           <TransitionGroup v-else tag="ul" name="row" class="divide-y divide-line">
             <li v-for="k in apiKeys" :key="k.id" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_150px_120px_32px]">
               <div class="min-w-0">
                 <div class="truncate text-[13.5px] font-medium">{{ k.name }}</div>
-                <div class="truncate text-[12.5px] text-ink-3"><span class="font-mono text-[12px] text-ink-2">{{ k.prefix }}…</span> · {{ scopeLabel(k.scopes) }}</div>
+                <div class="truncate text-[12.5px] text-ink-3"><span class="font-mono text-[12px] text-ink-2">{{ k.prefix }}…</span> · {{ scopeText(k.scopes) }}</div>
+                <div v-if="k.ips.length" class="truncate text-[12.5px] text-ink-2" :title="k.ips.join(', ')">Only from {{ k.ips.join(', ') }}</div>
               </div>
-              <div class="text-[12.5px] max-sm:hidden"><div class="text-ink-3">Last used</div><div class="text-ink-2">{{ k.used }}</div></div>
+              <div class="text-[12.5px] max-sm:hidden"><div class="text-ink-3">Last used</div><div class="text-ink-2">{{ k.used }}</div><div v-if="k.from" class="num truncate text-ink-2">{{ k.from }}</div></div>
               <div class="text-[12.5px] max-sm:hidden"><div class="text-ink-3">Expires</div><div :class="k.expires === 'Never' ? 'text-warn' : 'text-ink-2'">{{ k.expires }}</div></div>
               <Menu :items="[{ label: 'Copy prefix', icon: 'copy', run: () => copyPrefix(k.prefix) }, { sep: true, label: '' }, { label: 'Revoke', icon: 'trash', danger: true, run: () => revoke(k) }]" />
             </li>
@@ -135,31 +89,7 @@ async function revoke(k: ApiKey) {
       </div>
     </Loaded>
 
-    <Modal v-if="open && !made" title="Create an API key" body="Give it only what it needs." :width="460" @close="open = false">
-      <form class="grid gap-5" @submit.prevent="create">
-        <Field label="Name" hint="So you remember what uses it."><input v-model="name" class="field h-9" placeholder="Discord bot" /></Field>
-        <div>
-          <div class="mb-2.5 text-[12.5px] font-medium text-ink-2">Scopes</div>
-          <div class="grid gap-3 rounded-[var(--r-inner)] px-3.5 py-3.5 shadow-[inset_0_0_0_1px_var(--color-line)]">
-            <Check v-for="s in scopeList" :key="s.id" v-model="scopes[s.id]" :hint="s.hint">{{ s.label }} <span class="ml-1 font-mono text-[11.5px] text-ink-3">{{ s.id }}</span></Check>
-          </div>
-        </div>
-        <Field label="Expires"><Select v-model="exp" class="h-9 w-full" :options="expiry" /></Field>
-      </form>
-      <template #foot>
-        <button class="btn btn-quiet" @click="open = false">Cancel</button>
-        <button class="btn btn-primary ml-auto" :disabled="!name.trim() || !Object.values(scopes).some(Boolean) || busy" @click="create"><Spin v-if="busy" />Create key</button>
-      </template>
-    </Modal>
-
-    <Modal v-if="open && made" title="Your new key" :body="`“${apiKeys[0]?.name}” is ready.`" :width="480" @close="open = false">
-      <Cmd :text="made" prompt="key" />
-      <Note class="mt-3" tone="warn" title="Copy it now" body="You won't see it again. If you lose it, revoke it and make a new one." />
-      <template #foot>
-        <span class="text-[12.5px] text-ink-3">{{ scopeLabel(apiKeys[0]?.scopes ?? []) }}</span>
-        <button class="btn btn-primary ml-auto" @click="open = false">Done</button>
-      </template>
-    </Modal>
+    <KeyDialog v-if="open" title="Make an API key" body="Give it only what it needs. It can never change your account." :admin="admin" start="see" :make="accountApi.createKey" @made="loadKeys" @close="open = false" />
   </div>
 </template>
 

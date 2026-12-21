@@ -3,16 +3,15 @@ import { watch } from 'vue'
 import { apiKeys, connections, events, passkeys, sessions, sshKeys, type ApiKey, type Event, type Passkey, type Session, type SshKey } from '../app/account'
 import { adopt, ownTweaks, tweaks, type Tweaks } from '../tweaks'
 import { api } from './client'
-import type { Activity, Me, Page } from './contract'
+import type { Activity, ApiKey as KeyRow, Me, NoticeKind, NotificationSettings, Page, QuietHours } from './contract'
 import { signedIn, user } from './session'
 import type { Signin } from './server'
 
 type RawPasskey = { id: string; name: string; createdAt: string | null; usedAt: string | null }
-type RawSession = { id: string; ip: string | null; userAgent: string | null; city: string | null; createdAt: string | null; seenAt: string | null; expiresAt: string | null; current: boolean }
-type RawKey = { id: string; name: string; prefix: string; scopes: string[]; createdAt: string | null; usedAt: string | null; expiresAt: string | null }
+type RawSession = { id: string; ip: string | null; userAgent: string | null; city: string | null; createdAt: string | null; seenAt: string | null; expiresAt: string | null; current: boolean; staff?: string | null }
 type RawSsh = { id: string; name: string; fingerprint: string; publicKey: string; createdAt: string | null; usedAt: string | null }
 type RawConnection = { provider: 'discord' | 'github' | 'google'; handle: string; createdAt: string | null }
-export type NotifyPref = { event: 'backup' | 'crash' | 'invite' | 'update' | 'login' | 'node'; email: boolean; push: boolean; discord: boolean }
+export type NotifyPref = { event: NoticeKind; email: boolean; push: boolean; discord: boolean }
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const day = (d: Date) => `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`
@@ -53,8 +52,8 @@ function agent(ua: string | null) {
 }
 
 const toPasskey = (p: RawPasskey): Passkey => ({ id: p.id, name: p.name, added: dateText(p.createdAt), used: sinceText(p.usedAt) })
-const toSession = (s: RawSession): Session => ({ id: s.id, ...agent(s.userAgent), city: s.city || 'Unknown place', ip: s.ip ?? '', active: s.current ? 'Active now' : sinceText(s.seenAt), current: s.current })
-const toKey = (k: RawKey): ApiKey => ({ id: k.id, name: k.name, prefix: k.prefix, scopes: k.scopes, used: sinceText(k.usedAt), expires: untilText(k.expiresAt) })
+const toSession = (s: RawSession): Session => ({ id: s.id, ...agent(s.userAgent), ...(s.staff ? { browser: `${s.staff}, an admin,` } : {}), city: s.city || 'Unknown place', ip: s.ip ?? '', active: s.current ? 'Active now' : sinceText(s.seenAt), current: s.current })
+const toKey = (k: KeyRow): ApiKey => ({ id: k.id, name: k.name, prefix: k.prefix, scopes: k.scopes, used: sinceText(k.usedAt), from: k.usedIp ?? '', ips: k.allowedIps, expires: untilText(k.expiresAt) })
 const toSsh = (k: RawSsh): SshKey => ({ id: k.id, name: k.name, fp: k.fingerprint, added: dateText(k.createdAt), used: sinceText(k.usedAt) })
 
 const fill = <T>(list: T[], items: T[]) => list.splice(0, list.length, ...items)
@@ -75,16 +74,17 @@ export const accountApi = {
   newRecoveryCodes: (b: { password: string } | { code: string }) => api.post<{ recoveryCodes: string[]; remaining: number }>('/me/recovery-codes', b),
   sessions: () => api.get<RawSession[]>('/me/sessions'),
   revokeSession: (id: string) => api.del<void>(`/me/sessions/${encodeURIComponent(id)}`, {}),
-  keys: () => api.get<RawKey[]>('/me/api-keys'),
-  createKey: (b: { name: string; scopes: string[]; expiresAt?: string | null }) => api.post<{ key: RawKey; token: string }>('/me/api-keys', b),
+  keys: () => api.get<KeyRow[]>('/me/api-keys'),
+  createKey: (b: { name: string; scopes: string[]; expiresAt?: string | null; allowedIps?: string[] }) => api.post<{ key: KeyRow; token: string }>('/me/api-keys', b),
   removeKey: (id: string) => api.del<void>(`/me/api-keys/${id}`, {}),
   ssh: () => api.get<RawSsh[]>('/me/ssh-keys'),
   addSsh: (name: string, publicKey: string) => api.post<RawSsh>('/me/ssh-keys', { name, publicKey }),
   removeSsh: (id: string) => api.del<void>(`/me/ssh-keys/${id}`, {}),
   connections: () => api.get<RawConnection[]>('/me/connections'),
   unlink: (provider: string) => api.del<void>(`/me/connections/${provider}`, {}),
-  prefs: () => api.get<{ prefs: NotifyPref[] }>('/me/notification-prefs').then((r) => r.prefs),
-  savePrefs: (prefs: NotifyPref[]) => api.put<{ prefs: NotifyPref[] }>('/me/notification-prefs', { prefs }).then((r) => r.prefs),
+  prefs: () => api.get<NotificationSettings>('/me/notification-prefs'),
+  savePrefs: (b: { prefs?: NotifyPref[]; webhookUrl?: string | null; quietHours?: QuietHours | null }) => api.put<NotificationSettings>('/me/notification-prefs', b),
+  testNotice: (channel: 'email' | 'discord') => api.post<{ sent: boolean }>('/me/notification-prefs/test', { channel }),
   activity: (cursor?: string) => api.get<Page<Activity>>('/me/activity', { cursor, limit: 100 }),
   appearance: (v: Record<string, unknown>) => api.put<{ appearance: Record<string, unknown> }>('/me/appearance', v),
 }
@@ -102,13 +102,6 @@ export const loadSsh = async () => fill(sshKeys, (await accountApi.ssh()).map(to
 export async function loadConnections() {
   const rows = await accountApi.connections()
   for (const c of connections) c.as = rows.find((r) => r.provider === c.id)?.handle ?? ''
-}
-
-export async function createKey(name: string, scopes: string[], days: string) {
-  const expiresAt = days === 'never' ? null : new Date(Date.now() + Number(days) * 86400000).toISOString()
-  const r = await accountApi.createKey({ name, scopes, expiresAt })
-  apiKeys.unshift(toKey(r.key))
-  return r.token
 }
 
 export async function addSsh(name: string, key: string) {
@@ -183,6 +176,10 @@ const accountWords: Record<string, string> = {
   'account.ssh_key_removed': 'Removed an SSH key',
   'account.connection_added': 'Connected an account',
   'account.connection_removed': 'Disconnected an account',
+  'auth.staff_login': 'An admin signed in as you',
+  'account.joined': 'Accepted the invite',
+  'account.discord_added': 'Saved a Discord webhook',
+  'account.discord_removed': 'Removed the Discord webhook',
   'account.registered': 'Created the account',
   'account.verification_resent': 'Asked for a new verification email',
   'account.invite_accepted': 'Accepted an invite',
