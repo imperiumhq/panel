@@ -112,6 +112,7 @@ export type AdminExtra = {
   requested: Permission[]
   permissions: Permission[]
   network: string[]
+  images: string[]
   settingsSchema: SettingField[]
   settings: Record<string, unknown>
   packageHash: string
@@ -138,7 +139,7 @@ export type InstallResult = {
   plugin: AdminItem
   update: boolean
   addedPermissions: Permission[]
-  review: { permissions: Permission[]; network: string[]; signature: Signature; unverified: boolean; verification: Verification }
+  review: { permissions: Permission[]; network: string[]; images: string[]; signature: Signature; unverified: boolean; verification: Verification }
 }
 
 export type InstallUrl = { url: string; signature?: string } | { registry: string; version: string }
@@ -163,6 +164,7 @@ export const routes = {
   default: (id: string) => `/api/admin/plugins/${encodeURIComponent(id)}/default`,
   remove: (id: string) => `/api/admin/plugins/${encodeURIComponent(id)}`,
   asset: (id: string, path: string) => `/api/plugins/${encodeURIComponent(id)}/asset/${path.split('/').map(encodeURIComponent).join('/')}`,
+  image: (id: string) => `/api/plugins/${encodeURIComponent(id)}/img`,
   rpc: (id: string) => `/api/plugins/${encodeURIComponent(id)}/rpc`,
   route: (id: string, path: string) => `/api/plugins/${encodeURIComponent(id)}/${path.replace(/^\/+/, '')}`,
   serverPlugins: (server: string) => `/api/servers/${encodeURIComponent(server)}/plugins`,
@@ -222,7 +224,7 @@ export type RpcMethods = {
   'files.delete': { params: { server: string; paths: string[]; trash?: boolean }; result: { ok: true } }
   'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
   'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
-  'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean } }
+  'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number } }
   'servers.startup.get': { params: { server: string }; result: StartupInfo }
   'servers.variables.get': { params: { server: string }; result: Variable[] }
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
@@ -241,6 +243,7 @@ export type RpcMethods = {
   'storage.delete': { params: { key: string }; result: unknown }
   'storage.list': { params: { prefix?: string }; result: { key: string; value: unknown }[] }
   'settings.get': { params: Record<string, never>; result: Record<string, string | number | boolean | null> }
+  'images.sign': { params: { urls: string[] }; result: { urls: (string | null)[] } }
 }
 export type RpcMethod = keyof RpcMethods
 export type RpcRequest<M extends RpcMethod = RpcMethod> = { method: M; params: RpcMethods[M]['params'] }
@@ -283,6 +286,7 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'storage.delete': 'storage',
   'storage.list': 'storage',
   'settings.get': null,
+  'images.sign': null,
 }
 export const rpcMethods = Object.keys(rpcPermission) as RpcMethod[]
 
