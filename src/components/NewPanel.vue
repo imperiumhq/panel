@@ -2,6 +2,7 @@
 import McServerIcon from './ui/McServerIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePageTransition } from '../lib/motion'
+import AnnouncementBar from '../shell/ui/AnnouncementBar.vue'
 import Ico from './Ico.vue'
 import Sidebar from './Sidebar.vue'
 import LoaderIcon from './ui/LoaderIcon.vue'
@@ -158,6 +159,7 @@ onBeforeUnmount(() => {
       </TopBar>
 
       <main class="mx-auto w-full flex-1 pb-8" :class="layout === 'side' ? 'max-w-[1180px] px-4 sm:px-8' : 'max-w-[1280px] px-4 sm:px-6'">
+        <AnnouncementBar />
         <section class="flex flex-wrap items-end gap-6 pb-6" :class="layout === 'side' ? 'pt-7' : 'pt-9'">
           <div class="flex items-center gap-4">
             <McServerIcon v-if="current().game === 'minecraft'" class="size-12" />

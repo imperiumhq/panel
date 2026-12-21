@@ -13,6 +13,7 @@ import { bootSession, user } from './session'
 import { setupWaiting } from './setup'
 import { startAppearanceSync } from './account'
 import { startNotes } from './notifications'
+import { startAnnouncements } from './announcements'
 
 const UNSORTED = 'Servers'
 
@@ -196,6 +197,7 @@ export const setPower = (s: AppServer, action: PowerAction) => powerServer(s.id,
 
 export function start() {
   startNotes()
+  startAnnouncements()
   startAppearanceSync()
   loadBrand()
   bootSession(async () => {

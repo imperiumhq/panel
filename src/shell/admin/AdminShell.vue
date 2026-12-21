@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AnnouncementBar from '../ui/AnnouncementBar.vue'
 import Ico from '../../components/Ico.vue'
 import ThemeSwitch from '../../components/ui/ThemeSwitch.vue'
 import Bell from '../ui/Bell.vue'
@@ -105,6 +106,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </template>
     </TopBar>
     <main class="mx-auto max-w-[1240px] px-4 pb-24 sm:px-8">
+      <AnnouncementBar />
       <nav v-if="deep" class="flex min-w-0 items-center gap-2 pt-5 text-[13px]">
         <template v-for="(c, i) in crumbs" :key="c.n + i">
           <Ico v-if="i" name="right" class="shrink-0 text-[14px] text-ink-3/60" />
@@ -142,6 +144,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
       </header>
       <main class="mx-auto max-w-[1240px] px-4 sm:px-8">
+        <AnnouncementBar />
         <slot />
       </main>
     </div>

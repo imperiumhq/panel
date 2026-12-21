@@ -5,6 +5,7 @@ const shellKey = 'iq-shell' as unknown as InjectionKey<{ crumbs: Ref<string[]> }
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import AnnouncementBar from './ui/AnnouncementBar.vue'
 import Ico from '../components/Ico.vue'
 import Menu from '../components/ui/Menu.vue'
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue'
@@ -111,6 +112,7 @@ const userMenu = computed(() => [
       <template #context><ServerSwitch /></template>
     </TopBar>
     <main class="mx-auto max-w-[1180px] px-4 pb-24 sm:px-8">
+      <AnnouncementBar />
       <slot />
     </main>
     <Palette />
@@ -181,6 +183,7 @@ const userMenu = computed(() => [
         </div>
       </header>
       <main class="mx-auto max-w-[1180px] px-4 sm:px-8">
+        <AnnouncementBar />
         <slot />
       </main>
     </div>
