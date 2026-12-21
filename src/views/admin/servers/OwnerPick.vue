@@ -6,6 +6,7 @@ import { message } from '../../../lib/api/client'
 import { serversApi, type Person } from '../../../lib/api/admin-servers'
 import { user as me } from '../../../lib/api/session'
 
+const props = defineProps<{ except?: string }>()
 const model = defineModel<Person | null>({ required: true })
 const list = ref<Person[]>([])
 const query = ref('')
@@ -23,9 +24,9 @@ async function search(q: string) {
   searching.value = true
   error.value = ''
   try {
-    const found = await serversApi.people(q.trim())
+    const found = (await serversApi.people(q.trim())).filter((u) => u.id !== props.except)
     if (mine !== turn) return
-    const own = me.value
+    const own = me.value?.id === props.except ? null : me.value
     list.value = !q.trim() && own ? [{ id: own.id, username: own.username, name: own.name }, ...found.filter((u) => u.id !== own.id)] : found
     active.value = 0
   } catch (e) {
