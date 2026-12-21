@@ -8,6 +8,7 @@ import Field from '../../shell/ui/Field.vue'
 import Note from '../../shell/ui/Note.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { attempt } from '../../lib/api/attempt'
+import { holdsAdmin, type AdminPermission } from '../../lib/api/contract'
 import { addressLines, adminScopes, permsOf, serverScopes } from '../../lib/app/scopes'
 
 type Body = { name: string; scopes: string[]; expiresAt: string | null; allowedIps: string[] }
@@ -22,7 +23,14 @@ const days = ref('90')
 const errors = reactive<Record<string, string>>({})
 const token = ref('')
 const busy = ref(false)
-const areas = computed(() => adminScopes.filter((s) => props.admin.includes(s.id)))
+const may = (id: string) => holdsAdmin(props.admin, id as AdminPermission)
+const areas = computed(() => adminScopes.map((s) => ({ ...s, whole: may(s.id), parts: s.parts.filter((x) => may(x.id)) })).filter((s) => s.whole || s.parts.length))
+const split = reactive<Record<string, boolean>>({})
+function part(id: string) {
+  split[id] = !split[id]
+  picked[id] = false
+  for (const x of adminScopes.find((s) => s.id === id)?.parts ?? []) picked[x.id] = false
+}
 const scopes = computed(() => permsOf(picked, full.value))
 const ready = computed(() => !!name.value.trim() && scopes.value.length > 0)
 
@@ -59,7 +67,16 @@ async function create() {
           </div>
           <div v-if="areas.length" class="grid gap-2.5 border-t border-line pt-3">
             <div class="text-[12.5px] text-ink-2">In the admin area</div>
-            <Check v-for="s in areas" :key="s.id" v-model="picked[s.id]" :hint="s.hint">{{ s.label }}</Check>
+            <div v-for="s in areas" :key="s.id" class="grid gap-2.5">
+              <div v-if="s.whole && !split[s.id]" class="flex items-start gap-3">
+                <Check v-model="picked[s.id]" class="min-w-0 flex-1" :hint="s.hint">{{ s.label }}</Check>
+                <button v-if="s.parts.length" type="button" class="shrink-0 text-[12.5px] font-medium text-ink-2 hover:text-ink" :aria-label="`Pick parts of ${s.label.toLowerCase()}`" @click="part(s.id)">Only parts</button>
+              </div>
+              <template v-else>
+                <div class="flex items-baseline gap-3 text-[13px]"><span class="flex-1">{{ s.label }}</span><button v-if="s.whole" type="button" class="shrink-0 text-[12.5px] font-medium text-ink-2 hover:text-ink" @click="part(s.id)">All of it</button></div>
+                <Check v-for="x in s.parts" :key="x.id" v-model="picked[x.id]" class="ml-7" :hint="x.hint">{{ x.label }}</Check>
+              </template>
+            </div>
           </div>
         </template>
         <p v-if="errors.scopes" class="text-[12px] text-bad">{{ errors.scopes }}</p>

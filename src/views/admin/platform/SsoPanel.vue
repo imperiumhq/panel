@@ -55,7 +55,7 @@ onMounted(async () => {
 })
 
 const list = (s: string) => s.split(/[\s,]+/).map((x) => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean)
-const roleOpts = computed(() => [{ value: '', label: 'No admin role' }, ...roles.filter((r) => !r.locked).map((r) => ({ value: r.id, label: r.name, hint: `${r.perms.length} areas` }))])
+const roleOpts = computed(() => [{ value: '', label: 'No admin role' }, ...roles.filter((r) => !r.locked).map((r) => ({ value: r.id, label: r.name, hint: `${r.perms.length} rights` }))])
 const cur = computed(() => d[kind.value])
 const secretSet = computed(() => !!saved.value?.oidc.secret.set)
 

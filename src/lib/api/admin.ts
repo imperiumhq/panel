@@ -9,7 +9,6 @@ import {
   settings,
   templates,
   users,
-  allAdminPerms,
   type AdminNode,
   type AdminServer,
   type AdminUser,
@@ -19,12 +18,14 @@ import {
   type Template,
 } from '../admin/data'
 import type { AuditEntry } from '../admin/audit'
+import { allAdminPerms, folded, spread } from '../admin/rights'
 import { mergeById, statusFrom, type LiveState } from '../admin/live'
 import type { NodeConnection, SftpPasswords } from '../admin/node-connection'
 import type { Port } from '../admin/ports'
 import { doneIn, doneOut, parsersIn, parsersOut } from '../admin/template-config'
 import { loadUpdates } from '../admin/updates'
 import { api, ApiError, message, titleFor } from './client'
+import { holdsAdmin } from './contract'
 import type { AdminLive, AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LiveCounts, LoginStyle, Page, PersonLimits, Problem, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
 
@@ -259,10 +260,10 @@ export const auditExportUrl = (format: 'csv' | 'jsonl', from?: string, to?: stri
 export const canAdmin = (perm: AdminPermission | 'admin') => {
   const u = user.value
   if (!u || u.admin) return true
-  return perm !== 'admin' && !!u.adminRole?.permissions.includes(perm)
+  return perm !== 'admin' && holdsAdmin(u.adminRole?.permissions ?? [], perm)
 }
 
-const toRole = (r: ApiRole) => ({ id: r.id, name: r.name, desc: r.description, perms: [...r.permissions], members: r.members })
+const toRole = (r: ApiRole) => ({ id: r.id, name: r.name, desc: r.description, perms: spread(r.permissions), members: r.members })
 
 export async function loadRoles() {
   if (!canAdmin('admin')) return replace(roles, [])
@@ -271,7 +272,7 @@ export async function loadRoles() {
 }
 
 export async function saveRole(id: string, b: { name?: string; description?: string; permissions?: string[] }) {
-  const r = await run('Could not save the role', () => adminApi.updateRole(id, b))
+  const r = await run('Could not save the role', () => adminApi.updateRole(id, { ...b, ...(b.permissions ? { permissions: folded(b.permissions) } : {}) }))
   if (r) {
     const i = roles.findIndex((x) => x.id === id)
     if (i >= 0) roles.splice(i, 1, toRole(r))
@@ -280,7 +281,7 @@ export async function saveRole(id: string, b: { name?: string; description?: str
 }
 
 export async function createRole(b: { name: string; description?: string; permissions: string[] }) {
-  const r = await run('Could not make the role', () => adminApi.createRole(b))
+  const r = await run('Could not make the role', () => adminApi.createRole({ ...b, permissions: folded(b.permissions) }))
   if (r) roles.push(toRole(r))
   return r
 }
@@ -640,22 +641,22 @@ export async function loadAdmin() {
   adminState.loading = true
   adminState.error = ''
   const part = (perm: AdminPermission | 'admin', what: string, load: () => Promise<unknown>) => (canAdmin(perm) ? load().catch((e) => Promise.reject(Object.assign(e as Error, { what }))) : Promise.resolve())
-  const templatesIn = part('admin.templates', 'Templates', loadTemplates)
+  const templatesIn = part('admin.templates.read', 'Templates', loadTemplates)
   const done = await Promise.allSettled([
     part('admin.overview', 'The overview', loadOverview),
-    part('admin.settings', 'Settings', () => adminApi.settings().then(applySettings)),
-    part('admin.nodes', 'Locations', loadLocations),
+    part('admin.settings.read', 'Settings', () => adminApi.settings().then(applySettings)),
+    part('admin.nodes.read', 'Locations', loadLocations),
     templatesIn,
-    part('admin.nodes', 'Nodes', loadNodes),
-    part('admin.users', 'People', loadUsers),
+    part('admin.nodes.read', 'Nodes', loadNodes),
+    part('admin.users.read', 'People', loadUsers),
     part('admin', 'Roles', loadRoles),
-    templatesIn.catch(() => {}).then(() => part('admin.servers', 'Servers', loadServers)),
+    templatesIn.catch(() => {}).then(() => part('admin.servers.read', 'Servers', loadServers)),
     part('admin', 'Updates', loadUpdates),
   ])
   const failed = done.flatMap((d) => (d.status === 'rejected' ? [d.reason as Error & { what?: string }] : []))
   adminState.loaded = true
   adminState.loading = false
-  if (canAdmin('admin.nodes')) loadNodeDetails().catch(() => {})
+  if (canAdmin('admin.nodes.read')) loadNodeDetails().catch(() => {})
   if (!failed.length) return
   adminState.error = message(failed[0])
   const what = failed.map((f) => f.what).filter(Boolean)

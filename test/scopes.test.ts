@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { adminPermissions, allPermissions, permissions } from '../src/lib/api/contract.ts'
+import { adminPermGroups } from '../src/lib/admin/rights.ts'
+import { allPermissions, permissions } from '../src/lib/api/contract.ts'
 import { addressLines, scopeWords } from '../src/lib/app/scope-words.ts'
 
-const { permsOf, scopeText, serverScopes } = scopeWords(permissions, adminPermissions)
+const { permsOf, scopeText, serverScopes, adminScopes } = scopeWords(permissions, adminPermGroups)
 
 test('the server choices cover every permission exactly once', () => {
   const list = serverScopes.flatMap((s) => s.perms)
@@ -21,6 +22,13 @@ test('scopes read as words', () => {
   assert.equal(scopeText(permsOf({ files: true, 'admin.servers': true }, false)), 'Files, Admin servers')
   assert.equal(scopeText(['admin', 'files.read']), 'The whole admin area, 1 more permission')
   assert.equal(scopeText([]), 'Nothing')
+})
+
+test('a part of an admin area can be picked on its own', () => {
+  assert.deepEqual(permsOf({ 'admin.servers.suspend': true }, false), ['admin.servers.suspend'])
+  assert.deepEqual(permsOf({ 'admin.servers': true, 'admin.servers.suspend': true }, false), ['admin.servers'])
+  assert.equal(scopeText(['admin.servers.read', 'admin.servers.suspend']), 'Admin: see servers, Admin: suspend servers')
+  assert.equal(adminScopes.find((s) => s.id === 'admin.audit')!.parts.length, 0)
 })
 
 test('addresses split on lines, spaces and commas', () => {

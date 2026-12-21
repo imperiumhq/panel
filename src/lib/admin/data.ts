@@ -76,21 +76,6 @@ export const portsUsed = (n: AdminNode) => n.portUsed ?? n.ports.reduce((a, r) =
 
 export type AdminRole = { id: string; name: string; desc: string; perms: string[]; locked?: boolean; members?: number }
 
-export type PermGroup = { id: string; label: string; perms: { id: string; label: string; hint: string }[] }
-
-export const adminPermGroups: PermGroup[] = [
-  { id: 'overview', label: 'Overview', perms: [{ id: 'admin.overview', label: 'See the overview', hint: 'Counts, node health and recent changes' }] },
-  { id: 'users', label: 'People', perms: [{ id: 'admin.users', label: 'Manage users', hint: 'Create, edit and suspend people without a role' }] },
-  { id: 'servers', label: 'Servers', perms: [{ id: 'admin.servers', label: 'Manage servers', hint: 'Limits, owners, suspend and move' }] },
-  { id: 'nodes', label: 'Nodes', perms: [{ id: 'admin.nodes', label: 'Manage nodes', hint: 'Nodes, ports and locations' }] },
-  { id: 'templates', label: 'Templates', perms: [{ id: 'admin.templates', label: 'Manage templates', hint: 'Edit and import eggs' }] },
-  { id: 'resources', label: 'Resources', perms: [{ id: 'admin.resources', label: 'Shared resources', hint: 'Database hosts, backup storage and mounts' }] },
-  { id: 'settings', label: 'Settings', perms: [{ id: 'admin.settings', label: 'Panel settings', hint: 'Name, branding, sign-in buttons and domains. Email and the address need an admin' }] },
-  { id: 'audit', label: 'Audit log', perms: [{ id: 'admin.audit', label: 'Read the audit log and activity', hint: 'What staff did, and everyone’s sign-ins and changes' }] },
-]
-
-export const allAdminPerms = adminPermGroups.flatMap((g) => g.perms.map((p) => p.id))
-
 export const roles = reactive<AdminRole[]>([])
 
 export type UserStatus = 'active' | 'suspended' | 'invited'

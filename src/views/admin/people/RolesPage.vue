@@ -15,7 +15,8 @@ import Field from '../../../shell/ui/Field.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
-import { adminPermGroups, allAdminPerms, roles, users, type AdminRole, type PermGroup } from '../../../lib/admin/data'
+import { roles, users, type AdminRole } from '../../../lib/admin/data'
+import { adminPermGroups, allAdminPerms, onlyLooking, spread, switched, type PermGroup } from '../../../lib/admin/rights'
 import { createRole, deleteRole, saveRole } from '../../../lib/api/admin'
 
 const view = ref<'edit' | 'compare'>('edit')
@@ -29,12 +30,13 @@ const added = computed(() => draft.value.filter((p) => !sel.value?.perms.include
 const removed = computed(() => (sel.value?.perms ?? []).filter((p) => !draft.value.includes(p)))
 const dirty = computed(() => added.value.length + removed.value.length)
 const has = (id: string) => draft.value.includes(id)
-const set = (id: string, on: boolean) => (draft.value = on ? [...draft.value, id] : draft.value.filter((p) => p !== id))
+const set = (id: string, on: boolean) => (draft.value = switched(draft.value, id, on))
+const looksOnly = (g: PermGroup) => groupCount(g) === 1 && has(`${g.area}.read`)
 const groupOn = (g: PermGroup) => g.perms.every((p) => has(p.id))
 const groupCount = (g: PermGroup) => g.perms.filter((p) => has(p.id)).length
 function setGroup(g: PermGroup, on: boolean) {
   const ids = g.perms.map((p) => p.id)
-  draft.value = on ? [...new Set([...draft.value, ...ids])] : draft.value.filter((p) => !ids.includes(p))
+  draft.value = on ? spread([...draft.value, ...ids]) : draft.value.filter((p) => !ids.includes(p))
 }
 const permLabel = (id: string) => adminPermGroups.flatMap((g) => g.perms).find((p) => p.id === id)?.label ?? id
 const groupOf = (id: string) => adminPermGroups.find((g) => g.perms.some((p) => p.id === id))?.label ?? ''
@@ -55,7 +57,7 @@ async function save() {
   if (!r) return
   if (busy.value) return
   busy.value = true
-  const ok = await saveRole(r.id, { permissions: allAdminPerms.filter((p) => draft.value.includes(p)) })
+  const ok = await saveRole(r.id, { permissions: draft.value })
   busy.value = false
   if (!ok) return
   reviewing.value = false
@@ -143,7 +145,7 @@ function duplicate(r: AdminRole) {
           <Panel v-if="view === 'edit' && sel" :key="sel.id" flush>
             <template #head><h2 class="h2">{{ sel.name }}</h2><span class="num text-[12.5px] text-ink-3">{{ draft.length }} of {{ allAdminPerms.length }}</span></template>
             <template #actions>
-              <Select v-if="!sel.locked" v-model="start" class="h-8 w-[170px]" align="right" :options="[{ value: '', label: 'Copy from a role' }, ...roles.filter((r) => r.id !== sel!.id).map((r) => ({ value: r.id, label: r.name, hint: `${r.perms.length} permissions` }))]" />
+              <Select v-if="!sel.locked" v-model="start" class="h-8 w-[170px]" align="right" :options="[{ value: '', label: 'Copy from a role' }, ...roles.filter((r) => r.id !== sel!.id).map((r) => ({ value: r.id, label: r.name, hint: `${r.perms.length} rights` }))]" />
             </template>
             <div class="border-b border-line px-4 py-3 text-[12.5px] text-ink-2">
               <template v-if="sel.locked"><Ico name="lock" class="mr-1.5 inline text-[12px] text-ink-3" />Admins can always do everything, including roles and the license. This role can’t be changed.</template>
@@ -154,7 +156,8 @@ function duplicate(r: AdminRole) {
                 <div class="mb-1 flex items-center gap-2">
                   <span class="text-[13px] font-semibold tracking-[-0.01em]">{{ g.label }}</span>
                   <span class="num text-[12px] text-ink-3">{{ groupCount(g) }} of {{ g.perms.length }}</span>
-                  <button class="ml-auto text-[12px] font-medium text-ink-3 hover:text-ink" @click="setGroup(g, !groupOn(g))">{{ groupOn(g) ? 'None' : 'All' }}</button>
+                  <button v-if="g.perms.length > 1 && !looksOnly(g)" class="ml-auto text-[12px] font-medium text-ink-2 hover:text-ink" :aria-label="`${g.label}: only looking`" @click="draft = onlyLooking(draft, g)">Only looking</button>
+                  <button class="text-[12px] font-medium text-ink-2 hover:text-ink" :class="g.perms.length > 1 && !looksOnly(g) ? 'ml-2' : 'ml-auto'" :aria-label="`${g.label}: ${groupOn(g) ? 'none' : 'all'}`" @click="setGroup(g, !groupOn(g))">{{ groupOn(g) ? 'None' : 'All' }}</button>
                 </div>
                 <label v-for="p in g.perms" :key="p.id" class="flex cursor-pointer items-center gap-3 py-1.5">
                   <span class="min-w-0 flex-1">
@@ -163,7 +166,7 @@ function duplicate(r: AdminRole) {
                       <StateIcon v-if="added.includes(p.id)" tone="bg-good" title="Will be added" />
                       <StateIcon v-else-if="removed.includes(p.id)" tone="bg-bad" title="Will be removed" />
                     </span>
-                    <span class="block text-[12px] text-ink-3">{{ p.hint }}</span>
+                    <span class="block text-[12px] text-ink-2">{{ p.hint }}</span>
                   </span>
                   <Toggle :model-value="has(p.id)" @update:model-value="(v: boolean) => set(p.id, v)" />
                 </label>
