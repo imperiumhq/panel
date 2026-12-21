@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { api } from './api/client'
 import type { Branding, LoginLook, PublicServer } from './api/contract'
+import { applyCustomize } from './customize'
 
 const KEY = 'imperium:login-look'
 const look = (): LoginLook => ({ style: 'centered', tagline: '', background: null, showServers: false })
@@ -13,10 +14,12 @@ function cached(): LoginLook {
   }
 }
 
-export const brand = reactive<Branding>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false, login: cached() })
+export const brand = reactive<Omit<Branding, 'customize'>>({ name: 'Imperium', logoUrl: null, accent: null, hideAttribution: false, login: cached() })
 
-export function applyBrand(b: Omit<Branding, 'login'> & { login?: Partial<LoginLook> }) {
-  Object.assign(brand, b, { login: { ...look(), ...(b.login ?? brand.login) } })
+export function applyBrand(b: Omit<Branding, 'login' | 'customize'> & { login?: Partial<LoginLook>; customize?: Branding['customize'] }) {
+  const { customize, ...rest } = b
+  Object.assign(brand, rest, { login: { ...look(), ...(b.login ?? brand.login) } })
+  if (customize) applyCustomize(customize)
   try {
     localStorage.setItem(KEY, JSON.stringify(brand.login))
   } catch {}

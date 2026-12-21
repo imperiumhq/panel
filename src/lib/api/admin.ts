@@ -31,7 +31,7 @@ import {
   type Template,
 } from '../admin/data'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings } from './contract'
+import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -217,6 +217,9 @@ export const adminApi = {
   saveLogin: (b: Partial<{ style: LoginStyle; tagline: string; showServers: boolean }>) => api.put<BrandingSettings>('/admin/branding/login', b),
   uploadBackground: (file: Blob) => api.put<BrandingSettings>('/admin/branding/background', file),
   removeBackground: () => api.del<BrandingSettings>('/admin/branding/background'),
+  customize: () => api.get<CustomizePolicy>('/admin/customize'),
+  saveCustomize: (b: Partial<Pick<CustomizePolicy, 'enabled' | 'groups' | 'values' | 'themes'>>) => api.put<CustomizePolicy>('/admin/customize', b),
+  resetCustomize: () => api.post<CustomizeReset>('/admin/customize/reset', {}),
 }
 
 export const auditExportUrl = (format: 'csv' | 'jsonl', from?: string, to?: string) => {
@@ -552,6 +555,8 @@ const words: Record<string, string> = {
   'license.set': 'added a license for',
   'license.remove': 'removed the license for',
   'settings.branding': 'changed branding',
+  'settings.customize': 'changed what people can customize',
+  'settings.customize_reset': 'reset everyone’s look choices',
   'settings.sso': 'changed single sign-on',
   'scim.token_create': 'made a SCIM token',
   'scim.token_rotate': 'replaced the SCIM token',
