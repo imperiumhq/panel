@@ -37,6 +37,9 @@ import {
   type ActionContext,
   type Area,
   type ConfirmInput,
+  promptProblem,
+  readPrompt,
+  type PromptInput,
   type Fn,
   type Kind,
   type Method,
@@ -228,26 +231,38 @@ export async function runAction(entry: ActionEntry, ctx: Omit<ActionContext, 'pl
   }
 }
 
-export const confirms = reactive<{ id: number; plugin: string; o: ConfirmInput; done: (v: boolean) => void }[]>([])
+export type DialogEntry =
+  | { id: number; plugin: string; kind: 'confirm'; o: ConfirmInput; done: (v: boolean) => void }
+  | { id: number; plugin: string; kind: 'prompt'; o: PromptInput; done: (v: string | null) => void }
+export const confirms = reactive<DialogEntry[]>([])
 let confirmSeq = 0
 
-function confirmFor(rt: Runtime, raw: unknown) {
-  const d = obj(raw)
+function openDialog<T>(rt: Runtime, make: (id: number, done: (v: T) => void) => DialogEntry) {
   if (confirms.some((c) => c.plugin === rt.info.name)) throw new PluginError('busy', 'A dialog from this plugin is already open.')
-  const o: ConfirmInput = { title: text(d.title, 80, 'title'), body: opt(d.body, 400), confirm: opt(d.confirm, 24), danger: d.danger === true }
-  return new Promise<boolean>((resolve) => {
+  return new Promise<T>((resolve) => {
     const id = ++confirmSeq
-    confirms.push({
-      id,
-      plugin: rt.info.name,
-      o,
-      done: (v) => {
+    confirms.push(
+      make(id, (v) => {
         const i = confirms.findIndex((c) => c.id === id)
         if (i >= 0) confirms.splice(i, 1)
         resolve(v)
-      },
-    })
+      }),
+    )
   })
+}
+
+function confirmFor(rt: Runtime, raw: unknown) {
+  const d = obj(raw)
+  const o: ConfirmInput = { title: text(d.title, 80, 'title'), body: opt(d.body, 400), confirm: opt(d.confirm, 24), danger: d.danger === true }
+  return openDialog<boolean>(rt, (id, done) => ({ id, plugin: rt.info.name, kind: 'confirm', o, done }))
+}
+
+export const promptError = promptProblem
+
+function promptFor(rt: Runtime, raw: unknown) {
+  const o = readPrompt(raw)
+  if (typeof o === 'string') throw new PluginError('invalid', o)
+  return openDialog<string | null>(rt, (id, done) => ({ id, plugin: rt.info.name, kind: 'prompt', o, done }))
 }
 
 function goTo(rt: Runtime, raw: unknown) {
@@ -327,6 +342,8 @@ async function dispatch(rt: Runtime, method: Method, params: unknown, from: Chan
     }
     case 'dialog.confirm':
       return confirmFor(rt, params)
+    case 'dialog.prompt':
+      return promptFor(rt, params)
     case 'theme.tokens':
       return readTokens()
     case 'console.subscribe': {
@@ -398,7 +415,7 @@ export function sandboxHooks(rt: Runtime, bridge: Bridge) {
   return (method: Method, params: unknown) => dispatch(rt, method, params, bridge, register)
 }
 
-export function frameFor(rt: Runtime, frame: HTMLIFrameElement, where: Where | null, hooks: { onReady?: () => void; onFail?: (m: string) => void; onSize?: (h: number) => void } = {}) {
+export function frameFor(rt: Runtime, frame: HTMLIFrameElement, where: Where | null, hooks: { onReady?: () => void; onFail?: (m: string) => void; onSize?: (h: number) => void; onVisible?: (v: boolean) => void } = {}) {
   let bridge!: Bridge
   bridge = new Bridge(frame, {
     plugin: { id: rt.info.id, name: rt.info.name, version: rt.info.version, permissions: rt.info.permissions },

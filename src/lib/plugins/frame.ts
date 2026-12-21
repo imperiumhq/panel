@@ -17,6 +17,7 @@ export type FrameOptions = {
   onReady?: () => void
   onFail?: (message: string) => void
   onSize?: (height: number) => void
+  onVisible?: (visible: boolean) => void
 }
 
 const rand = () => {
@@ -167,6 +168,7 @@ export class Bridge implements Channel {
         this.o.onReady?.()
       }
     } else if (m.t === 'size') this.o.onSize?.(m.height)
+    else if (m.t === 'visible') this.o.onVisible?.(m.visible)
     else if (m.t === 'fail') this.fail(m.message || 'It stopped with an error.')
     else if (m.t === 'done') {
       const w = this.waits.get(m.id)
