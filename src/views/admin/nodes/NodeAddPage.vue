@@ -23,6 +23,7 @@ const memGb = ref(16)
 const diskGb = ref(200)
 const ipOk = computed(() => /^(\d{1,3}\.){3}\d{1,3}$|:/.test(ipAddr.value.trim()))
 let poll: ReturnType<typeof setInterval> | undefined
+let gone = false
 const open = ref(true)
 const from = ref(25565)
 const to = ref(25600)
@@ -65,7 +66,9 @@ async function makeNode() {
     made.value = n
     if (await token1(n.id)) {
       clearInterval(poll)
+      if (gone) return
       poll = setInterval(async () => {
+        if (document.visibilityState !== 'visible') return
         const d = await refreshNode(n.id)
         if (d?.linked) {
           phase.value = 'ok'
@@ -98,6 +101,7 @@ onMounted(() => {
   tick = setInterval(() => left.value > 0 && left.value--, 1000)
 })
 onBeforeUnmount(() => {
+  gone = true
   clearInterval(tick)
   clearInterval(poll)
 })

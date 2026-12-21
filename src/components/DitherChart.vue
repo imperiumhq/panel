@@ -396,6 +396,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect()
   cancelAnimationFrame(raf)
+  clearTimeout(done)
 })
 
 watch(() => [props.animateKey, tweaks.timeline], sweep)
