@@ -12,7 +12,7 @@ import { consoleOpen } from '../lib/consolebar'
 import { tweaks } from '../lib/tweaks'
 import { isPluginPage, page, type Page } from '../lib/nav'
 import { fmtUptime, limits, power, state, uptime } from '../lib/runtime'
-import { current, currentId } from '../lib/app/data'
+import { current, currentId, guest } from '../lib/app/data'
 import ServerIcon from './ui/ServerIcon.vue'
 import '../pages/index'
 import PluginMount from './plugins/PluginMount.vue'
@@ -41,6 +41,8 @@ const sheetEntries = computed<TopEntry[]>(() =>
     .map((g) => ({ id: g.id, n: g.name, i: g.icon, on: false, run: () => {}, items: g.items.filter((e) => e.page || e.href).map((e) => ({ id: e.id, n: e.label, i: e.icon, on: !!e.page && page.value === e.page, run: () => openTab(e) })) }))
     .filter((g) => g.items.length),
 )
+const visiting = computed(() => policy.admin && guest.value?.id === currentId.value)
+const back = computed(() => (visiting.value ? { n: 'Back to admin', i: 'arrowleft' as const, run: () => go(`admin/servers/${currentId.value}`) } : { n: 'My servers', i: 'home' as const, run: () => go('home') }))
 const topUser = computed(() => ({
   initials: me.initials,
   name: me.name,
@@ -100,7 +102,8 @@ onBeforeUnmount(() => {
       <header v-if="layout === 'side'" class="chrome-bar sticky top-0 z-30 border-b border-line">
         <div class="flex h-14 items-center gap-2 px-4 text-[13px] sm:px-6">
           <button class="icon-btn -ml-1 size-8 lg:hidden" title="Menu" @click="drawer = true"><Ico name="list" class="text-[17px]" /></button>
-          <span class="hidden text-ink-3 sm:inline">Servers</span>
+          <button v-if="visiting" class="hidden text-ink-3 transition-colors hover:text-ink sm:inline" @click="back.run()">Back to admin</button>
+          <span v-else class="hidden text-ink-3 sm:inline">Servers</span>
           <Ico name="right" class="hidden text-[14px] text-ink-3/60 sm:block" />
           <span class="truncate text-ink-3">{{ current().name }}</span>
           <Ico name="right" class="text-[14px] text-ink-3/60" />
@@ -113,7 +116,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <TopBar v-else :entries="[]" :sheet="sheetEntries" :user="topUser" :back="{ n: 'My servers', i: 'home', run: () => go('home') }" search="Search servers and files">
+      <TopBar v-else :entries="[]" :sheet="sheetEntries" :user="topUser" :back="back" search="Search servers and files">
         <template #context><ServerSwitch in-server /></template>
       </TopBar>
 
@@ -135,6 +138,7 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="flex items-center gap-1.5"><LoaderIcon v-if="current().game === 'minecraft'" :name="current().loader" :size="13" :tile="false" />{{ current().version }}</span>
                 <span class="num">{{ current().game === 'minecraft' ? state.online.length : current().players }} of {{ current().game === 'minecraft' ? limits.slots : current().slots }} players</span>
+                <span v-if="current().owner" class="flex items-center gap-1.5"><Ico name="users" class="text-[14px] text-ink-3" />Owned by {{ current().owner }}</span>
                 <button class="group flex items-center gap-1.5 font-mono text-[12.5px] text-ink hover:text-accent" @click="copy">
                   {{ current().address }}
                   <Ico v-if="!copied" name="copy" class="text-[14px] text-ink-3 group-hover:text-accent" />

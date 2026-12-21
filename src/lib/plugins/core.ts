@@ -1,5 +1,5 @@
 import type { IconRole } from '../../components/Ico.vue'
-import { current, servers, currentId } from '../app/data'
+import { current, currentId, serverById, servers } from '../app/data'
 import { canCreate } from '../app/policy'
 import { go, openServer } from '../app/route'
 import { signOut } from '../api/session'
@@ -82,7 +82,7 @@ palette.add({
 palette.add({
   id: 'server-pages',
   items: () => {
-    const cur = servers.find((x) => x.id === currentId.value)
+    const cur = serverById(currentId.value)
     if (!cur) return []
     return Object.entries(serverPages).map(([n, icon]) => item({ id: `sp-${n}`, group: cur.name, label: n, icon, run: () => openServer(n === 'Overview' ? undefined : n, cur.id) }))
   },

@@ -2,13 +2,13 @@
 import Ico from '../../components/Ico.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import TopDrop from './TopDrop.vue'
-import { currentId, servers } from '../../lib/app/data'
+import { current, currentId, servers } from '../../lib/app/data'
 import { go, openServer } from '../../lib/app/route'
 
 const props = defineProps<{ inServer?: boolean }>()
 
 const dot = { running: 'bg-good', starting: 'bg-warn', stopping: 'bg-warn', installing: 'bg-warn', offline: 'bg-ink-3' } as const
-const label = () => (props.inServer ? (servers.find((s) => s.id === currentId.value) ?? servers[0])?.name : 'Servers')
+const label = () => (props.inServer ? current().name : 'Servers')
 </script>
 
 <template>
