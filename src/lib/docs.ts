@@ -87,6 +87,8 @@ export function movePath(server: string, from: string, to: string) {
 
 export const unsavedOn = (server: string) => Object.values(docs).filter((d) => d.server === server && isDirty(d))
 
+export const unsavedUnder = (server: string, root: string) => unsavedOn(server).filter((d) => under(d.path, root))
+
 export const anyUnsaved = () => Object.values(docs).some(isDirty)
 
 export function forgetAll() {
