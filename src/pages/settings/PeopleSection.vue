@@ -4,7 +4,9 @@ import Ico from '../../components/Ico.vue'
 import Menu, { type MenuItem } from '../../components/ui/Menu.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
-import Bone from '../../components/skel/Bone.vue'
+import Rows from '../../components/skel/Rows.vue'
+import Empty from '../../components/ui/Empty.vue'
+import { onBack } from '../../lib/api/health'
 import Loaded from '../../components/skel/Loaded.vue'
 import Seg from '../../components/ui/Seg.vue'
 import Toggle from '../../components/ui/Toggle.vue'
@@ -55,15 +57,14 @@ async function reload() {
   try {
     adopt(await settingsApi.people())
     loadError.value = ''
+    ready.value = true
   } catch (e) {
     loadError.value = errorText(e)
-    subusers.splice(0, subusers.length)
-  } finally {
-    ready.value = true
   }
 }
 
 onMounted(reload)
+onBack(() => !ready.value && reload())
 
 const roleHint: Record<Role, string> = {
   Viewer: 'Can look around but not change anything.',
@@ -162,7 +163,9 @@ function invite() {
   inviteLive()
 }
 
+const removing = ref<SubUser | null>(null)
 async function remove(u: SubUser) {
+  removing.value = null
   try {
     await settingsApi.removeMember(u.pending ? (inviteEmail[u.id] ?? u.email) : String(u.id))
     subusers.splice(subusers.indexOf(u), 1)
@@ -177,106 +180,24 @@ function items(u: SubUser): MenuItem[] {
   return [
     ...(u.pending ? [] : [{ label: 'Copy email', icon: 'copy' as const, run: () => (navigator.clipboard?.writeText(u.email).catch(() => {}), toast({ title: 'Email copied' })) }]),
     ...(u.pending ? [] : [{ label: 'Edit access', icon: 'shield' as const, run: () => (selId.value = u.id) }]),
-    ...(!can('people.remove') ? [] : [{ sep: true, label: '' }, { label: u.pending ? 'Cancel invite' : 'Remove', icon: 'trash' as const, danger: true, run: () => remove(u) }]),
+    ...(!can('people.remove') ? [] : [{ sep: true, label: '' }, { label: u.pending ? 'Cancel invite' : 'Remove', icon: 'trash' as const, danger: true, run: () => (u.pending ? remove(u) : (removing.value = u)) }]),
   ]
 }
 
 function seen(u: SubUser) {
   if (u.pending) return 'Invite sent'
-  return since[u.id] ? `Added ${new Date(since[u.id]!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''
+  return since[u.id] ? new Date(since[u.id]!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 }
 </script>
 
 <template>
   <div>
-  <Loaded :until="ready">
-    <template #skeleton>
-      <div class="flex flex-col gap-4">
-        <Panel flush>
-          <template #head>
-            <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">People</h2>
-            <Bone class="h-2.5 w-20" />
-          </template>
-          <template #actions>
-            <button class="btn btn-primary" disabled><Ico name="invite" class="text-[15px]" />Invite someone</button>
-          </template>
-          <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">
-            <span>Person</span>
-            <span>Access</span>
-            <span>Last active</span>
-            <span />
-          </div>
-          <div class="divide-y divide-line border-b border-line">
-            <div v-for="i in subusers.length + 1" :key="i" class="grid h-[60px] grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 px-4">
-              <span class="flex min-w-0 items-center gap-3">
-                <Bone class="size-[30px] shrink-0 !rounded-full" />
-                <span class="min-w-0 flex-1 space-y-2">
-                  <Bone class="h-2.5 max-w-full" :class="i % 2 ? 'w-24' : 'w-32'" />
-                  <Bone class="h-2 w-36 max-w-full" />
-                </span>
-              </span>
-              <span class="min-w-0 space-y-2">
-                <Bone class="h-2.5 w-16 max-w-full" />
-                <Bone class="h-2 w-28 max-w-full" />
-              </span>
-              <Bone class="h-2.5 w-20 max-w-full" />
-              <span class="flex justify-end"><Bone v-if="i > 1" class="mr-1.5 size-4" /></span>
-            </div>
-          </div>
-        </Panel>
-
-        <Panel v-if="sel" flush>
-          <template #head>
-            <span class="flex h-[1lh] items-center text-[13.5px]"><Bone class="h-3 w-36" /></span>
-            <Bone class="h-2.5 w-12" />
-          </template>
-          <template #actions>
-            <Seg
-              :model-value="preset"
-              :options="[
-                { id: 'Viewer', label: 'Viewer' },
-                { id: 'Moderator', label: 'Moderator' },
-                { id: 'Admin', label: 'Admin' },
-                ...(draftRole === 'Custom' ? [{ id: 'Custom' as const, label: 'Custom' }] : []),
-              ]"
-            />
-          </template>
-          <div class="relative border-b border-line px-4 py-3 text-[12.5px]">
-            <span class="invisible">{{ draftRole === 'Custom' ? 'Pick a role to start from, or switch things on one by one.' : roleHint[draftRole] }}</span>
-            <span class="absolute inset-x-4 top-3 flex h-[1lh] items-center"><Bone class="h-2.5 w-2/3" /></span>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2">
-            <section v-for="(g, gi) in permGroups" :key="g.id" class="border-line px-4 pb-2 pt-3.5" :class="[gi % 2 === 0 && 'md:border-r', gi < permGroups.length - (permGroups.length % 2 || 2) && 'border-b', gi < permGroups.length - 1 && 'max-md:border-b']">
-              <div class="mb-1 flex items-center gap-2">
-                <span class="text-[13px] font-semibold tracking-[-0.01em]">{{ g.label }}</span>
-                <span class="flex h-[1lh] items-center text-[12px]"><Bone class="h-2 w-10" /></span>
-              </div>
-              <div v-for="p in g.perms" :key="p.id" class="flex items-center gap-3 py-1.5">
-                <span class="min-w-0 flex-1">
-                  <span class="block text-[13px]">{{ p.label }}</span>
-                  <span class="block text-[12px] text-ink-3">{{ p.hint }}</span>
-                </span>
-                <Bone class="h-5 w-[34px] shrink-0 !rounded-full" />
-              </div>
-            </section>
-            <section v-if="permGroups.length % 2" class="hidden px-4 py-3.5 md:block">
-              <div class="flex items-center gap-2 text-[13px] font-semibold tracking-[-0.01em]"><Ico name="info" class="text-[14px] text-ink-3" />Good to know</div>
-              <ul class="mt-2 space-y-1.5 text-[12.5px] leading-[18px] text-ink-2">
-                <li>Only you can delete the server or change who has access.</li>
-                <li>Changes apply the next time they load a page.</li>
-                <li>Every action is written to Activity with their name.</li>
-              </ul>
-            </section>
-          </div>
-          <template #foot>
-            <span class="pl-2 text-[12px] text-ink-3">Up to date</span>
-            <button class="btn btn-quiet ml-auto h-8" disabled>Discard</button>
-            <button class="btn btn-primary h-8" disabled>Review changes</button>
-          </template>
-        </Panel>
-      </div>
-    </template>
-  <div class="flex flex-col gap-4">
+  <Loaded :until="ready || !!loadError">
+    <template #skeleton><Panel title="People" flush><Rows :n="4" tall /></Panel></template>
+  <Panel v-if="!ready" title="People" flush>
+    <Empty title="Can't load who has access" :body="loadError"><button class="btn btn-quiet" @click="reload"><Ico name="restart" class="text-[15px]" />Try again</button></Empty>
+  </Panel>
+  <div v-else class="flex flex-col gap-4">
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">People</h2>
@@ -301,29 +222,29 @@ function seen(u: SubUser) {
           <div class="mt-1.5 text-[12px] leading-[17px]" :class="emailTaken || inviteErr ? 'text-bad' : 'text-ink-3'">{{ inviteErr || (emailTaken ? 'They already have access.' : `${roleHint[inviteRole]} They get an email with a link to join.`) }}</div>
         </form>
       </Transition>
-      <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">
+      <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_36px] @[620px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 py-2 text-[12px] text-ink-3">
         <span>Person</span>
         <span>Access</span>
-        <span>Last active</span>
+        <span class="hidden @[620px]:block">Added</span>
         <span />
       </div>
-      <div class="grid h-[60px] grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 text-[13px]">
+      <div class="grid h-[60px] grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_36px] @[620px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 border-b border-line px-4 text-[13px]">
         <span class="flex min-w-0 items-center gap-3">
-          <span class="grid size-[30px] shrink-0 place-items-center rounded-full bg-ink text-[11.5px] font-semibold text-ground">LZ</span>
+          <span class="grid size-[30px] shrink-0 place-items-center rounded-full bg-ink text-[11.5px] font-semibold text-ground">{{ initials(owner.name) }}</span>
           <span class="min-w-0">
             <span class="block truncate font-medium">{{ owner.name }} <span v-if="owner.you" class="font-normal text-ink-3">(you)</span></span>
             <span class="block truncate text-[12px] text-ink-3">{{ owner.email }}</span>
           </span>
         </span>
         <span class="flex items-center gap-1.5 text-ink-2"><Ico name="crown" class="text-[13px] text-warn" />Owner</span>
-        <span class="flex items-center gap-2 text-ink-2"><span class="size-1.5 rounded-full bg-good" />Active now</span>
+        <span class="hidden @[620px]:block" />
         <span />
       </div>
       <TransitionGroup name="row" tag="div" class="divide-y divide-line">
         <div
           v-for="u in subusers"
           :key="u.id"
-          class="group grid h-[60px] cursor-pointer grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 px-4 text-[13px] transition-colors"
+          class="group grid h-[60px] cursor-pointer grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_36px] @[620px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-4 px-4 text-[13px] transition-colors"
           :class="selId === u.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_5%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]'"
           @click="selId = u.id"
         >
@@ -340,10 +261,7 @@ function seen(u: SubUser) {
             <span class="block truncate">{{ roleOf(u.perms) }}</span>
             <span class="num block text-[12px] text-ink-3">{{ u.perms.length }} of {{ allPerms.length }} permissions</span>
           </span>
-          <span class="flex items-center gap-2 text-ink-2">
-            <span class="size-1.5 rounded-full" :class="u.pending ? 'bg-warn' : 'bg-good'" />
-            {{ seen(u) }}
-          </span>
+          <span class="hidden truncate text-ink-2 @[620px]:block">{{ seen(u) }}</span>
           <span class="flex justify-end" @click.stop><Menu :items="items(u)" /></span>
         </div>
       </TransitionGroup>
@@ -411,6 +329,13 @@ function seen(u: SubUser) {
     </Panel>
   </div>
   </Loaded>
+
+    <Modal v-if="removing" :title="`Remove ${removing.name}?`" body="They lose access to this server straight away. You can invite them again later." @close="removing = null">
+      <template #foot>
+        <button class="btn btn-quiet h-8" @click="removing = null">Cancel</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" @click="remove(removing)"><Ico name="trash" class="text-[14px]" />Remove</button>
+      </template>
+    </Modal>
 
     <Modal v-if="reviewing && sel" :title="`Change what ${sel.name.split(' ')[0]} can do?`" :body="`${roleOf(sel.perms)} to ${draftRole === 'Custom' ? 'a custom mix' : draftRole}. ${added.length} added, ${removed.length} taken away.`" :width="440" @close="reviewing = false">
       <div class="divide-y divide-line rounded-[var(--r-inner)] shadow-[0_0_0_1px_var(--color-line)]">
