@@ -5,6 +5,7 @@ import { limits, state, type PowerAction } from '../runtime'
 import { toast } from '../toast'
 import { api, message, titleFor } from './client'
 import { connect, disconnect } from './console'
+import { tookServer } from './health'
 import type { ServerCard } from './contract'
 import { serverApi } from './server'
 import { loadBrand } from '../brand'
@@ -89,6 +90,7 @@ export const unsorted = UNSORTED
 
 export async function loadServer(id: string) {
   const s = await serverApi.get(id)
+  tookServer(s)
   const a = serverById(id)
   if (a) Object.assign(a, toApp(s, a))
   if (currentId.value === id) {
