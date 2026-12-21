@@ -35,8 +35,12 @@ export const send = (raw: string) => sendLine(currentId.value, raw)
 
 watch(currentId, () => {
   commandHints.splice(0, commandHints.length, ...hintsFor(serverNow()?.game))
+  const now = serverNow()?.power
+  state.power = now === 'installing' || !now ? 'offline' : now
   state.online = []
+  state.diskGiB = 0
   events.value = []
+  Object.assign(limits, { memGiB: 0, diskGiB: 0, cpu: 0, slots: 0, backups: 0 })
 })
 
 export function fmtUptime(s: number) {

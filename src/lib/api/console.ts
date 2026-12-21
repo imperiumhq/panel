@@ -108,7 +108,7 @@ async function open(id: string) {
     ws.send(JSON.stringify({ event: 'send logs', args: [] }))
     ws.send(JSON.stringify({ event: 'send stats', args: [] }))
   }
-  ws.onmessage = onMessage
+  ws.onmessage = (ev) => socket === ws && onMessage(ev)
   ws.onclose = () => {
     if (socket !== ws) return
     socket = null
@@ -141,14 +141,14 @@ export function disconnect() {
 export async function sendLine(id: string, raw: string) {
   const line = raw.trim().replace(/^\//, '')
   if (!line) return
-  push('CMD', line)
-  if (socket?.readyState === WebSocket.OPEN) {
+  if (wanted === id) push('CMD', line)
+  if (wanted === id && socket?.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ event: 'send command', args: [line] }))
     return
   }
   try {
     await serverApi.command(id, line)
   } catch (e) {
-    push('ERROR', `[Imperium] ${message(e)}`)
+    if (wanted === id) push('ERROR', `[Imperium] ${message(e)}`)
   }
 }
