@@ -1,5 +1,6 @@
 import { reactive, ref, watch } from 'vue'
 import type { GameId } from '../app/games'
+import { cloudConfig, keySaved } from '../storage-form'
 import { toast } from '../toast'
 import {
   audit,
@@ -31,7 +32,7 @@ import {
   type Template,
 } from '../admin/data'
 import { api, ApiError, message, titleFor } from './client'
-import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings } from './contract'
+import type { AdminPermission, AdminRole as ApiRole, AuditRetention, BrandingSettings, CreateServerBody, CustomizePolicy, CustomizeReset, LicenseStatus, LoginStyle, Page, ScimStatus, ServerCard, SsoSettings, StorageTest } from './contract'
 import { user } from './session'
 
 type Secret = { set: boolean }
@@ -134,7 +135,7 @@ export type ApiTemplate = {
 }
 export type ApiLocation = { id: string; short: string; name: string; country: string; note: string; nodes: number }
 export type ApiDbHost = { id: string; name: string; host: string; port: number; username: string; password: Secret; nodeId: string | null; node: string | null; maxDatabases: number | null; databases: number }
-export type ApiDestination = { id: string; name: string; kind: 'local' | 's3' | 'b2'; isDefault: boolean; config: Record<string, unknown>; backups: number }
+export type ApiDestination = { id: string; name: string; kind: 'local' | 's3' | 'b2'; isDefault: boolean; config: Record<string, unknown>; backups: number; nodes?: string[] }
 export type ApiMount = { id: string; name: string; description: string; source: string; target: string; readOnly: boolean; userMountable: boolean; nodes: string[]; templates: string[] }
 export type ApiAudit = { id: string; actor: { id: string; username: string | null } | null; action: string; target: string; before: unknown; after: unknown; ip: string | null; at: string }
 export type ApiOverview = {
@@ -194,6 +195,7 @@ export const adminApi = {
   saveDbHosts: (hosts: unknown[]) => api.put<ApiDbHost[]>('/admin/database-hosts', { hosts }),
   destinations: () => api.get<ApiDestination[]>('/admin/backup-destinations'),
   saveDestinations: (destinations: unknown[]) => api.put<ApiDestination[]>('/admin/backup-destinations', { destinations }),
+  testDestination: (id: string) => api.post<StorageTest>(`/admin/backup-destinations/${enc(id)}/test`),
   mounts: () => api.get<ApiMount[]>('/admin/mounts'),
   saveMounts: (mounts: unknown[]) => api.put<ApiMount[]>('/admin/mounts', { mounts }),
   audit: (q?: { cursor?: string; action?: string; actor?: string; target?: string; since?: string; limit?: number }) => api.get<Page<ApiAudit>>('/admin/audit', q),
@@ -491,7 +493,6 @@ const toDbHost = (h: ApiDbHost): DbHost => ({ id: Number(h.id), name: h.name, ho
 const toMount = (m: ApiMount): Mount => ({ id: Number(m.id), name: m.name, desc: m.description, source: m.source, target: m.target, readOnly: m.readOnly, userMountable: m.userMountable, nodes: [...m.nodes], templates: [...m.templates] })
 
 const cfg = (c: Record<string, unknown>, k: string) => (typeof c[k] === 'string' || typeof c[k] === 'number' ? String(c[k]) : '')
-const isSet = (c: Record<string, unknown>, k: string) => !!(c[k] && typeof c[k] === 'object' && (c[k] as Secret).set)
 
 const toStorage = (d: ApiDestination): Storage => ({
   id: d.id,
@@ -501,13 +502,16 @@ const toStorage = (d: ApiDestination): Storage => ({
   region: cfg(d.config, 'region'),
   endpoint: cfg(d.config, 'endpoint'),
   keyId: cfg(d.config, 'keyId') || cfg(d.config, 'accessKeyId'),
-  sealed: isSet(d.config, 'secretKey') || isSet(d.config, 'secretAccessKey') || isSet(d.config, 'applicationKey'),
+  sealed: keySaved(d),
   keepDaily: Number(d.config.keepDaily ?? 0),
   keepWeekly: Number(d.config.keepWeekly ?? 0),
   keepMonthly: Number(d.config.keepMonthly ?? 0),
   maxPerServer: Number(d.config.maxPerServer ?? 0),
   isDefault: d.isDefault,
   backups: d.backups,
+  prefix: cfg(d.config, 'prefix'),
+  pathStyle: typeof d.config.pathStyle === 'boolean' ? d.config.pathStyle : undefined,
+  nodes: [...(d.nodes ?? [])],
 })
 
 const kindOf = (action: string): AuditKind => {
@@ -550,6 +554,7 @@ const words: Record<string, string> = {
   'templates.delete': 'deleted a template',
   'database_hosts.replace': 'changed database hosts',
   'backup_destinations.replace': 'changed backup storage',
+  'backup_destinations.test': 'tested backup storage',
   'mounts.replace': 'changed mounts',
   'users.role': 'changed the admin role of',
   'roles.create': 'made the role',
@@ -722,9 +727,9 @@ const mountsOut = (list: Mount[]) => list.map((m) => ({ id: known(list, m.id) ? 
 
 const storagesOut = (list: Storage[]) =>
   list.map((s) => {
-    const config: Record<string, unknown> = { bucket: s.bucket, region: s.region, endpoint: s.endpoint, keyId: s.keyId, keepDaily: s.keepDaily, keepWeekly: s.keepWeekly, keepMonthly: s.keepMonthly, maxPerServer: s.maxPerServer }
-    if (s.kind !== 'local') config.secretKey = s.secret ? s.secret : { set: true }
-    return { id: /^\d+$/.test(s.id) ? s.id : null, name: s.name, kind: s.kind, isDefault: !!s.isDefault, config: s.kind === 'local' ? { keepDaily: s.keepDaily, keepWeekly: s.keepWeekly, keepMonthly: s.keepMonthly, maxPerServer: s.maxPerServer } : config }
+    const keep = { keepDaily: s.keepDaily || 0, keepWeekly: s.keepWeekly || 0, keepMonthly: s.keepMonthly || 0, maxPerServer: s.maxPerServer || 0 }
+    const config = s.kind === 'local' ? keep : { ...cloudConfig({ kind: s.kind, bucket: s.bucket, region: s.region, endpoint: s.endpoint, prefix: s.prefix ?? '', keyId: s.keyId, secret: s.secret ?? '', pathStyle: s.pathStyle }), ...keep }
+    return { id: /^\d+$/.test(s.id) ? s.id : null, name: s.name, kind: s.kind, isDefault: !!s.isDefault, nodes: s.isDefault ? [] : (s.nodes ?? []), config }
   })
 
 async function reload() {
