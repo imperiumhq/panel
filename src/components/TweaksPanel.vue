@@ -9,6 +9,7 @@ import { toast } from '../lib/toast'
 import { toastPlaces, toastPrefs, toastStyles } from '../lib/toastprefs'
 import SideThumb from './side/SideThumb.vue'
 import ToastThumb from './side/ToastThumb.vue'
+import { canChange, canCustomize, customizeGroups, groupKeys } from '../lib/customize'
 
 const open = ref(new URLSearchParams(location.search).has('customize'))
 const copied = ref(false)
@@ -104,6 +105,17 @@ const sections: { title: string; rows: { key: Key; label: string; cols?: number 
   { title: 'Console', rows: [{ key: 'console', label: 'Theme', cols: 4 }] },
 ]
 
+const groupOf = (k: keyof Tweaks) => customizeGroups.find((g) => groupKeys[g].includes(k)) ?? 'look'
+const rowOk = (k: keyof Tweaks) => canChange(groupOf(k))
+const look = computed(() => canChange('look'))
+const someLocked = computed(() => customizeGroups.some((g) => !canChange(g)))
+const secOk = (sec: (typeof sections)[number]) => {
+  if (sec.title === 'Notifications') return true
+  if (sec.title === 'Sidebar' || sec.title === 'Look' || sec.title === 'Icons') return look.value || sec.rows.some((r) => rowOk(r.key))
+  if (sec.title === 'Console') return look.value || canChange('consoleBar')
+  return sec.rows.some((r) => rowOk(r.key))
+}
+
 const openSec = ref<string | null>(null)
 const q = ref('')
 const search = ref<HTMLInputElement>()
@@ -120,14 +132,16 @@ const extra: Record<string, string> = {
 const norm = (t: string) => t.toLowerCase()
 const hit = (t: string) => norm(t).includes(norm(q.value.trim()))
 const shownSecs = computed(() => {
-  if (!q.value.trim()) return sections
-  return sections.filter((sec) => hit(sec.title) || hit(extra[sec.title] ?? '') || sec.rows.some((r) => hit(r.label) || options[r.key].some((v) => hit(label(v)))))
+  const ok = sections.filter(secOk).map((sec) => ({ ...sec, rows: sec.rows.filter((r) => rowOk(r.key)) }))
+  if (!q.value.trim()) return ok
+  return ok.filter((sec) => hit(sec.title) || hit(extra[sec.title] ?? '') || sec.rows.some((r) => hit(r.label) || options[r.key].some((v) => hit(label(v)))))
 })
-const showPresets = computed(() => !q.value.trim() || hit('presets theme studio frosted midnight blueprint soft aurora'))
-const showLayout = computed(() => !q.value.trim() || hit('layout sidebar top bar navigation'))
-const showAccent = computed(() => !q.value.trim() || hit('accent colour color blue teal green orange rose graphite'))
+const showPresets = computed(() => look.value && (!q.value.trim() || hit('presets theme studio frosted midnight blueprint soft aurora')))
+const showLayout = computed(() => canChange('layout') && (!q.value.trim() || hit('layout sidebar top bar navigation')))
+const showAccent = computed(() => canChange('accent') && (!q.value.trim() || hit('accent colour color blue teal green orange rose graphite')))
 const isOpen = (title: string) => (q.value.trim() ? true : openSec.value === title)
 
+watch(canCustomize, (v) => !v && (open.value = false))
 watch(open, (v) => {
   if (v) setTimeout(() => search.value?.focus({ preventScroll: true }), 60)
   else q.value = ''
@@ -153,10 +167,12 @@ function preset(t: Partial<Tweaks>) {
 const val = (k: Key) => label(String((tweaks as Record<string, unknown>)[k]))
 
 function summary(title: string) {
+  if (title === 'Sidebar' && !look.value) return val('density')
+  if (title === 'Console' && !look.value) return tweaks.consoleBar ? 'Bar on' : 'Bar hidden'
   if (title === 'Sidebar') return `${sideNotes[tweaks.sidebar]} · ${val('sideWidth')}`
   if (title === 'Notifications') return `${toastStyles.find((t) => t.value === toastPrefs.style)?.label ?? ''} · ${toastPlaces.find((t) => t.value === toastPrefs.place)?.label ?? ''}`
   if (title === 'Console') return `${val('console')} · ${tweaks.consoleBar ? 'Bar on' : 'Bar hidden'}`
-  const sec = sections.find((x) => x.title === title)
+  const sec = shownSecs.value.find((x) => x.title === title)
   return (sec?.rows ?? []).slice(0, 2).map((r) => val(r.key)).join(' · ')
 }
 
@@ -194,9 +210,9 @@ function onKey(e: KeyboardEvent) {
     }
     return
   }
-  if (e.key === '.') open.value = !open.value
+  if (e.key === '.' && canCustomize.value) open.value = !open.value
   if (e.key === 'Escape') open.value = false
-  if (e.key === 'r' && open.value) shuffle()
+  if (e.key === 'r' && open.value && look.value) shuffle()
   if (e.key === '/' && open.value) {
     e.preventDefault()
     nextTick(() => search.value?.focus())
@@ -223,6 +239,7 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
 
 <template>
   <button
+    v-if="canCustomize"
     class="fixed bottom-[60px] right-5 z-[60] flex h-9 items-center gap-2 rounded-[10px] bg-[#171717]/92 ring-1 ring-white/10 px-3.5 text-[12.5px] font-medium text-white shadow-[0_12px_32px_-12px_rgb(0_0_0/0.5)] backdrop-blur transition-transform active:scale-95"
     @click="open = !open"
   >
@@ -233,12 +250,12 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
 
   <Transition name="drawer">
     <section
-      v-if="open"
+      v-if="open && canCustomize"
       class="tp fixed bottom-3 right-3 top-3 z-[70] flex w-[372px] flex-col overflow-hidden rounded-[14px] bg-white text-[#171717] shadow-[0_0_0_1px_rgb(23_23_23/0.08),0_32px_64px_-24px_rgb(23_23_23/0.4)]"
     >
       <header class="flex h-14 shrink-0 items-center gap-2 border-b border-[#ececea] px-4">
         <h2 class="text-[14px] font-semibold tracking-[-0.01em]">Customize</h2>
-        <span class="text-[12px] text-[#8a8a8a]">Saved as you go</span>
+        <span class="text-[12px] text-[#8a8a8a]">{{ someLocked ? 'Some options are set by your admin' : 'Saved as you go' }}</span>
         <button class="tp-icon ml-auto" title="Close" @click="open = false">
           <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
@@ -309,7 +326,7 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
           <div class="tp-acc-body">
             <div class="min-h-0 overflow-hidden">
               <div class="pb-3 pt-1">
-                <div v-if="sec.title === 'Sidebar'" class="mb-3.5">
+                <div v-if="sec.title === 'Sidebar' && look" class="mb-3.5">
                   <div class="mb-1.5 text-[12px] text-[#5c5c5c]">Style</div>
                   <div class="grid grid-cols-4 gap-1.5">
                     <button v-for="v in options.sidebar" :key="v" class="tp-thumb" :class="tweaks.sidebar === v && 'on'" @click="set('sidebar', v)">
@@ -378,21 +395,23 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
                   </div>
                 </div>
 
-                <template v-if="sec.title === 'Look' && tweaks.glass !== 'off'">
+                <template v-if="sec.title === 'Look' && look && tweaks.glass !== 'off'">
                   <label class="tp-range"><span>Blur</span><input v-model.number="tweaks.glassBlur" type="range" min="4" max="40" /><span class="num">{{ tweaks.glassBlur }}px</span></label>
                 </template>
-                <template v-if="sec.title === 'Sidebar'">
+                <template v-if="sec.title === 'Sidebar' && look">
                   <Check v-model="tweaks.sidebarLabels" class="tp-check">Section labels</Check>
                   <Check v-model="tweaks.sidebarCounts" class="tp-check">Counts</Check>
                   <Check v-model="tweaks.sidebarPromo" class="tp-check">Tip card</Check>
                 </template>
-                <template v-if="sec.title === 'Icons'">
+                <template v-if="sec.title === 'Icons' && look">
                   <label class="tp-range"><span>Stroke</span><input v-model.number="tweaks.iconStroke" type="range" min="1" max="2.5" step="0.25" /><span class="num">{{ tweaks.iconStroke }}</span></label>
                 </template>
                 <template v-if="sec.title === 'Console'">
-                  <label class="tp-range"><span>Text size</span><input v-model.number="tweaks.consoleSize" type="range" min="11" max="14" step="0.5" /><span class="num">{{ tweaks.consoleSize }}px</span></label>
-                  <Check v-model="tweaks.timestamps" class="tp-check">Timestamps</Check>
-                  <Check v-model="tweaks.consoleBar" class="tp-check">Console bar at the bottom of each page</Check>
+                  <template v-if="look">
+                    <label class="tp-range"><span>Text size</span><input v-model.number="tweaks.consoleSize" type="range" min="11" max="14" step="0.5" /><span class="num">{{ tweaks.consoleSize }}px</span></label>
+                    <Check v-model="tweaks.timestamps" class="tp-check">Timestamps</Check>
+                  </template>
+                  <Check v-if="canChange('consoleBar')" v-model="tweaks.consoleBar" class="tp-check">Console bar at the bottom of each page</Check>
                 </template>
               </div>
             </div>
@@ -406,7 +425,7 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
         <button class="tp-btn ml-auto" :disabled="!past.length" title="Undo the last shuffle, preset or reset" @click="back">
           <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>Back
         </button>
-        <button class="tp-btn tp-primary" @click="shuffle">Shuffle <span class="font-mono text-[10.5px] opacity-60">R</span></button>
+        <button v-if="look" class="tp-btn tp-primary" @click="shuffle">Shuffle <span class="font-mono text-[10.5px] opacity-60">R</span></button>
       </footer>
     </section>
   </Transition>

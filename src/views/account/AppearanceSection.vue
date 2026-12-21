@@ -7,15 +7,19 @@ import { openCustomize } from '../../lib/app/ui'
 import { tweaks } from '../../lib/tweaks'
 import ThemeSwatch from '../../components/plugins/ThemeSwatch.vue'
 import { computed } from 'vue'
-import { themeState } from '../../lib/plugins/theme'
+import { themeAllow, themeState } from '../../lib/plugins/theme'
+import { canChange, canCustomize, customizeGroups, lockedNote } from '../../lib/customize'
 
 const packs = computed(() => themeState.choices)
 const fallback = computed(() => themeState.fallback)
 const choices = computed(() => [
   { id: '', n: fallback.value ? `Panel default, ${fallback.value.name}` : 'Panel default', t: fallback.value },
   ...packs.value.filter((t) => t.id !== fallback.value?.id).map((t) => ({ id: t.id, n: t.name, t })),
-  ...(fallback.value ? [{ id: 'none', n: 'Imperium', t: null }] : []),
+  ...(fallback.value && !themeAllow.only.length ? [{ id: 'none', n: 'Imperium', t: null }] : []),
 ])
+
+const someLocked = computed(() => customizeGroups.some((g) => !canChange(g)))
+const more = computed(() => (someLocked.value ? 'More options in Customize. Some are set by your admin.' : 'More options: accent, fonts, corners, sidebar and charts.'))
 
 const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRole }[] = [
   { id: 'light', n: 'Light', d: 'Bright and crisp', i: 'sun' },
@@ -26,7 +30,7 @@ const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRo
 
 <template>
   <div class="grid gap-4">
-    <Card title="Theme" body="Saved to your account, so it follows you to every device.">
+    <Card v-if="canChange('mode')" title="Theme" body="Saved to your account, so it follows you to every device.">
       <div class="grid gap-2.5 sm:grid-cols-3" role="radiogroup">
         <button
           v-for="t in themes"
@@ -45,7 +49,7 @@ const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRo
       </div>
     </Card>
 
-    <Card v-if="packs.length" title="Panel theme" body="Colours, fonts and corners from a theme your admin installed." flush>
+    <Card v-if="packs.length && canChange('themes')" title="Panel theme" body="Colours, fonts and corners from a theme your admin installed." flush>
       <ul class="divide-y divide-line" role="radiogroup" aria-label="Panel theme">
         <li v-for="c in choices" :key="c.id">
           <button role="radio" :aria-checked="tweaks.themePackage === c.id" class="flex w-full items-center gap-3 px-5 py-3 text-left" @click="tweaks.themePackage = c.id">
@@ -57,7 +61,7 @@ const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRo
       </ul>
     </Card>
 
-    <Card title="Layout" flush>
+    <Card v-if="canChange('shape')" title="Layout" flush>
       <ul class="divide-y divide-line">
         <li class="flex flex-wrap items-center gap-3 px-5 py-3.5">
           <div class="min-w-0 flex-1">
@@ -68,9 +72,13 @@ const themes: { id: 'light' | 'dark' | 'system'; n: string; d: string; i: IconRo
         </li>
       </ul>
       <template #foot>
-        <span class="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-3">More options: accent, fonts, corners, sidebar and charts.</span>
+        <span class="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-3">{{ more }}</span>
         <button class="btn btn-quiet" @click="openCustomize"><Ico name="palette" class="text-[14px]" />Open Customize<span class="kbd ml-0.5">.</span></button>
       </template>
     </Card>
+    <Card v-else-if="canCustomize" class="pb-[18px]" title="Customize" :body="more">
+      <template #actions><button class="btn btn-quiet" @click="openCustomize"><Ico name="palette" class="text-[14px]" />Open Customize<span class="kbd ml-0.5">.</span></button></template>
+    </Card>
+    <p v-if="!canCustomize" class="text-[13px] text-ink-2">{{ lockedNote }}. The panel looks the same for everyone.</p>
   </div>
 </template>
