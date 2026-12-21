@@ -20,6 +20,10 @@ const words: Record<string, string> = {
   'server.installed': 'finished installing the server',
   'server.install_failed': 'saw the install fail',
   'server.settings': 'changed the server settings',
+  'server.suspended': 'suspended the server',
+  'server.unsuspended': 'lifted the suspension',
+  'server.transferred': 'finished moving the server to',
+  'server.transfer_failed': 'could not move the server to',
   'file.write': 'edited',
   'file.delete': 'deleted files in',
   'file.rename': 'renamed files in',
@@ -67,7 +71,7 @@ const fallback = (event: string) => event.replace(/[._]/g, ' ')
 
 const plain = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
-function toAct(a: Activity): Act {
+export function toAct(a: Activity): Act {
   const kind = kindOf(a.event)
   const base = words[a.event] ?? fallback(a.event)
   const command = a.event === 'server.console.command' ? a.subject : undefined
