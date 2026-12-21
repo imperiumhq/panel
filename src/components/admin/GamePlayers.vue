@@ -13,6 +13,8 @@ import PlayerCard from './PlayerCard.vue'
 import ServerTools from './ServerTools.vue'
 import { current, currentId } from '../../lib/app/data'
 import { actionIcon, actionsFor, durations, playtime, since, until, verbs, type ActionDef, type GPlayer } from '../../lib/gameadmin'
+import { live, onBack } from '../../lib/api/health'
+import { can } from '../../lib/api/settings'
 import { banIdent, loadAll, meta, stateFor, unbanRow } from '../../lib/api/players'
 
 const server = currentId.value
@@ -21,6 +23,7 @@ const s = computed(() => stateFor(server, current().game))
 const info = computed(() => meta[server])
 const refresh = () => loadAll(server, current().game)
 onMounted(refresh)
+onBack(refresh)
 const tab = ref<'online' | 'all' | 'bans' | 'history'>('online')
 const query = ref('')
 const picked = ref<string | null>(null)
@@ -59,11 +62,11 @@ function rowItems(p: GPlayer): MenuItem[] {
   const get = (id: string) => acts.find((a) => a.id === id)!
   return [
     { label: 'Open profile', icon: 'players', run: () => (picked.value = p.id) },
-    { label: 'Message…', icon: 'message', run: () => (acting.value = { p, a: get('message') }) },
-    { label: 'Warn…', icon: 'warning', run: () => (acting.value = { p, a: get('warn') }) },
-    { sep: true, label: '' },
-    ...(p.online ? [{ label: 'Kick…', icon: 'logout' as const, danger: true, run: () => (acting.value = { p, a: get('kick') }) }] : []),
-    { label: 'Ban…', icon: 'ban', danger: true, run: () => (acting.value = { p, a: get('ban') }) },
+    ...(can('players.message') ? [{ label: 'Message…', icon: 'message' as const, run: () => (acting.value = { p, a: get('message') }) },
+    { label: 'Warn…', icon: 'warning' as const, run: () => (acting.value = { p, a: get('warn') }) }] : []),
+    ...(can('players.kick') || can('players.ban') ? [{ sep: true, label: '' }] : []),
+    ...(p.online && can('players.kick') ? [{ label: 'Kick…', icon: 'logout' as const, danger: true, run: () => (acting.value = { p, a: get('kick') }) }] : []),
+    ...(can('players.ban') ? [{ label: 'Ban…', icon: 'ban' as const, danger: true, run: () => (acting.value = { p, a: get('ban') }) }] : []),
   ]
 }
 
@@ -123,11 +126,11 @@ onBeforeUnmount(() => clearInterval(timer))
             { value: 'note', label: 'Notes' },
           ]"
         />
-        <button v-if="tab === 'bans'" class="btn btn-quiet h-8" @click="openAdd"><Ico name="plus" class="text-[14px]" />Ban an ID</button>
+        <button v-if="tab === 'bans' && can('players.ban')" class="btn btn-quiet h-8" @click="openAdd"><Ico name="plus" class="text-[14px]" />Ban an ID</button>
       </template>
 
       <p v-if="info?.error" class="flex items-start gap-2 border-b border-line px-4 py-2.5 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" />{{ info.error }}</p>
-      <p v-else-if="info && info.loaded && !info.reachable" class="flex items-start gap-2 border-b border-line px-4 py-2.5 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-warn" />The node is not answering, so nobody shows as online. Everyone who joined before is still here.</p>
+      <p v-else-if="info && info.loaded && !info.reachable" class="flex items-start gap-2 border-b border-line px-4 py-2.5 text-[12.5px] leading-[18px] text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-warn" />{{ live() ? 'The game did not answer, so nobody shows as online.' : 'The server is not running, so nobody is online.' }} Everyone who joined before is still here.</p>
       <div class="border-b border-line px-3 py-2">
         <label class="field field-wrap w-full text-ink-3">
           <Ico name="search" class="text-[14px]" />
