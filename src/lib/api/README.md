@@ -11,7 +11,7 @@ In dev, Vite proxies `/api` (and its websockets) to `http://localhost:3080`. Poi
 
 Session cookies are `Secure`, so use `http://localhost` (or HTTPS), not a LAN IP.
 
-On a fresh database with no users, the first person to sign up becomes the admin.
+On a panel with no admin, the sign-in page asks for the setup code the API printed when it started (`views/auth/ClaimView.vue`). Signing up never makes an admin.
 
 ## Files
 
@@ -28,6 +28,7 @@ On a fresh database with no users, the first person to sign up becomes the admin
 - `crashes.ts`, `usage.ts`, `automation.ts`: Crash help, Usage and the Overview chart, schedules with cron to and from the editor.
 - `content.ts`, `players.ts`, `settings.ts`, `prompts.ts`: Content, Players and Map, every Settings section, console prompts.
 - `admin.ts`: the admin area.
+- `setup.ts`: which first-run setup steps are done, for the wizard in `views/setup/`.
 - `../qr.ts`: small QR encoder for the two-step setup code.
 
 ## Not available yet
@@ -43,7 +44,6 @@ These pages or parts show "Not available yet" or are left out until the API has 
 | Bedrock (Geyser, packs, worlds) | a Bedrock route |
 | Import from Pterodactyl | an import route |
 | Admin: template store, domains, integrations, API keys, announcements, updates | their `/admin/*` routes |
-| First-time setup wizard | a setup route, and `GET /auth/methods` saying whether any users exist |
 | Backup schedule and offsite storage per server | backups run from Automation; per-server backup settings need a route |
 | New server: port, subdomain, starter pack | fields on `POST /servers` |
 | Folder rename, reorder, delete | `PUT /me/folders` (Home only reads them) |

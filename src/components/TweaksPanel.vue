@@ -9,6 +9,7 @@ import { toast } from '../lib/toast'
 import { toastPlaces, toastPrefs, toastStyles } from '../lib/toastprefs'
 import SideThumb from './side/SideThumb.vue'
 import ToastThumb from './side/ToastThumb.vue'
+import { root } from '../lib/app/route'
 import { canChange, canCustomize, customizeGroups, groupKeys } from '../lib/customize'
 
 const open = ref(new URLSearchParams(location.search).has('customize'))
@@ -239,7 +240,7 @@ const previewIcons = ['console', 'files', 'settings', 'users'] as const
 
 <template>
   <button
-    v-if="canCustomize"
+    v-if="canCustomize && root !== 'setup' && root !== 'claim'"
     class="fixed bottom-[60px] right-5 z-[60] flex h-9 items-center gap-2 rounded-[10px] bg-[#171717]/92 ring-1 ring-white/10 px-3.5 text-[12.5px] font-medium text-white shadow-[0_12px_32px_-12px_rgb(0_0_0/0.5)] backdrop-blur transition-transform active:scale-95"
     @click="open = !open"
   >

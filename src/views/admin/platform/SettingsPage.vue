@@ -19,6 +19,7 @@ import Row from '../../../shell/admin/ui/Row.vue'
 import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import Tabs from '../../../shell/admin/ui/Tabs.vue'
 import BrandPanel from './BrandPanel.vue'
+import SetupPanel from './SetupPanel.vue'
 import SsoPanel from './SsoPanel.vue'
 import CustomizePolicyPanel from './CustomizePolicyPanel.vue'
 import { creationModes, policy } from '../../../lib/app/policy'
@@ -28,6 +29,7 @@ import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { settings } from '../../../lib/admin/data'
 import { sub } from '../../../lib/admin/nav'
+import { demo } from '../../../lib/api/demo'
 import { user } from '../../../lib/api/session'
 import { errorFor, mailTest, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
 
@@ -180,6 +182,7 @@ async function testMail() {
                 </div>
               </Panel>
               <BrandPanel />
+              <SetupPanel v-if="canAdmin('admin') && !demo.on" />
             </template>
 
             <CustomizePolicyPanel v-else-if="current === 'personalization'" />

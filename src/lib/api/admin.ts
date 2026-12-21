@@ -522,6 +522,9 @@ const kindOf = (action: string): AuditKind => {
 
 const words: Record<string, string> = {
   'settings.update': 'changed settings',
+  'setup.step': 'went through setup steps',
+  'setup.later': 'left the setup for later',
+  'setup.finish': 'finished the setup',
   'settings.mail_test': 'sent a test mail',
   'users.create': 'made a user',
   'users.update': 'edited a user',
