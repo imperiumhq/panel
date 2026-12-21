@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
           </div>
           <Cmd v-else :text="cmd" />
           <div v-if="made" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-3">
-            <span>Debian, Ubuntu, Rocky and Alma. Needs root and a public IP.</span>
+            <span>Ubuntu, Debian, Rocky, Alma and Fedora. Needs root and an IP the panel can reach.</span>
             <button class="ml-auto font-medium text-ink-2 hover:text-ink" @click="fresh">Make a new token</button>
           </div>
         </div>
