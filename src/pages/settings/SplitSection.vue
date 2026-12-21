@@ -7,10 +7,12 @@ import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
-import { current, servers } from '../../lib/app/data'
+import { current } from '../../lib/app/data'
 import { gameLabel, gameOf } from '../../lib/app/games'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, loadDetail, settingsApi, templateFor, type SplitLimits } from '../../lib/api/settings'
+import { can, detail, errorText, fail, fieldOf, loadDetail, settingsApi, templates, type SplitLimits } from '../../lib/api/settings'
+import { onBack } from '../../lib/api/health'
+import type { TemplateChoice } from '../../lib/api/contract'
 import { loadServers } from '../../lib/api/sync'
 
 type Child = { id: string; name: string; game: string; loader: string; memory: number; cpu: number; disk: number; databases: number; backups: number }
@@ -38,12 +40,15 @@ const toChild = (id: string, name: string, game: string, loader: string, l: { me
 async function loadLive() {
   try {
     const d = await loadDetail(true)
-    if (!d) return
+    if (!d) {
+      liveErr.value = detail.error
+      return
+    }
+    liveErr.value = ''
     limits.value = { memoryMiB: d.limits.memoryMiB, diskMiB: d.limits.diskMiB, cpuPct: d.limits.cpuPct, databases: d.limits.databases, backups: d.limits.backups, ports: d.limits.ports }
     parentOf.value = d.parent
-    const mine = servers.filter((x) => x.id !== d.id).slice(0, 30)
-    const found = await Promise.all(mine.map((x) => settingsApi.detail(x.id).catch(() => null)))
-    liveKids.value = found.filter((x) => x && x.parent === d.id).map((x) => toChild(x!.id, x!.name, x!.game, x!.software, x!.limits))
+    const found = await Promise.all(d.children.map((x) => settingsApi.detail(x.id).catch(() => null)))
+    liveKids.value = found.filter((x) => !!x).map((x) => toChild(x.id, x.name, x.game, x.software, x.limits))
   } catch (e) {
     liveErr.value = errorText(e)
   }
@@ -55,10 +60,23 @@ const plan = computed(() => {
   return l ? { memory: gib(l.memoryMiB), cpu: l.cpuPct, disk: gib(l.diskMiB), databases: l.databases, backups: l.backups } : { memory: 0, cpu: 0, disk: 0, databases: 0, backups: 0 }
 })
 
+const SAME = 'same'
+const list = ref<TemplateChoice[]>([])
+const listErr = ref('')
+const loadList = () =>
+  templates().then(
+    (t) => ((list.value = t), (listErr.value = '')),
+    (e) => (listErr.value = errorText(e)),
+  )
+onMounted(loadList)
+onBack(() => (loadLive(), loadList()))
+const only = computed(() => [...new Set([srv.value.game, ...list.value.map((t) => t.game)])])
 const game = ref<string | null>(srv.value.game)
-const loader = ref(srv.value.loader)
-watch(game, (g) => (loader.value = gameOf(g ?? '')?.software.find((s) => s.id === srv.value.loader)?.id ?? gameOf(g ?? '')?.software[0].id ?? ''))
-const swOptions = computed(() => (gameOf(game.value ?? '')?.software ?? []).map((s) => ({ value: s.id, label: s.name, hint: s.desc })))
+const tpl = ref(SAME)
+const forGame = computed(() => list.value.filter((t) => t.game === game.value))
+watch(game, (g) => (tpl.value = g === srv.value.game ? SAME : (forGame.value[0]?.id ?? '')))
+const loader = computed(() => (tpl.value === SAME ? srv.value.loader : (forGame.value.find((t) => t.id === tpl.value)?.software ?? '')))
+const swOptions = computed(() => [...(game.value === srv.value.game ? [{ value: SAME, label: 'Same as this server', hint: srv.value.version }] : []), ...forGame.value.map((t) => ({ value: t.id, label: t.name, hint: t.description.slice(0, 90) || undefined }))])
 
 const name = ref('')
 const r = reactive({ memory: 2, cpu: 100, disk: 10, databases: 1, backups: 2 })
@@ -91,7 +109,6 @@ async function createLive() {
   creating.value = true
   fieldErr.value = ''
   try {
-    const t = game.value === srv.value.game && loader.value === srv.value.loader ? null : await templateFor(game.value!, loader.value)
     const res = await settingsApi.split({
       name: name.value.trim(),
       memoryMiB: Math.round(r.memory * 1024),
@@ -99,7 +116,7 @@ async function createLive() {
       cpuPct: plan.value.cpu ? r.cpu : 0,
       databases: r.databases,
       backups: r.backups,
-      ...(t ? { template: t.id } : {}),
+      ...(tpl.value === SAME ? {} : { template: tpl.value }),
     })
     limits.value = res.parent
     liveKids.value = [...liveKids.value, toChild(res.child.id, res.child.name, res.child.game, res.child.software, res.child.limits)]
@@ -152,10 +169,11 @@ async function merge() {
 
       <div class="border-b border-line px-4 pb-4 pt-3.5">
         <div class="mb-3 text-[13px] font-medium">1. What it runs</div>
-        <div class="@container"><GamePicker v-model="game" :current="srv.game" /></div>
+        <div class="@container"><GamePicker v-model="game" :current="srv.game" :only="only" /></div>
+        <p v-if="listErr" class="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ listErr }} You can still split into the same game.</span><button class="btn btn-quiet h-7 text-[12px]" @click="loadList">Try again</button></p>
         <label v-if="swOptions.length > 1" class="mt-3 block max-w-[320px]">
           <span class="mb-1.5 block text-[12.5px] text-ink-2">Software</span>
-          <Select v-model="loader" :options="swOptions" class="w-full" />
+          <Select v-model="tpl" :options="swOptions" class="w-full" />
         </label>
       </div>
 
@@ -175,7 +193,7 @@ async function merge() {
             </label>
           </div>
         </div>
-        <p v-else-if="liveErr" class="mt-4 flex items-center gap-2 text-[13px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ liveErr }}</p>
+        <p v-else-if="liveErr" class="mt-4 flex items-center gap-2 text-[13px] text-ink-2"><Ico name="warning" class="text-[14px] text-bad" />{{ liveErr }} <button class="font-medium text-ink underline underline-offset-2" @click="loadLive">Try again</button></p>
         <p v-else-if="!limits" class="mt-4 text-[13px] text-ink-2">Loading this server's plan…</p>
         <p v-else-if="parentOf" class="mt-4 flex items-center gap-2 text-[13px] text-ink-2">
           <Ico name="warning" class="text-[14px] text-warn" />This server was split from another one, so it can't be split again. Split the main server instead.
@@ -207,7 +225,7 @@ async function merge() {
 
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <span class="min-w-0 flex-1 text-[12.5px] text-ink-2">Same node and owner. It gets its own port and starts empty.</span>
-        <button class="btn btn-primary" :disabled="!canSplit || !nameOk || !game || creating || !can('settings.split')" @click="asking = true">
+        <button class="btn btn-primary" :disabled="!canSplit || !nameOk || !game || !tpl || creating || !can('settings.split')" @click="asking = true">
           <Ico name="plus" class="text-[14px]" />{{ creating ? 'Creating…' : 'Create server' }}
         </button>
       </div>
@@ -223,7 +241,7 @@ async function merge() {
           <ServerIcon :game="k.game" :loader="k.loader" :size="28" />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[13px] font-medium">{{ k.name }}</span>
-            <span class="num block truncate text-[12.5px] text-ink-2">{{ gameLabel(gameOf(k.game)!) }} · {{ fmt('memory', k.memory) }}{{ k.cpu ? ` · ${k.cpu}% CPU` : '' }} · {{ fmt('disk', k.disk) }}</span>
+            <span class="num block truncate text-[12.5px] text-ink-2">{{ gameOf(k.game) ? gameLabel(gameOf(k.game)!) : k.game }} · {{ fmt('memory', k.memory) }}{{ k.cpu ? ` · ${k.cpu}% CPU` : '' }} · {{ fmt('disk', k.disk) }}</span>
           </span>
           <Menu v-if="can('settings.split')" :items="[{ label: 'Delete and take back', icon: 'trash', danger: true, run: () => (merging = k) }]" :width="220" />
         </div>

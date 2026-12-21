@@ -4,12 +4,12 @@ import Ico from '../Ico.vue'
 import ServerIcon from '../ui/ServerIcon.vue'
 import { gameLabel, games } from '../../lib/app/games'
 
-const props = defineProps<{ current?: string; note?: (id: string) => string }>()
+const props = defineProps<{ current?: string; note?: (id: string) => string; only?: string[] }>()
 const model = defineModel<string | null>({ required: true })
 const q = ref('')
 const list = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return games.filter((g) => !s || gameLabel(g).toLowerCase().includes(s) || g.short.toLowerCase().includes(s))
+  return games.filter((g) => !props.only || props.only.includes(g.id)).filter((g) => !s || gameLabel(g).toLowerCase().includes(s) || g.short.toLowerCase().includes(s))
 })
 </script>
 
@@ -37,6 +37,6 @@ const list = computed(() => {
         <Ico v-if="model === g.id" name="check" class="shrink-0 text-[14px] text-accent" />
       </button>
     </div>
-    <p v-if="!list.length" class="py-6 text-center text-[13px] text-ink-2">No game matches “{{ q }}”.</p>
+    <p v-if="!list.length" class="py-6 text-center text-[13px] text-ink-2">{{ q ? `No game matches “${q}”.` : 'This panel has no other games yet.' }}</p>
   </div>
 </template>
