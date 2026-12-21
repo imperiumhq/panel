@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import Ico from '../Ico.vue'
 import Modal from '../ui/Modal.vue'
 import Select from '../ui/Select.vue'
 import Check from '../../shell/ui/Check.vue'
 import { durations, type ActionDef, type AdminState, type GPlayer, type McWorld } from '../../lib/gameadmin'
-import { run, targetsFor } from '../../lib/api/players'
+import Toggle from '../ui/Toggle.vue'
+import { inputsFor, run, targetsFor } from '../../lib/api/players'
 
 const props = defineProps<{ state: AdminState; player: GPlayer; action: ActionDef; point?: { u: number; v: number } | null; world?: McWorld }>()
 const emit = defineEmits<{ close: []; done: [] }>()
@@ -18,6 +19,10 @@ const voice = ref(props.state.game !== 'rust')
 const targets = computed(() => [...(props.point ? [{ value: 'point', label: 'The spot you picked', group: 'Map' }] : []), ...targetsFor(props.state, props.player, props.world)])
 const target = ref<string | undefined>(props.point ? 'point' : targets.value[0]?.value)
 const busy = ref(false)
+const extra = computed(() => inputsFor(props.state, props.action.id).filter((f) => f.type !== 'destination' || !props.action.fields.includes('target' as never)))
+const given = reactive<Record<string, string | number | boolean | undefined>>({})
+const people = computed(() => props.state.players.filter((x) => x.online && x.id !== props.player.id).map((x) => ({ value: String(x.id), label: x.name })))
+const missing = (f: { key: string; required?: boolean }) => !!f.required && (given[f.key] === undefined || given[f.key] === '')
 
 const has = (f: string) => props.action.fields.includes(f as never)
 
@@ -60,6 +65,7 @@ const ready = computed(() => {
   if (has('text') && !text.value.trim()) return false
   if (props.action.id === 'warn' && !reason.value.trim()) return false
   if (has('target') && !target.value) return false
+  if (extra.value.some(missing)) return false
   if (has('channels') && !chat.value && !voice.value) return false
   return true
 })
@@ -73,6 +79,7 @@ const values = () => ({
   voice: voice.value,
   u: props.point?.u,
   v: props.point?.v,
+  inputs: Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined && v !== '')),
 })
 
 async function go() {
@@ -88,7 +95,7 @@ async function go() {
 
 <template>
   <Modal :title="titles[action.id] ?? `${action.label} ${player.name}`" :body="bodies" :width="440" @close="emit('close')">
-    <div v-if="action.fields.length" class="grid gap-4">
+    <div v-if="action.fields.length || extra.length" class="grid gap-4">
       <div v-if="has('text')">
         <label class="mb-1.5 block text-[12.5px] font-medium">Message</label>
         <textarea v-model="text" rows="3" class="field w-full resize-none py-2 leading-[19px]" placeholder="Say hi, or tell them what to fix" @keydown.enter.exact.prevent="go" />
@@ -111,6 +118,19 @@ async function go() {
       <div v-if="has('duration')">
         <label class="mb-1.5 block text-[12.5px] font-medium">How long</label>
         <Select v-model="duration" class="w-full" :options="durations.map((d) => ({ value: d.value, label: d.label }))" />
+      </div>
+      <div v-for="f in extra" :key="f.key">
+        <div v-if="f.type === 'toggle'" class="flex items-center gap-3">
+          <span class="flex-1 text-[12.5px] font-medium">{{ f.label }}</span>
+          <Toggle :model-value="given[f.key] === true" @update:model-value="given[f.key] = $event" />
+        </div>
+        <template v-else>
+          <label class="mb-1.5 block text-[12.5px] font-medium">{{ f.label }}</label>
+          <Select v-if="f.type === 'select'" :model-value="given[f.key] as string | undefined" class="w-full" :options="f.options ?? []" @update:model-value="given[f.key] = $event" />
+          <Select v-else-if="f.type === 'player'" :model-value="given[f.key] as string | undefined" class="w-full" :options="people" searchable @update:model-value="given[f.key] = $event" />
+          <input v-else-if="f.type === 'number'" v-model.number="given[f.key]" type="number" :min="f.min" :max="f.max" class="field num w-full" :placeholder="f.placeholder" />
+          <input v-else v-model="given[f.key]" class="field w-full" maxlength="256" :placeholder="f.placeholder ?? (f.type === 'destination' ? 'x, y, z' : '')" />
+        </template>
       </div>
     </div>
     <template #foot>

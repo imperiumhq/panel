@@ -202,4 +202,4 @@ export function worldPos(game: AdminGame, u: number, v: number) {
   return { x: Math.round((u - 0.5) * size), z: Math.round((0.5 - v) * size) }
 }
 
-export type Values = { reason?: string; text?: string; duration?: number; target?: string; chat?: boolean; voice?: boolean; u?: number; v?: number }
+export type Values = { reason?: string; text?: string; duration?: number; target?: string; chat?: boolean; voice?: boolean; u?: number; v?: number; inputs?: Record<string, unknown> }

@@ -18,7 +18,7 @@ import {
 } from '../gameadmin'
 import { toast } from '../toast'
 import { api, message, nodeDown, titleFor } from './client'
-import type { GamePlayer, PlayerNote } from './contract'
+import type { ActionField, GamePlayer, PlayerNote, PlayerProvider } from './contract'
 import { serverApi } from './server'
 
 const s = (id: string) => `/servers/${encodeURIComponent(id)}`
@@ -31,9 +31,9 @@ export type ApiMap = { players: { id: string; name: string; x: number; y: number
 export type PlayerDetail = ApiPlayer & { notes: PlayerNote[]; actions: Omit<ApiAction, 'player'>[]; bans: (ApiBan & { liftedAt: string | null })[] }
 
 export const playersApi = {
-  list: (id: string, scope: 'online' | 'all' = 'all', q?: string) => api.get<{ items: ApiPlayer[]; reachable: boolean }>(`${s(id)}/players`, { scope, q: q || undefined }),
+  list: (id: string, scope: 'online' | 'all' = 'all', q?: string) => api.get<{ items: ApiPlayer[]; reachable: boolean; provider?: PlayerProvider }>(`${s(id)}/players`, { scope, q: q || undefined }),
   get: (id: string, player: string) => api.get<PlayerDetail>(`${s(id)}/players/${player}`),
-  act: (id: string, player: string, b: { action: string; reason?: string; text?: string; duration?: number; target?: unknown }) => api.post<ApiAction>(`${s(id)}/players/${player}/actions`, b),
+  act: (id: string, player: string, b: { action: string; reason?: string; text?: string; duration?: number; target?: unknown; inputs?: Record<string, unknown> }) => api.post<ApiAction>(`${s(id)}/players/${player}/actions`, b),
   watch: (id: string, player: string, watched: boolean) => api.put<ApiPlayer>(`${s(id)}/players/${player}/watch`, { watched }),
   addNote: (id: string, player: string, kind: PNote['kind'], body: string) => api.post<PlayerNote>(`${s(id)}/players/${player}/notes`, { kind, body }),
   removeNote: (id: string, player: string, note: string) => api.del<void>(`${s(id)}/players/${player}/notes/${note}`),
@@ -49,13 +49,15 @@ export const playersApi = {
   savePlaces: (id: string, world: string, places: { name: string; x: number; z: number; kind?: string }[]) => api.put<ApiPlace[]>(`${s(id)}/map/places`, { world, places }),
 }
 
-export type Meta = { reachable: boolean; loaded: boolean; error: string; lastSeen: Record<string, string>; banned: Record<string, boolean> }
+export type Meta = { reachable: boolean; loaded: boolean; error: string; lastSeen: Record<string, string>; banned: Record<string, boolean>; provider: PlayerProvider | null }
 type LiveState = AdminState & { places: (Place & { world?: string })[] }
 
 const store = reactive<Record<string, LiveState>>({})
 export const meta = reactive<Record<string, Meta>>({})
 
-const metaOf = (id: string) => (meta[id] ??= { reachable: true, loaded: false, error: '', lastSeen: {}, banned: {} })
+const metaOf = (id: string) => (meta[id] ??= { reachable: true, loaded: false, error: '', lastSeen: {}, banned: {}, provider: null })
+
+export const inputsFor = (st: AdminState, action: ActionId): ActionField[] => meta[serverFor(st)]?.provider?.actions.find((a) => a.id === action)?.inputs ?? []
 const ms = (t: string | null) => (t ? new Date(t).getTime() : 0)
 const daysSince = (t: string) => Math.max(0, Math.floor((Date.now() - ms(t)) / 86_400_000))
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The game server did not get it. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
@@ -131,6 +133,7 @@ export async function loadPlayers(serverId: string, game: string) {
   const m = metaOf(serverId)
   try {
     const r = await playersApi.list(serverId, 'all')
+    metaOf(serverId).provider = r.provider ?? null
     const old = new Map(st.players.map((p) => [p.id, p]))
     st.players.splice(0, st.players.length, ...r.items.map((p) => toPlayer(p, old.get(p.id))))
     for (const p of r.items) {
@@ -247,7 +250,10 @@ const titles: Partial<Record<ActionId, (n: string) => string>> = {
 export async function run(st: AdminState, a: ActionId, p: GPlayer, val: Values = {}): Promise<boolean> {
   const id = serverFor(st)
   try {
-    await playersApi.act(id, p.id, { action: a, reason: val.reason?.trim() || undefined, text: val.text?.trim() || undefined, duration: val.duration || undefined, target: a === 'teleport' ? targetOf(st, val) : undefined })
+    const target = a === 'teleport' ? targetOf(st, val) : undefined
+    const inputs = { ...val.inputs }
+    for (const f of inputsFor(st, a)) if (f.type === 'destination' && target !== undefined && inputs[f.key] === undefined) inputs[f.key] = target
+    await playersApi.act(id, p.id, { action: a, reason: val.reason?.trim() || undefined, text: val.text?.trim() || undefined, duration: val.duration || undefined, target, inputs: Object.keys(inputs).length ? inputs : undefined })
     if (a === 'mute') p.muted = true
     if (a === 'unmute') p.muted = false
     if (a === 'freeze') p.frozen = true
