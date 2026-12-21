@@ -4,7 +4,6 @@ import Ico from '../../components/Ico.vue'
 import McServerIcon from '../../components/ui/McServerIcon.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
-import NotYet from '../../components/ui/NotYet.vue'
 import { current } from '../../lib/app/data'
 import { ago, size } from '../../lib/data'
 import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
@@ -13,6 +12,7 @@ import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings
 import { currentId } from '../../lib/app/data'
 import { limits } from '../../lib/runtime'
 import { health, onBack } from '../../lib/api/health'
+import { isMissing } from '../../lib/api/files'
 import { filesApi } from '../../lib/api/server'
 
 const server = currentId.value
@@ -21,15 +21,19 @@ type LogFile = { name: string; size: number; ago: number }
 const logFiles = ref<LogFile[]>([])
 const logsErr = ref('')
 
-onMounted(async () => {
+const motdErr = ref('')
+const motdReady = ref(false)
+async function load() {
   loadDetail()
+  motdErr.value = logsErr.value = ''
   filesApi
     .read(server, '/server.properties')
     .then(({ content }) => {
       const m = content.match(/^motd=(.*)$/m)
       saved.value = motd.value = m ? fromProperty(m[1]!) : ''
+      motdReady.value = true
     })
-    .catch(() => {})
+    .catch((e) => (motdErr.value = isMissing(e) ? 'There is no server.properties yet. Start the server once and it makes one.' : errorText(e)))
   try {
     const r = await filesApi.list(server, '/logs')
     logFiles.value = r.items
@@ -38,14 +42,17 @@ onMounted(async () => {
       .map((f) => ({ name: f.name, size: f.size, ago: Math.max(0, Math.round((Date.now() - f.modifiedTs * (f.modifiedTs < 1e12 ? 1000 : 1)) / 60000)) }))
     log.value = logFiles.value[0]?.name ?? ''
   } catch (e) {
-    logsErr.value = errorText(e)
+    if (!isMissing(e)) logsErr.value = errorText(e)
   }
-})
+}
+onMounted(load)
+onBack(() => (!motdReady.value || logsErr.value) && load())
 
 async function pushIcon(icon: string | null, ok: () => void) {
   try {
-    await rename({ icon })
-    ok()
+    const r = await rename({ icon })
+    if (r.serverIcon?.reason) toast({ title: 'Saved, but players do not see it yet', body: r.serverIcon.reason, tone: 'info' }, 6000)
+    else ok()
   } catch (e) {
     fail(e, icon ? 'Could not upload the icon' : 'Could not remove the icon')
   }
@@ -76,7 +83,10 @@ function keepTwoLines() {
   if (parts.length > 2) motd.value = parts.slice(0, 2).join('\n')
 }
 
+const savingMotd = ref(false)
 async function saveMotd() {
+  if (savingMotd.value) return
+  savingMotd.value = true
   try {
     const { content } = await filesApi.read(server, '/server.properties')
     const line = `motd=${toProperty(motd.value)}`
@@ -84,6 +94,8 @@ async function saveMotd() {
     await filesApi.write(server, '/server.properties', next)
   } catch (e) {
     return fail(e, 'Could not save the message of the day')
+  } finally {
+    savingMotd.value = false
   }
   saved.value = motd.value
   toast({ title: 'Message of the day saved', body: 'Players see it after the next restart' })
@@ -149,7 +161,7 @@ function copyLink() {
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Server list</h2>
-        <span class="text-[12.5px] text-ink-3">What players see before they join</span>
+        <span class="text-[12.5px] text-ink-2">What players see before they join</span>
       </template>
       <div class="px-4 pt-4 pb-4">
         <div class="flex items-center gap-3 rounded-[var(--r-inner)] bg-[#1d1d1b] px-3 py-2.5 font-mono text-[12.5px] leading-[18px] text-white">
@@ -177,7 +189,7 @@ function copyLink() {
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3.5">
         <span class="min-w-0 flex-1">
           <span class="block text-[13px] font-medium">Server icon</span>
-          <span class="block text-[12.5px] text-ink-3">Any image works. It's cropped square and shrunk to 64×64</span>
+          <span class="block text-[12.5px] text-ink-2">Any image works. It's cropped square and shrunk to 64×64</span>
         </span>
         <input ref="file" type="file" accept="image/*" class="hidden" @change="pick" />
         <button v-if="current().icon" class="btn btn-quiet" :disabled="!canIcon" @click="removeIcon"><Ico name="trash" class="text-[14px]" />Remove</button>
@@ -188,7 +200,7 @@ function copyLink() {
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Message of the day</h2>
-        <span class="text-[12.5px] text-ink-3">Two lines, shown under the name</span>
+        <span class="text-[12.5px] text-ink-2">Two lines, shown under the name</span>
       </template>
       <div class="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
         <button
@@ -218,21 +230,24 @@ function copyLink() {
         spellcheck="false"
         class="block w-full resize-none bg-transparent px-4 py-3 font-mono text-[13px] leading-[20px] outline-none"
         placeholder="A Minecraft Server"
+        :disabled="!motdReady"
+        aria-label="Message of the day"
         @input="keepTwoLines"
       />
+      <p v-if="motdErr" class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-[12.5px]" role="alert"><Ico name="warning" class="text-[14px] text-bad" /><span class="min-w-0 flex-1">{{ motdErr }}</span><button class="btn btn-quiet h-7 text-[12px]" @click="load">Try again</button></p>
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-        <span class="min-w-0 flex-1 text-[12.5px]" :class="tooLong ? 'text-warn' : 'text-ink-3'">
+        <span class="min-w-0 flex-1 text-[12.5px]" :class="tooLong ? 'text-warn' : 'text-ink-2'">
           {{ tooLong ? 'A line is over 59 characters, so the end gets cut off in the list' : 'Pick a colour or style, then type. Select text first to wrap it' }}
         </span>
         <button class="btn btn-quiet" :disabled="!changed" @click="motd = saved">Undo</button>
-        <button class="btn btn-primary" :disabled="!changed" @click="saveMotd">Save</button>
+        <button class="btn btn-primary" :disabled="!changed || !motdReady || savingMotd || !can('files.write')" @click="saveMotd">{{ savingMotd ? 'Saving' : 'Save' }}</button>
       </div>
     </Panel>
 
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Share logs</h2>
-        <span class="text-[12.5px] text-ink-3">Upload a log to mclo.gs to get help</span>
+        <span class="text-[12.5px] text-ink-2">Upload a log to mclo.gs to get help</span>
       </template>
       <div class="flex flex-wrap items-center gap-2 px-4 py-3.5">
         <Select v-model="log" class="min-w-[240px] flex-1" :options="logOptions" placeholder="No logs yet" mono />
@@ -263,9 +278,8 @@ function copyLink() {
           </ul>
         </div>
       </template>
-      <p v-else class="border-t border-line px-4 py-3 text-[12.5px] text-ink-3">The link is public, so anyone you send it to can read the log. Addresses and IPs are hidden by mclo.gs.</p>
+      <p v-else class="border-t border-line px-4 py-3 text-[12.5px] text-ink-2">The link is public, so anyone you send it to can read the log. Addresses and IPs are hidden by mclo.gs.</p>
     </Panel>
-    <NotYet title="Bedrock players are not available yet" body="Installing and setting up Geyser and Floodgate from the panel needs API support. Add them as plugins yourself for now." />
   </div>
 </template>
 
