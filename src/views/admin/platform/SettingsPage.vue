@@ -28,6 +28,7 @@ import { canAdmin } from '../../../lib/api/admin'
 import { go } from '../../../lib/app/route'
 import { toast } from '../../../lib/toast'
 import { settings } from '../../../lib/admin/data'
+import { pageFor } from '../../../lib/admin/areas'
 import { sub } from '../../../lib/admin/nav'
 import { demo } from '../../../lib/api/demo'
 import { user } from '../../../lib/api/session'
@@ -275,7 +276,7 @@ async function testMail() {
                     <Ico name="shield" class="mt-px text-[14px] text-ink-3" />
                     <p class="leading-[19px] text-ink-2">Admins can always make servers for anyone from <button class="font-medium text-ink hover:underline" @click="go('admin/servers')">Admin, then Servers</button>, whatever you pick here.</p>
                   </div>
-                  <div class="flex items-start gap-3 px-4 py-3.5">
+                  <div v-if="pageFor('import')" class="flex items-start gap-3 px-4 py-3.5">
                     <Ico name="swap" class="mt-px text-[14px] text-ink-3" />
                     <p class="leading-[19px] text-ink-2">Importing from Pterodactyl is only for admins. People never see it. <button class="font-medium text-ink hover:underline" @click="go('import')">Open import</button></p>
                   </div>
