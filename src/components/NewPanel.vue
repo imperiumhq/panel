@@ -86,6 +86,16 @@ watch(
 const pt = usePageTransition({ scroll: true })
 const shown = ref<Page>(page.value)
 const drawer = ref(false)
+const strip = ref<HTMLElement>()
+watch(
+  page,
+  () => {
+    const el = strip.value
+    const on = el?.querySelector<HTMLElement>('[aria-current=page]')
+    if (el && on && el.scrollWidth > el.clientWidth) el.scrollTo({ left: on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2 })
+  },
+  { flush: 'post' },
+)
 
 const copied = ref(false)
 function copy() {
@@ -187,12 +197,13 @@ onBeforeUnmount(() => {
 
         <SlotOutlet v-if="!closed" name="server.header" class="mb-4" />
 
-        <div v-if="layout === 'top' && !closed" class="sheet scroll-thin mb-4 flex items-center gap-1 overflow-x-auto p-1">
+        <div v-if="layout === 'top' && !closed" ref="strip" class="sheet scroll-thin relative mb-4 flex items-center gap-1 overflow-x-auto p-1">
           <template v-for="(g, gi) in groups" :key="gi">
             <span v-if="gi" class="mx-1 h-4 w-px shrink-0 bg-line" />
             <button
               v-for="t in g"
               :key="t.id"
+              :aria-current="t.page && page === t.page ? 'page' : undefined"
               class="relative h-8 shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-3 text-[13px] font-medium transition-colors"
               :class="t.page && page === t.page ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-ink-3 hover:text-ink'"
               @click="openTab(t)"
