@@ -10,14 +10,11 @@ import { mods, plugins } from '../lib/data'
 import { content } from '../lib/nav'
 import { computed, watchEffect } from 'vue'
 import { current } from '../lib/app/data'
-import BuildPage from './fivem/BuildPage.vue'
 import RustPluginsPage from './rust/PluginsPage.vue'
-import WipesPage from './rust/WipesPage.vue'
-import FrameworkPage from './rust/FrameworkPage.vue'
-import RecipesPage from './fivem/RecipesPage.vue'
 import ResourcesPage from './fivem/ResourcesPage.vue'
 import type { ContentTab } from '../lib/nav'
 import { installed, loadInstalled } from '../lib/api/content'
+import { isProxy, runsMods, runsPlugins } from '../lib/features'
 import { watch } from 'vue'
 
 watch(
@@ -31,7 +28,7 @@ watch(
 )
 const count = (k: 'plugin' | 'mod') => installed.rows[k].length
 
-const hints: Record<ContentTab, string> = {
+const hints: Partial<Record<ContentTab, string>> = {
   Plugins: 'From Modrinth and Hangar, kept up to date',
   Mods: 'From Modrinth, one click to install',
   Modpacks: 'Whole packs from Modrinth, server files only',
@@ -40,33 +37,22 @@ const hints: Record<ContentTab, string> = {
   Datapacks: 'Vanilla datapacks for every world, from Modrinth',
   Workshop: 'Steam Workshop addons and collections',
   Resources: 'Everything in your resources folder, and what starts with the server',
-  Recipes: 'A whole framework in one go',
-  'Server build': 'FXServer and GTA V game builds',
-  Wipes: 'Map and blueprint wipes, now or on a schedule',
-  Framework: 'Oxide or Carbon, and extensions',
 }
 
 const tabs = computed<{ id: ContentTab; label: string; count?: number }[]>(() => {
-  if (current().game === 'fivem')
-    return [
-      { id: 'Resources', label: 'Resources' },
-      { id: 'Recipes', label: 'Recipes' },
-      { id: 'Server build', label: 'Server build' },
-    ]
-  if (current().game === 'gmod') return [{ id: 'Workshop', label: 'Workshop' }]
-  if (current().game === 'rust')
-    return [
-      { id: 'Plugins', label: 'Plugins' },
-      { id: 'Wipes', label: 'Wipes' },
-      { id: 'Framework', label: 'Framework' },
-    ]
+  const { game, loader } = current()
+  if (game === 'fivem') return [{ id: 'Resources', label: 'Resources' }]
+  if (game === 'gmod') return [{ id: 'Workshop', label: 'Workshop' }]
+  if (game === 'rust') return [{ id: 'Plugins', label: 'Plugins' }]
+  const proxy = isProxy(loader)
+  const plugs = runsPlugins(loader) || count('plugin') > 0
+  const mod = runsMods(loader) || count('mod') > 0
   return [
-    { id: 'Plugins', label: 'Plugins', count: count('plugin') },
-    { id: 'Mods', label: 'Mods', count: count('mod') || undefined },
-    { id: 'Modpacks', label: 'Modpacks' },
+    ...(plugs || !mod ? [{ id: 'Plugins' as const, label: 'Plugins', count: count('plugin') || undefined }] : []),
+    ...(mod || !plugs ? [{ id: 'Mods' as const, label: 'Mods', count: count('mod') || undefined }] : []),
+    ...(proxy ? [] : [{ id: 'Modpacks' as const, label: 'Modpacks' }]),
     { id: 'Versions', label: 'Versions' },
-    { id: 'Worlds', label: 'Worlds' },
-    { id: 'Datapacks', label: 'Datapacks' },
+    ...(proxy ? [] : [{ id: 'Worlds' as const, label: 'Worlds' }, { id: 'Datapacks' as const, label: 'Datapacks' }]),
   ]
 })
 
@@ -92,11 +78,7 @@ watchEffect(() => {
       <WorldsPage v-else-if="content === 'Worlds'" key="worlds" />
       <DatapacksPage v-else-if="content === 'Datapacks'" key="datapacks" />
       <WorkshopPage v-else-if="content === 'Workshop'" key="workshop" />
-      <ResourcesPage v-else-if="content === 'Resources'" key="resources" />
-      <RecipesPage v-else-if="content === 'Recipes'" key="recipes" />
-      <BuildPage v-else-if="content === 'Server build'" key="build" />
-      <WipesPage v-else-if="content === 'Wipes'" key="wipes" />
-      <FrameworkPage v-else key="framework" />
+      <ResourcesPage v-else key="resources" />
     </Transition>
   </div>
 </template>

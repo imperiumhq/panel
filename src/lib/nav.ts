@@ -7,7 +7,7 @@ export type Page = CorePage | PluginPage
 const pluginRe = /^p:[a-z0-9.-]+:[a-z0-9-]+$/
 export const isPluginPage = (p: string): p is PluginPage => pluginRe.test(p)
 
-export const contentTabs = ['Plugins', 'Mods', 'Modpacks', 'Versions', 'Worlds', 'Datapacks', 'Workshop', 'Resources', 'Recipes', 'Server build', 'Wipes', 'Framework'] as const
+export const contentTabs = ['Plugins', 'Mods', 'Modpacks', 'Versions', 'Worlds', 'Datapacks', 'Workshop', 'Resources'] as const
 export type ContentTab = (typeof contentTabs)[number]
 
 export const settingsSections = ['General', 'Minecraft', 'FiveM', 'Steam', 'Game', 'Startup', 'Network', 'Databases', 'People', 'SFTP', 'GitHub', 'Split', 'Import', 'Danger zone'] as const
