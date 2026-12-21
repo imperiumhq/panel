@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { me } from '../app/data'
+import { guest, me } from '../app/data'
 import { policy } from '../app/policy'
 import { go, root } from '../app/route'
 import { toast } from '../toast'
@@ -79,6 +79,7 @@ export async function signOut() {
     await auth.logout()
   } catch {}
   user.value = null
+  guest.value = null
   go('login')
 }
 
