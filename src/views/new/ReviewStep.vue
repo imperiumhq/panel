@@ -10,6 +10,7 @@ import { openServer } from '../../lib/app/route'
 import { toast } from '../../lib/toast'
 import { api, message } from '../../lib/api/client'
 import { chosen, createServer, waitInstalled } from '../../lib/api/create'
+import { demo } from '../../lib/api/demo'
 import { loadServers } from '../../lib/api/sync'
 
 const emit = defineEmits<{ jump: [i: number] }>()
@@ -44,7 +45,7 @@ const tasks = computed<Task[]>(() => {
       detail: `${draft.memory} GB, ${cores(draft.cpu)}`,
       run: async (ctx) => {
         ctx.id = (await createServer(draft, !!g.value.eula && draft.eula)).id
-        if (draft.icon) await soft('Could not save the picture', api.patch(`/servers/${ctx.id}/settings`, { icon: draft.icon }))
+        if (draft.icon && !demo.on) await soft('Could not save the picture', api.patch(`/servers/${ctx.id}/settings`, { icon: draft.icon }))
         if (draft.folder.trim()) await soft('Could not put it in the folder', api.put(`/servers/${ctx.id}/place`, { folder: draft.folder.trim(), tags: [], pinned: false }))
       },
     },
