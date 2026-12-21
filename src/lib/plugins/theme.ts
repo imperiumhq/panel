@@ -4,7 +4,8 @@ import { absolute, verified } from './http'
 import { tokenVar } from './tokens'
 import { isAdminItem, themeTokens, type PluginsResponse, type ThemeInfo, type TokenSet } from './sdk/protocol'
 
-export const themeState = reactive({ active: null as ThemeInfo | null, logo: null as string | null, error: null as string | null, choices: [] as ThemeInfo[], fallback: null as ThemeInfo | null })
+export const themeState = reactive({ active: null as ThemeInfo | null, logo: null as string | null, error: null as string | null, choices: [] as ThemeInfo[], all: [] as ThemeInfo[], fallback: null as ThemeInfo | null })
+export const themeAllow = reactive({ only: [] as string[] })
 
 const APPLIED = 'imp:theme-applied'
 type Applied = { id: string; values: Partial<Record<keyof Tweaks, unknown>> }
@@ -145,12 +146,13 @@ async function applyCss(t: ThemeInfo | null) {
   }
 }
 
-const themesOf = (data: PluginsResponse) => data.items.filter((t): t is ThemeInfo => t.kind === 'theme' && (!isAdminItem(t) || t.enabled))
+const installed = (data: PluginsResponse) => data.items.filter((t): t is ThemeInfo => t.kind === 'theme' && (!isAdminItem(t) || t.enabled))
+const themesOf = (data: PluginsResponse) => installed(data).filter((t) => !themeAllow.only.length || t.defaultTheme || themeAllow.only.includes(t.id))
 
 export function pickTheme(data: PluginsResponse): ThemeInfo | null {
   const choice = tweaks.themePackage
-  const fallback = themesOf(data).find((t) => t.defaultTheme) ?? data.theme
-  if (choice === 'none') return null
+  const fallback = installed(data).find((t) => t.defaultTheme) ?? data.theme
+  if (choice === 'none') return themeAllow.only.length ? fallback ?? null : null
   return themesOf(data).find((t) => t.id === choice) ?? fallback ?? null
 }
 
@@ -160,8 +162,9 @@ export function applyThemes(data: PluginsResponse | null = last) {
   if (!data) return
   last = data
   const t = pickTheme(data)
+  themeState.all = installed(data)
   themeState.choices = themesOf(data)
-  themeState.fallback = themeState.choices.find((x) => x.defaultTheme) ?? data.theme
+  themeState.fallback = themeState.all.find((x) => x.defaultTheme) ?? data.theme
   const same = themeState.active?.id === t?.id && themeState.active?.version === t?.version
   themeState.active = t
   themeState.logo = t?.theme.logo ? absolute(t.theme.logo.url) : null

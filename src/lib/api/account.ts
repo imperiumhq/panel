@@ -1,7 +1,7 @@
 import { startRegistration, startAuthentication } from '@simplewebauthn/browser'
 import { watch } from 'vue'
 import { apiKeys, connections, events, passkeys, sessions, sshKeys, type ApiKey, type Event, type Passkey, type Session, type SshKey } from '../app/account'
-import { tweaks, type Tweaks } from '../tweaks'
+import { adopt, ownTweaks, tweaks, type Tweaks } from '../tweaks'
 import { api } from './client'
 import type { Activity, Me, Page } from './contract'
 import { signedIn, user } from './session'
@@ -226,7 +226,7 @@ function applyAppearance(a: Record<string, unknown>) {
   for (const k of synced) if (k in a && typeof a[k] === typeof tweaks[k]) pick[k] = a[k]
   if (!Object.keys(pick).length) return
   applying = true
-  Object.assign(tweaks, pick)
+  adopt(pick as Partial<Tweaks>)
   setTimeout(() => (applying = false))
 }
 
@@ -242,7 +242,8 @@ export function startAppearanceSync() {
       if (applying || !user.value) return
       clearTimeout(timer)
       timer = setTimeout(() => {
-        const v = Object.fromEntries(synced.map((k) => [k, tweaks[k]]))
+        const own = ownTweaks()
+        const v = Object.fromEntries(synced.map((k) => [k, own[k]]))
         accountApi.appearance(v).then((r) => user.value && (user.value.appearance = r.appearance)).catch(() => {})
       }, 1200)
     },

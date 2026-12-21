@@ -123,10 +123,43 @@ const saved = (() => {
 
 const preset = new URLSearchParams(location.search).get('preset')
 const fromUrl = presets.find((p) => p.name.toLowerCase().replace(/\s+/g, '-') === preset)?.t
-
-export const tweaks = reactive<Tweaks>(fromUrl ? { ...defaults, ...fromUrl } : { ...defaults, ...saved })
 const urlLayout = new URLSearchParams(location.search).get('layout')
-if (urlLayout === 'top' || urlLayout === 'side') tweaks.layout = urlLayout
+
+export const urlTweaks: Partial<Tweaks> = { ...(fromUrl ? { ...defaults, ...fromUrl } : {}), ...(urlLayout === 'top' || urlLayout === 'side' ? { layout: urlLayout } : {}) }
+
+export const tweaks = reactive<Tweaks>({ ...defaults, ...saved, ...urlTweaks })
+
+const mine: Tweaks = { ...tweaks }
+let fresh = localStorage.getItem(KEY) === null
+export const locks = reactive<{ v: Partial<Tweaks> }>({ v: {} })
+const bag = tweaks as unknown as Record<string, unknown>
+
+export const ownTweaks = (): Tweaks => ({ ...mine })
+
+export function setLocks(next: Partial<Tweaks>) {
+  const prev = locks.v
+  locks.v = next
+  for (const k of Object.keys(prev) as (keyof Tweaks)[]) if (!(k in next)) bag[k] = mine[k]
+  Object.assign(tweaks, next)
+}
+
+export function adopt(pick: Partial<Tweaks>) {
+  fresh = false
+  Object.assign(mine, pick)
+  for (const [k, v] of Object.entries(pick)) if (!(k in locks.v)) bag[k] = v
+}
+
+export function seed(values: Partial<Tweaks>) {
+  if (!fresh) return
+  fresh = false
+  adopt(values)
+}
+
+export function forgetMine() {
+  Object.assign(mine, defaults)
+  for (const k of Object.keys(defaults) as (keyof Tweaks)[]) if (!(k in locks.v)) bag[k] = defaults[k]
+  fresh = true
+}
 
 export function applyPreset(p: Partial<Tweaks>) {
   Object.assign(tweaks, defaults, { theme: tweaks.theme, layout: tweaks.layout, consoleBar: tweaks.consoleBar, themePackage: tweaks.themePackage }, p)
@@ -140,7 +173,7 @@ export function randomize() {
   if (tweaks.glass !== 'off' && tweaks.background === 'plain') tweaks.background = 'mesh'
 }
 
-const accents: Record<Tweaks['accent'], [string, string, string]> = {
+export const accents: Record<Tweaks['accent'], [string, string, string]> = {
   blue: ['#2563ff', '#1647d6', '#e6edff'],
   cobalt: ['#3b5bdb', '#2b45b0', '#e5eafc'],
   teal: ['#0d9488', '#0b766d', '#dcf3f0'],
@@ -183,7 +216,13 @@ media.addEventListener('change', () => tweaks.theme === 'system' && apply())
 
 export const isDark = () => tweaks.theme === 'dark' || (tweaks.theme === 'system' && media.matches)
 
+function enforce() {
+  for (const [k, v] of Object.entries(locks.v)) if (bag[k] !== v) bag[k] = v
+  for (const k of Object.keys(defaults) as (keyof Tweaks)[]) if (!(k in locks.v)) (mine as Record<string, unknown>)[k] = tweaks[k]
+}
+
 export function apply() {
+  enforce()
   const r = document.documentElement
   const s = r.style
   const dark = isDark()
@@ -223,7 +262,7 @@ export function apply() {
   r.dataset.shadow = tweaks.shadow
   r.dataset.edges = tweaks.edges
   r.dataset.console = tweaks.console
-  localStorage.setItem(KEY, JSON.stringify(tweaks))
+  localStorage.setItem(KEY, JSON.stringify(mine))
 }
 
 watch(tweaks, apply, { deep: true, immediate: true })
