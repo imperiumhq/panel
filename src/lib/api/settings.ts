@@ -9,7 +9,7 @@ const s = (id = currentId.value) => `/servers/${encodeURIComponent(id)}`
 
 export type StartupVar = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean }
 export type Startup = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: StartupVar[] }
-export type Network = { primary: Allocation | null; allocations: Allocation[]; limit: number; used: number; subdomain: { name: string; zone: string; address: string; records: DnsRecord[] } | null; zones: string[]; domains: CustomDomain[]; domainLimit: number }
+export type Network = { primary: Allocation | null; allocations: Allocation[]; limit: number; used: number; subdomain: { name: string; zone: string; address: string; records: DnsRecord[]; error?: string | null } | null; zones: string[]; domains: CustomDomain[]; domainLimit: number }
 export type Db = { id: string; name: string; username: string; host: string; port: number; hostName: string; remote: string; password: string | null }
 export type Dbs = { items: Db[]; limit: number; used: number; prefix: string; canViewPassword: boolean }
 export type People = { owner: { id: string; username: string; email: string } | null; members: Member[]; invites: Invite[] }
