@@ -198,6 +198,19 @@ export const templates = reactive<Template[]>([])
 export const templateOf = (id?: string) => templates.find((t) => t.id === id)
 export const serversUsing = (t: Template) => servers.filter((s) => (s.template ? s.template === t.id : s.software === t.software))
 
+export type DbHost = { id: number; name: string; host: string; port: number; user: string; node: string | null; databases: number; max: number; engine: string; password?: string }
+
+export const dbHosts = reactive<DbHost[]>([])
+
+export type Mount = { id: number; name: string; desc: string; source: string; target: string; readOnly: boolean; userMountable: boolean; nodes: string[]; templates: string[] }
+
+export const mounts = reactive<Mount[]>([])
+
+export type StorageKind = 'local' | 's3' | 'b2'
+export type Storage = { id: string; name: string; kind: StorageKind; bucket: string; region: string; endpoint: string; keyId: string; sealed: boolean; keepDaily: number; keepWeekly: number; keepMonthly: number; maxPerServer: number; secret?: string; isDefault?: boolean; backups?: number; prefix?: string; pathStyle?: boolean; privateNetwork?: boolean; nodes?: string[]; failing?: { since: string; error: string } | null }
+
+export const storages = reactive<Storage[]>([])
+
 export const settings = reactive({
   name: '',
   url: '',
