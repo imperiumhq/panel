@@ -9,13 +9,16 @@ const s = (id: string) => `/servers/${encodeURIComponent(id)}`
 
 export const auth = {
   me: () => api.get<Me>('/me', undefined, { quiet401: true }),
-  login: (login: string, password: string, remember = true) => api.post<Signin>('/auth/login', { login, password, remember }, { quiet401: true }),
+  login: (login: string, password: string, remember = true, captcha?: string) => api.post<Signin>('/auth/login', { login, password, remember, ...(captcha ? { captcha } : {}) }, { quiet401: true }),
   twoFactor: (code: string) => api.post<Signin>('/auth/two-factor', { code }, { quiet401: true }),
-  register: (b: { username: string; email: string; password: string; name?: string; invite?: string }) => api.post<Signin>('/auth/register', b, { quiet401: true }),
+  register: (b: { username: string; email: string; password: string; name?: string; invite?: string; captcha?: string }) => api.post<Signin | { confirm: true; email: string }>('/auth/register', b, { quiet401: true }),
   claim: (b: { code: string; username: string; email: string; password: string }) => api.post<Signin>('/auth/setup', b, { quiet401: true }),
-  forgot: (email: string) => api.post<{ ok: boolean; message: string }>('/auth/forgot', { email }),
+  forgot: (email: string, captcha?: string) => api.post<{ ok: boolean; message: string }>('/auth/forgot', { email, ...(captcha ? { captcha } : {}) }),
   reset: (token: string, password: string) => api.post<void>('/auth/reset', { token, password }),
-  verify: (token: string) => api.post<Me>('/auth/verify-email', { token }, { quiet401: true }),
+  verify: (token: string, password?: string) => api.post<Me | { needsPassword: true; username: string } | { user: Me }>('/auth/verify-email', { token, ...(password === undefined ? {} : { password }) }, { quiet401: true }),
+  invite: (token: string) => api.post<{ username: string; email: string; name: string }>('/auth/invite', { token }, { quiet401: true }),
+  joinWith: (b: { token: string; username: string; name: string; password: string }) => api.post<Signin>('/auth/invite/accept', b, { quiet401: true }),
+  comeBack: () => api.post<Me>('/auth/return', {}, { quiet401: true }),
   logout: () => api.post<void>('/auth/logout', {}, { quiet401: true }),
   acceptInvite: (token: string) => api.post<{ server: { id: string; name: string }; permissions: string[]; added: boolean }>('/invites/accept', { token }),
 }

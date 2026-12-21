@@ -2,13 +2,15 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AuthShell from '../../shell/AuthShell.vue'
+import Field from '../../shell/ui/Field.vue'
+import Password from '../../shell/ui/Password.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { go } from '../../lib/app/route'
 import { me } from '../../lib/app/data'
 import { toast } from '../../lib/toast'
 import { ApiError, message } from '../../lib/api/client'
 import { auth } from '../../lib/api/server'
-import { hashQuery, signedIn } from '../../lib/api/session'
+import { enter, hashQuery, signedIn, user } from '../../lib/api/session'
 import { accountApi } from '../../lib/api/account'
 
 const wait = ref(0)
@@ -16,14 +18,27 @@ const checking = ref(false)
 const token = hashQuery().get('token') ?? ''
 const failed = ref('')
 
-async function confirmLink() {
+const pass = ref('')
+const wanted = ref('')
+const wrong = ref('')
+
+async function confirmLink(password?: string) {
   checking.value = true
+  wrong.value = ''
   try {
-    signedIn(await auth.verify(token))
-    toast({ title: 'Email verified', body: 'Your account is ready.' })
+    const r = await auth.verify(token, password)
+    if ('needsPassword' in r) return void ((wanted.value = r.username), (checking.value = false))
+    if ('user' in r) {
+      toast({ title: 'Your account is ready' })
+      return void enter(r.user)
+    }
+    toast({ title: 'Email confirmed' })
+    if (!user.value) return go('login')
+    if (user.value.id === r.id) signedIn(r)
     go('home')
   } catch (e) {
     checking.value = false
+    if (wanted.value && e instanceof ApiError && e.field === 'password') return void (wrong.value = e.message)
     failed.value = message(e)
   }
 }
@@ -83,7 +98,13 @@ onBeforeUnmount(() => (clearInterval(t), clearInterval(poll)))
 </script>
 
 <template>
-  <AuthShell v-if="token" :title="failed ? 'That link did not work' : 'Checking your link'" :sub="failed || 'One moment.'">
+  <AuthShell v-if="token && wanted && !failed" title="One last step" :sub="`Type the password you chose for ${wanted}. That proves the account is yours.`">
+    <form class="grid gap-4" @submit.prevent="pass && confirmLink(pass)">
+      <Field label="Password" :error="wrong || undefined"><Password v-model="pass" /></Field>
+      <button class="btn btn-primary h-10 w-full justify-center" :disabled="!pass || checking"><Spin v-if="checking" />Finish my account</button>
+    </form>
+  </AuthShell>
+  <AuthShell v-else-if="token" :title="failed ? 'That link did not work' : 'Checking your link'" :sub="failed || 'One moment.'">
     <template #art><Ico :name="failed ? 'info' : 'inbox'" class="mb-5 text-[26px]" :class="failed ? 'text-bad' : 'text-accent'" /></template>
     <div v-if="!failed" class="flex items-center gap-2 text-[13px] text-ink-2"><Spin :size="13" />Confirming your email address</div>
     <button v-else class="btn btn-primary h-10 w-full justify-center" @click="go('login')">Sign in</button>

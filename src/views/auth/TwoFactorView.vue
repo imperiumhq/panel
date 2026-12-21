@@ -79,6 +79,6 @@ function useRecovery() {
         {{ mode === 'app' ? 'Use a recovery code' : 'Use your authenticator app' }}
       </button>
     </div>
-    <p class="mt-5 text-center text-[12.5px] leading-[19px] text-ink-2">Lost your phone and your codes? <a href="#/404" class="font-medium text-ink hover:text-accent">Ask an admin to reset it</a></p>
+    <p class="mt-5 text-center text-[12.5px] leading-[19px] text-ink-2">Lost your phone and your codes? An admin of this panel can reset it for you.</p>
   </AuthShell>
 </template>

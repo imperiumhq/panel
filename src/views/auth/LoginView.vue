@@ -3,13 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue'
 import Ico from '../../components/Ico.vue'
 import AuthShell from '../../shell/AuthShell.vue'
 import Brand from '../../shell/ui/Brand.vue'
+import Captcha from '../../shell/ui/Captcha.vue'
 import Check from '../../shell/ui/Check.vue'
 import Field from '../../shell/ui/Field.vue'
 import Password from '../../shell/ui/Password.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { go } from '../../lib/app/route'
-import { api, message } from '../../lib/api/client'
-import type { AuthMethods } from '../../lib/api/contract'
+import { message } from '../../lib/api/client'
+import { loadMethods, methods } from '../../lib/api/methods'
 import { auth } from '../../lib/api/server'
 import { enter, hashQuery } from '../../lib/api/session'
 import { passkeySignIn } from '../../lib/api/account'
@@ -24,9 +25,10 @@ const oauthErrors: Record<string, string> = {
   oauth_denied: 'The sign-in was cancelled.',
   oauth_state: 'That sign-in took too long. Try again.',
   oauth_failed: 'We could not finish signing you in. Try again.',
-  oauth_not_linked: 'No account is linked to that login yet. Sign in with your password and link it under Account.',
+  oauth_not_linked: 'No account is linked to that login yet. Sign in with your password and connect it under Account.',
   oauth_no_email: 'That account has no verified email address we can use.',
-  oauth_email_taken: 'An account with that email already exists. Sign in with your password, then link it.',
+  oauth_email_taken: 'An account with that email already exists. Sign in with your password, then connect it under Account.',
+  oauth_invited: 'You have an invite waiting. Open the link in that email first, then connect this login under Account.',
   sso_required: 'Your organisation signs in through single sign-on. Use the button below.',
   sso_unavailable: 'Single sign-on is not set up on this panel.',
   sso_denied: 'The sign-in was cancelled.',
@@ -41,18 +43,20 @@ const error = ref(oauthErrors[hashQuery().get('error') ?? ''] ?? '')
 
 async function signIn() {
   try {
-    const r = await auth.login(user.value.trim(), pass.value, keep.value)
+    const r = await auth.login(user.value.trim(), pass.value, keep.value, captcha.value)
     if (r.twoFactor) go('2fa')
     else enter(r.user)
   } catch (e) {
     busy.value = ''
     error.value = message(e)
+    check.value?.reset()
   }
 }
 
 function submit() {
   error.value = ''
   if (!user.value || !pass.value) return (error.value = 'Enter your email or username and your password.')
+  if (methods.value?.captcha && !captcha.value) return (error.value = 'Finish the bot check first.')
   busy.value = 'form'
   signIn()
 }
@@ -94,14 +98,10 @@ async function tryDemo() {
   }
 }
 
-const methods = ref<AuthMethods | null>(null)
+const captcha = ref('')
+const check = ref<InstanceType<typeof Captcha>>()
 onMounted(async () => {
-  try {
-    methods.value = await api.get<AuthMethods>('/auth/methods', undefined, { quiet401: true })
-    if (methods.value.setup) go('claim')
-  } catch {
-    methods.value = { password: true, passkey: true, oauth: [], sso: [], registration: 'off', setup: false }
-  }
+  if ((await loadMethods()).setup) go('claim')
 })
 const socials = computed(() => [
   { id: 'discord', n: 'Discord' },
@@ -121,7 +121,7 @@ function social(n: string) {
 
 <template>
   <AuthShell title="Welcome back" sub="Sign in to manage your servers.">
-    <template v-if="!demo.on" #top>
+    <template v-if="!demo.on && methods?.registration === 'open'" #top>
       <span class="hidden text-[13px] text-ink-3 sm:inline">New here?</span>
       <button class="btn btn-quiet h-8" @click="go('signup')">Create an account</button>
     </template>
@@ -143,6 +143,7 @@ function social(n: string) {
         <Password v-model="pass" />
       </Field>
       <p v-if="error" class="flex items-start gap-2 text-[12.5px] leading-[18px] text-bad"><Ico name="info" class="mt-px text-[14px]" />{{ error }}</p>
+      <Captcha v-if="methods?.captcha" ref="check" v-model="captcha" :site-key="methods.captcha.siteKey" action="login" />
       <Check v-model="keep" label="Keep me signed in for 30 days" />
       <button class="btn mt-1 h-10 w-full justify-center text-[13.5px]" :class="demo.on ? 'btn-quiet' : 'btn-primary'" :disabled="!!busy">
         <Spin v-if="busy === 'form'" />
