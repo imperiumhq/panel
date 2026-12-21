@@ -3,7 +3,7 @@ import { nodes } from '../app/games'
 import { policy } from '../app/policy'
 import type { NewServer } from '../app/newserver'
 import { api, ApiError } from './client'
-import type { Server, ServerCard } from './contract'
+import type { LocationChoice, Server, ServerCard } from './contract'
 import { serverApi } from './server'
 
 type Variable = { env: string; name: string; defaultValue: string; userEditable: boolean }
@@ -12,15 +12,12 @@ type AdminNode = { id: string; name: string; location: { id: string; short: stri
 
 export const catalog = reactive({ ready: false, error: '', templates: [] as Template[] })
 
+const PLACE = 'location:'
 const gib = (mib: number) => Math.round(mib / 1024)
 
 export async function loadCatalog() {
   catalog.error = ''
-  if (!policy.admin) {
-    catalog.error = 'Only admins can pick templates and nodes on this panel for now.'
-    catalog.ready = true
-    return
-  }
+  if (!policy.admin) return loadPublicCatalog()
   const [templates, list] = await Promise.all([api.get<Template[]>('/admin/templates'), api.get<AdminNode[]>('/admin/nodes')])
   catalog.templates = templates
   const usable = list.filter((n) => !n.maintenance && n.allocations.total > n.allocations.used)
@@ -44,6 +41,17 @@ export async function loadCatalog() {
   catalog.ready = true
 }
 
+const room = (mib: number | null) => (mib === null ? 1024 : Math.floor(mib / 1024))
+
+async function loadPublicCatalog() {
+  const [templates, list] = await Promise.all([api.get<Template[]>('/templates'), api.get<LocationChoice[]>('/locations')])
+  catalog.templates = templates
+  const usable = list.filter((l) => l.freePorts > 0)
+  nodes.splice(0, nodes.length, ...usable.map((l) => ({ id: `${PLACE}${l.id}`, name: l.name, where: l.country, memory: room(l.freeMemoryMiB), memUsed: 0, cpu: 16, cpuUsed: 0, disk: room(l.freeDiskMiB), diskUsed: 0, ports: [] as number[] })))
+  if (!usable.length) catalog.error = 'There is no room for new servers right now. Ask an admin to add some.'
+  catalog.ready = true
+}
+
 export function templateFor(game: string, software: string) {
   const forGame = catalog.templates.filter((t) => t.game === game)
   return forGame.find((t) => t.software === software) ?? forGame[0]
@@ -61,7 +69,7 @@ export async function createServer(d: NewServer) {
     name: d.name.trim(),
     description: d.desc.trim(),
     template: t.id,
-    node: d.node,
+    ...(d.node.startsWith(PLACE) ? { location: d.node.slice(PLACE.length) } : { node: d.node }),
     memory: Math.round(d.memory * 1024),
     disk: Math.round(d.disk * 1024),
     cpu: Math.round(d.cpu * 100),
