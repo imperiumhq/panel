@@ -16,16 +16,18 @@ import Empty from '../components/ui/Empty.vue'
 import { toast } from '../lib/toast'
 import { days } from '../lib/data'
 import GamePlayers from '../components/admin/GamePlayers.vue'
-import { current } from '../lib/app/data'
+import { current, currentId } from '../lib/app/data'
 import { command, loadAll, meta, playersApi, run as liveRun, say as liveSay, stateFor } from '../lib/api/players'
 import { filesApi } from '../lib/api/server'
 import { usageRaw } from '../lib/api/usage'
 
+const server = currentId.value
+
 const admin = computed(() => ['rust', 'fivem', 'gmod'].includes(current().game))
 
 type Row = { id?: string; name: string; first: number; last: number; hours: number; op: boolean; listed: boolean; banned?: string; online: boolean }
-const st = computed(() => stateFor(current().id, current().game))
-const info = computed(() => meta[current().id])
+const st = computed(() => stateFor(server, current().game))
+const info = computed(() => meta[server])
 const ops = reactive(new Set<string>())
 const listed = reactive(new Set<string>())
 const whitelistOn = ref(false)
@@ -33,7 +35,7 @@ const week = ref<{ day: string; peak: number }[]>([])
 
 async function loadLists(id: string) {
   const r = await playersApi.lists(id).catch(() => null)
-  if (!r || id !== current().id) return
+  if (!r) return
   ops.clear()
   listed.clear()
   for (const x of r.ops) ops.add(x.name)
@@ -42,13 +44,13 @@ async function loadLists(id: string) {
 
 async function loadWhitelistFlag(id: string) {
   const r = await filesApi.read(id, 'server.properties').catch(() => null)
-  if (!r || id !== current().id) return
+  if (!r) return
   whitelistOn.value = /^white-list\s*=\s*true\s*$/m.test(r.content)
 }
 
 async function loadWeek(id: string) {
   const r = await usageRaw(id, '7d').catch(() => null)
-  if (!r || id !== current().id) return
+  if (!r) return
   const out: { day: string; peak: number }[] = []
   for (let i = 6; i >= 0; i--) {
     const d = new Date()
@@ -63,14 +65,13 @@ async function loadWeek(id: string) {
 
 const refresh = () => {
   if (admin.value) return
-  const id = current().id
+  const id = server
   loadAll(id, current().game)
   loadLists(id)
   loadWhitelistFlag(id)
   loadWeek(id)
 }
 onMounted(refresh)
-watch(() => current().id, refresh)
 const lastSeen = (id: string) => {
   const t = info.value?.lastSeen[id]
   return t ? Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 86_400_000)) : 0
@@ -121,7 +122,7 @@ const whitelist = computed({
   set: (v: boolean) => {
     const was = whitelistOn.value
     whitelistOn.value = v
-    command(current().id, `whitelist ${v ? 'on' : 'off'}`).then((ok) => ok || (whitelistOn.value = was))
+    command(server, `whitelist ${v ? 'on' : 'off'}`).then((ok) => ok || (whitelistOn.value = was))
   },
 })
 
@@ -129,7 +130,7 @@ const weekMax = computed(() => Math.max(1, ...week.value.map((d) => d.peak)))
 
 async function op(p: Row) {
   const on = !ops.has(p.name)
-  if (!(await command(current().id, `${on ? 'op' : 'deop'} ${p.name}`))) return
+  if (!(await command(server, `${on ? 'op' : 'deop'} ${p.name}`))) return
   if (on) ops.add(p.name)
   else ops.delete(p.name)
   toast({ title: on ? `${p.name} is an operator` : `${p.name} is no longer an operator` })
@@ -156,7 +157,7 @@ async function confirmBan() {
   const why = reason.value.trim() || 'Banned by an operator'
   const g = gp(p)
   banBusy.value = true
-  const ok = g ? await liveRun(st.value, 'ban', g, { reason: why, duration: minutes[length.value] }) : await command(current().id, `ban ${p.name} ${why}`)
+  const ok = g ? await liveRun(st.value, 'ban', g, { reason: why, duration: minutes[length.value] }) : await command(server, `ban ${p.name} ${why}`)
   banBusy.value = false
   if (ok) banning.value = null
 }
@@ -168,7 +169,7 @@ function kick(p: Row) {
 
 async function list(p: Row) {
   const on = !p.listed
-  if (!(await command(current().id, `whitelist ${on ? 'add' : 'remove'} ${p.name}`))) return
+  if (!(await command(server, `whitelist ${on ? 'add' : 'remove'} ${p.name}`))) return
   if (on) listed.add(p.name)
   else listed.delete(p.name)
 }
@@ -201,7 +202,7 @@ function items(p: Row): MenuItem[] {
 async function add() {
   const n = adding.value.trim()
   if (!n) return
-  if (!(await command(current().id, `whitelist add ${n}`))) return
+  if (!(await command(server, `whitelist add ${n}`))) return
   listed.add(n)
   adding.value = ''
   toast({ title: `Added ${n} to the whitelist` })
@@ -209,7 +210,7 @@ async function add() {
 
 async function say() {
   if (!message.value.trim()) return
-  if (!(await liveSay(current().id, message.value.trim()))) return
+  if (!(await liveSay(server, message.value.trim()))) return
   message.value = ''
   sent.value = true
   setTimeout(() => (sent.value = false), 1400)

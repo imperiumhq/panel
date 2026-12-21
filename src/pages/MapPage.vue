@@ -11,23 +11,24 @@ import Check from '../shell/ui/Check.vue'
 import ActionModal from '../components/admin/ActionModal.vue'
 import MapCanvas from '../components/admin/MapCanvas.vue'
 import PlayerCard from '../components/admin/PlayerCard.vue'
-import { current } from '../lib/app/data'
+import { current, currentId } from '../lib/app/data'
 import { actionsFor, grid, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
 
-const s = computed(() => stateFor(current().id, current().game))
-const info = computed(() => meta[current().id])
+const server = currentId.value
+
+const s = computed(() => stateFor(server, current().game))
+const info = computed(() => meta[server])
 const mapError = ref('')
 async function refresh() {
-  await loadPlayers(current().id, current().game)
+  await loadPlayers(server, current().game)
   try {
-    await loadMap(current().id, current().game)
+    await loadMap(server, current().game)
     mapError.value = ''
   } catch (e) {
     mapError.value = e instanceof Error ? e.message : 'The map could not be loaded.'
   }
 }
 onMounted(refresh)
-watch(() => current().id, refresh)
 const RUST_SIZE = 4250
 const isRust = computed(() => s.value.game === 'rust')
 const world = ref<McWorld>('overworld')
@@ -48,7 +49,6 @@ const everyone = computed(() => s.value.players.filter((p) => p.online))
 const picked = ref<string | null>(null)
 const player = computed(() => s.value.players.find((p) => p.id === picked.value) ?? null)
 const spot = ref<{ u: number; v: number } | null>(null)
-watch(() => current().id, () => ((picked.value = null), (spot.value = null)))
 watch(world, () => (spot.value = null))
 watch(() => current().game, (g) => (names.value = g !== 'rust'))
 

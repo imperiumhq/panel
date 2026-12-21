@@ -11,20 +11,20 @@ import Select from '../ui/Select.vue'
 import ActionModal from './ActionModal.vue'
 import PlayerCard from './PlayerCard.vue'
 import ServerTools from './ServerTools.vue'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
 import { actionIcon, actionsFor, durations, playtime, since, until, verbs, type ActionDef, type GPlayer } from '../../lib/gameadmin'
 import { banIdent, loadAll, meta, stateFor, unbanRow } from '../../lib/api/players'
 
-const s = computed(() => stateFor(current().id, current().game))
-const info = computed(() => meta[current().id])
-const refresh = () => loadAll(current().id, current().game)
+const server = currentId.value
+
+const s = computed(() => stateFor(server, current().game))
+const info = computed(() => meta[server])
+const refresh = () => loadAll(server, current().game)
 onMounted(refresh)
-watch(() => current().id, refresh)
 const tab = ref<'online' | 'all' | 'bans' | 'history'>('online')
 const query = ref('')
 const picked = ref<string | null>(null)
 const player = computed(() => s.value.players.find((p) => p.id === picked.value) ?? null)
-watch(() => current().id, () => (picked.value = null))
 
 const online = computed(() => s.value.players.filter((p) => p.online))
 const idHint = computed(() => (s.value.game === 'fivem' ? 'license, Discord' : 'SteamID'))
@@ -89,7 +89,7 @@ async function addBan() {
 }
 
 
-const timer = setInterval(() => document.visibilityState === 'visible' && loadAll(current().id, current().game), 15000)
+const timer = setInterval(() => document.visibilityState === 'visible' && loadAll(server, current().game), 15000)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 

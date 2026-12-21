@@ -5,8 +5,10 @@ import Panel from '../ui/Panel.vue'
 import Select from '../ui/Select.vue'
 import { serverActions, type AdminState, type Broadcast } from '../../lib/gameadmin'
 import { toast } from '../../lib/toast'
-import { current } from '../../lib/app/data'
+import { currentId } from '../../lib/app/data'
 import { command, saveBroadcasts, say as sayAll } from '../../lib/api/players'
+
+const server = currentId.value
 
 const props = defineProps<{ state: AdminState }>()
 
@@ -18,7 +20,7 @@ async function say() {
   const m = message.value.trim()
   if (!m || sending.value) return
   sending.value = true
-  const ok = await sayAll(current().id, m)
+  const ok = await sayAll(server, m)
   sending.value = false
   if (!ok) return
   message.value = ''
@@ -47,7 +49,7 @@ async function act(id: string) {
   const a = acts.value.find((x) => x.id === id)
   if (!a || running.value) return
   running.value = id
-  if (!(await command(current().id, a.cmd))) return void (running.value = null)
+  if (!(await command(server, a.cmd))) return void (running.value = null)
   setTimeout(() => {
     running.value = null
     toast({ title: `${a.label}: done`, body: a.hint })
