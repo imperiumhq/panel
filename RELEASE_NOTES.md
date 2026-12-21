@@ -5,7 +5,7 @@ The first installable beta of the Imperium web panel. It is a beta: expect rough
 ## Install
 
 ```sh
-curl -fsSL rcon.sh | sh
+curl -fsSL https://rcon.sh | sh
 ```
 
 The installer runs `ghcr.io/imperiumhq/panel:0.5.0-beta.1` behind Caddy, next to the API. See https://imperiumpanel.com/docs/install.

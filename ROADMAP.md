@@ -20,7 +20,7 @@ What comes once the above is solid.
 - **Carry the game API over the daemon's outbound link.** Today the panel calls the game API over HTTP. Next, those requests travel over the link the daemon already dials out on, so nodes need no inbound port.
 - **Finish the big flows end to end:** server transfers between nodes, schedules (time zones and more task types) and backups (long backups and restores that report back instead of waiting).
 - **Wire the rest of the panel:** content installs (plugins, mods, modpacks, workshop), players and bans, server settings (startup, network, databases, people, SFTP) and the admin area.
-- **The installer.** One command, `curl -fsSL rcon.sh | sh`, installs the panel. The rest happens in a setup wizard in the browser.
+- **The installer.** One command, `curl -fsSL https://rcon.sh | sh`, installs the panel. The rest happens in a setup wizard in the browser.
 - **First alpha release.** Tagged builds of the panel, API and daemon that you can install and try on a spare machine.
 
 ## Later

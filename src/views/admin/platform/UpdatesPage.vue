@@ -146,7 +146,7 @@ const reload = () => location.reload()
               <p class="mb-4 text-[13px] leading-[19px] text-ink-2">
                 {{ d.helper ? 'This version changes how Imperium is set up on the machine, so it has to be installed there once.' : 'This panel was set up in a way that can not update itself from here. Update it on the machine that runs it.' }}
               </p>
-              <Cmd v-if="d.helper" text="curl -fsSL rcon.sh | sudo sh" />
+              <Cmd v-if="d.helper" text="curl -fsSL https://rcon.sh | sudo sh" />
               <ManualSteps v-else :version="latest.version" />
             </div>
           </template>
@@ -178,7 +178,7 @@ const reload = () => location.reload()
           </div>
           <div v-if="byHand.length" class="grid grid-cols-[minmax(0,1fr)] gap-2 border-t border-line px-4 py-3.5">
             <p class="text-[13px] leading-[19px] text-ink-2">{{ byHand.map((n) => n.name).join(', ') }}: this daemon is too old to update itself, or was not set up by the installer. Run this on the node once. Game servers keep running.</p>
-            <Cmd text="curl -fsSL rcon.sh | sudo sh -s -- --yes" />
+            <Cmd text="curl -fsSL https://rcon.sh | sudo sh -s -- --yes" />
           </div>
         </template>
       </Panel>

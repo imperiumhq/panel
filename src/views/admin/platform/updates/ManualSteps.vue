@@ -17,7 +17,7 @@ const steps = computed<{ text: string; cmds: string[] }[]>(() => {
   const v = props.version
   if (way.value === 'installer')
     return [
-      { text: 'Run the installer again on the machine that runs the panel. It backs up the database first, keeps your settings and data, and sets up updates from this page where it can.', cmds: ['curl -fsSL rcon.sh | sudo sh'] },
+      { text: 'Run the installer again on the machine that runs the panel. It backs up the database first, keeps your settings and data, and sets up updates from this page where it can.', cmds: ['curl -fsSL https://rcon.sh | sudo sh'] },
     ]
   if (way.value === 'compose')
     return [
