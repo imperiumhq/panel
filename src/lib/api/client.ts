@@ -71,7 +71,7 @@ export const api = {
   del: <T>(path: string, body?: unknown, opts: Opts = {}) => request<T>('DELETE', path, { ...opts, body }),
 }
 
-const offline = new Set(['node_unlinked', 'node_offline', 'daemon_error'])
+const offline = new Set(['node_unlinked', 'node_offline', 'node_maintenance'])
 
 export function message(e: unknown) {
   if (e instanceof ApiError && e.code === 'demo_read_only') return `${e.message} Self-host Imperium to do this for real.`
@@ -80,7 +80,7 @@ export function message(e: unknown) {
 }
 
 export function nodeDown(e: unknown) {
-  return e instanceof ApiError && (offline.has(e.code) || e.status === 502 || e.status === 503)
+  return e instanceof ApiError && offline.has(e.code)
 }
 
 export function titleFor(e: unknown, fallback: string) {

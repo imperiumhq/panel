@@ -77,7 +77,7 @@ export function fail(e: unknown, what: string) {
 
 export function offlineText(e: unknown) {
   if (e instanceof ApiError && e.code === 'node_unlinked') return "This server's node hasn't finished connecting yet, so the change couldn't reach it. Nothing was saved. Try again once the node is online."
-  if (e instanceof ApiError && e.code === 'not_supported') return e.message
+  if (e instanceof ApiError && e.code === 'node_maintenance') return "This server's node is under maintenance, so nothing was changed. Try again once it is back."
   return "This server's node isn't answering right now. Try again in a minute."
 }
 
