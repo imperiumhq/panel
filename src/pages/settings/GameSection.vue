@@ -4,6 +4,7 @@ import Ico from '../../components/Ico.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
+import TaskPanel from '../../components/ui/TaskPanel.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Check from '../../shell/ui/Check.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
@@ -11,6 +12,7 @@ import { current } from '../../lib/app/data'
 import { gameLabel, gameOf, softwareOf } from '../../lib/app/games'
 import { toast } from '../../lib/toast'
 import { can, errorText, settingsApi, templateFor } from '../../lib/api/settings'
+import { startTask, taskTitle, useTask } from '../../lib/api/tasks'
 
 const srv = computed(() => current())
 const now = computed(() => gameOf(srv.value.game)!)
@@ -42,18 +44,20 @@ const note = (id: string) => (id === srv.value.game ? 'Same game, other software
 
 const liveErr = ref('')
 const sending = ref(false)
-const busy = computed(() => sending.value)
+const { task, busy: held, other, lost } = useTask(['game'], (t) => toast({ title: taskTitle(t), body: t.error ?? 'You can start it now.', tone: t.state === 'done' ? 'good' : 'bad' }, 6000))
+const busy = computed(() => sending.value || held.value)
 async function startLive() {
   if (!target.value || sending.value) return
   sending.value = true
   liveErr.value = ''
+  const server = srv.value.id
+  const steps = [...(backup.value ? ['backup'] : []), ...(wipe.value ? ['files'] : []), 'switch', 'install']
   try {
     const t = await templateFor(target.value.id, sw.value)
-    await settingsApi.switchGame({ template: t.id, keepFiles: !wipe.value, backupFirst: backup.value, version: ver.value || undefined })
-    srv.value.power = 'installing'
+    const r = await settingsApi.switchGame({ template: t.id, keepFiles: !wipe.value, backupFirst: backup.value, version: ver.value || undefined })
+    if (r.task) startTask(server, r.task, { kind: 'game', subject: t.name, steps })
     asking.value = false
     pick.value = null
-    toast({ title: `Switching to ${gameLabel(target.value)}`, body: backup.value ? 'A backup runs first, then the install. Watch the console for progress.' : 'The install is running. Watch the console for progress.' }, 6000)
   } catch (e) {
     liveErr.value = errorText(e)
   } finally {
@@ -68,6 +72,7 @@ function start() {
 
 <template>
   <div class="flex flex-col gap-4">
+    <TaskPanel :task="task" :other="other" :lost="lost" />
     <Panel flush>
       <template #head>
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Change game</h2>
@@ -111,7 +116,7 @@ function start() {
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <span class="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-ink-2">
           <Ico :name="wipe ? 'warning' : 'info'" class="shrink-0 text-[14px]" :class="wipe ? 'text-warn' : 'text-ink-2'" />
-          {{ unchanged ? 'This is what the server runs now.' : wipe ? 'The server stops and every file is deleted.' : 'The server stops and reinstalls. Files stay.' }}
+          {{ unchanged ? 'This is what the server runs now.' : wipe ? 'Stop the server first. Every file is moved out of it.' : 'Stop the server first. It reinstalls and files stay.' }}
         </span>
         <button class="btn btn-primary" :disabled="busy || unchanged || !can('settings.game')" @click="((liveErr = ''), (asking = true))">
           <Ico name="swap" class="text-[14px]" />{{ busy ? 'Changing…' : 'Change game' }}
@@ -122,7 +127,7 @@ function start() {
     <Modal
       v-if="asking && target"
       :title="`Change ${srv.name} to ${same ? swPick?.name : gameLabel(target)}?`"
-      :body="wipe ? 'Every file on the server is deleted and cannot be brought back' + (backup ? ', except from the backup we make first.' : '.') : 'The server reinstalls with the new software. Worlds and configs stay, but some may not work with it.'"
+      :body="wipe ? 'Every file goes to the trash, or is deleted for good if the node is short on space.' + (backup ? ' A backup is made first, and nothing is removed until it is complete.' : ' There will be no backup.') : 'The server reinstalls with the new software. Worlds and configs stay, but some may not work with it.'"
       @close="asking = false"
     >
       <div class="flex items-center gap-3 rounded-[var(--r-inner)] px-3.5 py-3 shadow-[0_0_0_1px_var(--color-line)]">

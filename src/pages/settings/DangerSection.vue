@@ -3,10 +3,12 @@ import { computed, ref } from 'vue'
 import Ico from '../../components/Ico.vue'
 import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
+import TaskPanel from '../../components/ui/TaskPanel.vue'
 import { toast } from '../../lib/toast'
 import { current, currentId, servers } from '../../lib/app/data'
 import { go } from '../../lib/app/route'
 import { can, errorText, fail, isOwner, settingsApi } from '../../lib/api/settings'
+import { startTask, useTask } from '../../lib/api/tasks'
 
 const danger = ref<'reinstall' | 'delete' | null>(null)
 const typed = ref('')
@@ -19,6 +21,7 @@ function openDanger(k: 'reinstall' | 'delete') {
   danger.value = k
 }
 
+const { task, busy: held, other, lost } = useTask(['reinstall'])
 const busy = ref(false)
 const err = ref('')
 
@@ -28,8 +31,10 @@ async function confirmLive(k: 'reinstall' | 'delete') {
   const name = serverName.value
   try {
     if (k === 'reinstall') {
-      await settingsApi.reinstall()
-      const a = servers.find((x) => x.id === currentId.value)
+      const server = currentId.value
+      const r = await settingsApi.reinstall()
+      if (r.task) startTask(server, r.task, { kind: 'reinstall', subject: name, steps: ['install'] })
+      const a = servers.find((x) => x.id === server)
       if (a) a.power = 'installing'
       danger.value = null
       toast({ title: 'Reinstalling', body: 'The install script is running. Watch it in the console.' })
@@ -59,7 +64,8 @@ function confirmDanger() {
 </script>
 
 <template>
-  <div>
+  <div class="flex flex-col gap-4">
+      <TaskPanel :task="task" :other="other" :lost="lost" />
       <Panel flush>
         <template #head>
           <Ico name="warning" class="text-[15px] text-bad" />
@@ -71,7 +77,7 @@ function confirmDanger() {
               <span class="block text-[13px] font-medium">Reinstall</span>
               <span class="block text-[12px] leading-[17px] text-ink-3">Runs the install script again. Your files stay.</span>
             </span>
-            <button class="btn btn-quiet h-8 !text-bad" :disabled="!can('settings.reinstall')" @click="openDanger('reinstall')">Reinstall</button>
+            <button class="btn btn-quiet h-8 !text-bad" :disabled="held || !can('settings.reinstall')" @click="openDanger('reinstall')">Reinstall</button>
           </div>
           <div class="flex items-center gap-4 px-4 py-3.5">
             <span class="min-w-0 flex-1">
@@ -85,7 +91,7 @@ function confirmDanger() {
     <Modal
       v-if="danger"
       :title="danger === 'reinstall' ? `Reinstall ${serverName}?` : `Delete ${serverName}?`"
-      :body="danger === 'reinstall' ? 'The server stops and the install script runs again.' : 'The server, its files, databases and backups are removed straight away.'"
+      :body="danger === 'reinstall' ? 'The install script runs again. Stop the server first.' : 'The server, its files, databases and backups are removed straight away.'"
       @close="danger = null"
     >
       <label class="block text-[13px] text-ink-2">Type <span class="select-all font-medium text-ink">{{ serverName }}</span> to confirm</label>
