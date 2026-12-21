@@ -10,9 +10,11 @@ import Toggle from '../../components/ui/Toggle.vue'
 import WorkshopCollection from '../../components/steam/WorkshopCollection.vue'
 import { parseId, steamDate, workshopMax, workshopTarget, type WorkshopRow } from '../../lib/workshop'
 import { toast } from '../../lib/toast'
-import { current } from '../../lib/app/data'
+import { currentId } from '../../lib/app/data'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item } from '../../lib/api/content'
+
+const server = currentId.value
 
 const query = ref('')
 const addMode = ref<'item' | 'collection'>('item')
@@ -36,16 +38,16 @@ function take(rows: Item[]) {
 async function load() {
   loadError.value = ''
   try {
-    take(await contentApi.list(current().id, 'workshop'))
+    take(await contentApi.list(server, 'workshop'))
   } catch (e) {
     items.value = []
     loadError.value = message(e)
   }
 }
-watch(() => current().id, load, { immediate: true })
+load()
 
 async function addOne(id: string) {
-  const r = await contentApi.install(current().id, { kind: 'workshop', source: 'steam', projectId: id })
+  const r = await contentApi.install(server, { kind: 'workshop', source: 'steam', projectId: id })
   await load()
   const it = items.value.find((i) => i.id === id)
   if (it) it.pending = true
@@ -74,7 +76,7 @@ async function add() {
       toast({ title: `Added ${name}`, body: 'Apply to send it to players' })
       return
     }
-    const c = await contentApi.collection(current().id, id)
+    const c = await contentApi.collection(server, id)
     let added = 0
     let skipped = 0
     for (const i of c.items) {
@@ -99,7 +101,7 @@ function move(i: number, d: -1 | 1) {
   reordered.value = true
   contentApi
     .workshopOrder(
-      current().id,
+      server,
       list.map((x) => x.row),
     )
     .then(take)
@@ -109,7 +111,7 @@ function move(i: number, d: -1 | 1) {
 function setEnabled(it: WorkshopRow, v: boolean) {
   it.enabled = v
   it.pending = true
-  contentApi.update(current().id, it.row, { enabled: v }).catch((e) => {
+  contentApi.update(server, it.row, { enabled: v }).catch((e) => {
     it.enabled = !v
     fail(e, `Could not turn ${it.title} ${v ? 'on' : 'off'}`)
   })
@@ -119,7 +121,7 @@ async function apply() {
   if (applying.value) return
   applying.value = true
   try {
-    const r = await contentApi.workshopApply(current().id)
+    const r = await contentApi.workshopApply(server)
     for (const i of items.value) i.pending = false
     removed.value = 0
     reordered.value = false
@@ -136,7 +138,7 @@ async function remove() {
   const it = removing.value
   if (!it) return
   try {
-    await contentApi.remove(current().id, it.row)
+    await contentApi.remove(server, it.row)
     removing.value = null
     if (!it.pending) removed.value++
     await load()

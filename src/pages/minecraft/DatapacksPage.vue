@@ -7,7 +7,7 @@ import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import Toggle from '../../components/ui/Toggle.vue'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
 import { compact } from '../../lib/data'
 import { datapackFile, gameVersion, gameVersions, searchDatapacks, type PackHit } from '../../lib/mcextra'
 import { send, state } from '../../lib/runtime'
@@ -16,19 +16,21 @@ import { toast } from '../../lib/toast'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item } from '../../lib/api/content'
 
+const server = currentId.value
+
 type Row = { id: string; rowId: string; name: string; enabled: boolean; desc: string; icon?: string; slug: string; projectId: string; path: string }
 const rows = ref<Item[]>([])
 const loadError = ref('')
 async function loadRows() {
   loadError.value = ''
   try {
-    rows.value = await contentApi.list(current().id, 'datapack')
+    rows.value = await contentApi.list(server, 'datapack')
   } catch (e) {
     rows.value = []
     loadError.value = message(e)
   }
 }
-watch(() => current().id, loadRows, { immediate: true })
+loadRows()
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'Nothing changed on the server. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
 const bedrock = computed(() => current().loader === 'bedrock')
@@ -86,7 +88,7 @@ async function install(p: PackHit) {
   const target = world.value
   try {
     const file = await datapackFile(p, versionFilter.value)
-    const r = await contentApi.install(current().id, { kind: 'datapack', source: 'modrinth', projectId: p.slug, versionId: file?.id, world: target })
+    const r = await contentApi.install(server, { kind: 'datapack', source: 'modrinth', projectId: p.slug, versionId: file?.id, world: target })
     await loadRows()
     pending.value = true
     toast({ title: `${p.name} added to ${target}`, body: `${r.item.path} is in place. Reload to load it.` })
@@ -98,7 +100,7 @@ async function install(p: PackHit) {
 }
 async function flip(d: Row) {
   try {
-    await contentApi.update(current().id, d.rowId, { enabled: d.enabled })
+    await contentApi.update(server, d.rowId, { enabled: d.enabled })
     await loadRows()
     pending.value = true
     toast({ title: `${d.name} turned ${d.enabled ? 'on' : 'off'}`, body: 'Reload datapacks to apply it' })
@@ -125,7 +127,7 @@ async function remove() {
   if (!d || removeBusy.value) return
   removeBusy.value = true
   try {
-    await contentApi.remove(current().id, d.rowId)
+    await contentApi.remove(server, d.rowId)
     await loadRows()
     removing.value = null
     pending.value = true

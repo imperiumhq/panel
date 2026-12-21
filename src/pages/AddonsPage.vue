@@ -19,10 +19,12 @@ import Toggle from '../components/ui/Toggle.vue'
 import { compact, days, mods, plugins, type Addon } from '../lib/data'
 import { go } from '../lib/nav'
 import Modal from '../components/ui/Modal.vue'
-import { current } from '../lib/app/data'
+import { current, currentId } from '../lib/app/data'
 import { versionsOf } from '../lib/live'
 import { ApiError, message, nodeDown, titleFor } from '../lib/api/client'
 import { addonKind, canInstall, contentApi, installed as liveInstalled, loadInstalled, needsOthers } from '../lib/api/content'
+
+const server = currentId.value
 
 const open = ref<Addon | null>(null)
 const props = defineProps<{ kind: 'plugins' | 'mods' }>()
@@ -49,7 +51,7 @@ const locked = computed(() => !canInstall(props.kind, current().loader))
 const software = computed(() => current().loader.charAt(0).toUpperCase() + current().loader.slice(1))
 const liveError = computed(() => liveInstalled.error[ck.value])
 const isOff = (a: Addon) => liveInstalled.links[a.id]?.enabled === false
-const refresh = () => loadInstalled(current().id, ck.value, list.value)
+const refresh = () => loadInstalled(server, ck.value, list.value)
 const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The panel saved nothing. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
 const installed = computed(() => list.value.filter((a) => a.installed))
@@ -122,11 +124,11 @@ async function act(a: Addon, what: 'install' | 'update', version = a.latest, qui
     const id = what === 'install' || version !== a.latest ? await versionId(a, version) : undefined
     let name = version
     if (row) {
-      const r = await contentApi.update(current().id, row.id, { versionId: id ?? null })
+      const r = await contentApi.update(server, row.id, { versionId: id ?? null })
       name = r.versionName ?? version
     } else {
       if (!a.api || !a.ref) throw new ApiError(422, 'unsupported', `${a.name} comes from ${a.source}, which the panel can't install from yet.`)
-      const r = await contentApi.install(current().id, { kind: ck.value, source: a.api, projectId: a.ref, versionId: id })
+      const r = await contentApi.install(server, { kind: ck.value, source: a.api, projectId: a.ref, versionId: id })
       name = r.item.versionName ?? version
       if (r.dependencies.length && !quiet) toast({ title: `Also installed ${r.dependencies.map((d) => d.name).join(', ')}`, body: `${a.name} needs ${r.dependencies.length === 1 ? 'it' : 'them'} to run.` })
       if (r.missing.length && !quiet) toast({ title: `${a.name} needs ${r.missing.length} more`, body: 'Some of what it needs could not be found for this server. Check its page for what to add.', tone: 'info' }, 6000)
@@ -157,7 +159,7 @@ async function remove(a: Addon, force = false) {
   if (!row || removingLive.value) return
   removingLive.value = true
   try {
-    await contentApi.remove(current().id, row.id, force)
+    await contentApi.remove(server, row.id, force)
     forcing.value = null
     if (open.value === a) open.value = null
     await refresh()
@@ -175,7 +177,7 @@ async function checkUpdates() {
   if (checking.value) return
   checking.value = true
   try {
-    const r = await contentApi.updates(current().id)
+    const r = await contentApi.updates(server)
     for (const x of r.items) liveInstalled.names[x.id] = x.latestName
     await refresh()
     const n = r.items.filter((x) => x.kind === ck.value).length
@@ -191,7 +193,7 @@ async function setEnabled(a: Addon, on: boolean) {
   const row = liveInstalled.links[a.id]
   if (!row) return
   try {
-    await contentApi.update(current().id, row.id, { enabled: on })
+    await contentApi.update(server, row.id, { enabled: on })
     await refresh()
     toast({ title: `${a.name} turned ${on ? 'on' : 'off'}`, body: 'It changes on the next restart.' })
   } catch (e) {

@@ -6,9 +6,11 @@ import Modal from '../../components/ui/Modal.vue'
 import Panel from '../../components/ui/Panel.vue'
 import { compact } from '../../lib/data'
 import { toast } from '../../lib/toast'
-import { current } from '../../lib/app/data'
+import { currentId } from '../../lib/app/data'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item, type UmodHit } from '../../lib/api/content'
+
+const server = currentId.value
 
 const tab = ref<'installed' | 'browse' | 'updates'>('installed')
 const query = ref('')
@@ -27,13 +29,13 @@ const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), bod
 async function load() {
   loadError.value = ''
   try {
-    rows.value = (await contentApi.list(current().id, 'plugin')).filter((r) => r.source === 'umod' || r.source === 'upload')
+    rows.value = (await contentApi.list(server, 'plugin')).filter((r) => r.source === 'umod' || r.source === 'upload')
   } catch (e) {
     rows.value = []
     loadError.value = message(e)
   }
 }
-watch(() => current().id, load, { immediate: true })
+load()
 
 let seq = 0
 async function search() {
@@ -41,7 +43,7 @@ async function search() {
   searching.value = true
   searchError.value = ''
   try {
-    const r = await contentApi.umodSearch(current().id, query.value.trim())
+    const r = await contentApi.umodSearch(server, query.value.trim())
     if (mine !== seq) return
     hits.value = r.items
     total.value = r.total
@@ -68,7 +70,7 @@ async function install(u: UmodHit) {
   if (busy.value) return
   busy.value = u.projectId
   try {
-    await contentApi.install(current().id, { kind: 'plugin', source: 'umod', projectId: u.projectId })
+    await contentApi.install(server, { kind: 'plugin', source: 'umod', projectId: u.projectId })
     await load()
     toast({ title: `Installed ${u.name}`, body: 'Oxide and Carbon load it right away, no restart needed' })
   } catch (e) {
@@ -82,7 +84,7 @@ async function update(p: Item) {
   if (busy.value) return
   busy.value = p.projectId
   try {
-    await contentApi.update(current().id, p.id, { versionId: null })
+    await contentApi.update(server, p.id, { versionId: null })
     await load()
     toast({ title: `Updated ${p.name}` })
     return true
@@ -96,7 +98,7 @@ async function update(p: Item) {
 
 async function checkUpdates() {
   try {
-    const r = await contentApi.updates(current().id)
+    const r = await contentApi.updates(server)
     for (const x of r.items) latest.value[x.id] = x.latestName
     await load()
   } catch (e) {
@@ -116,7 +118,7 @@ async function remove() {
   if (!p || removeBusy.value) return
   removeBusy.value = true
   try {
-    await contentApi.remove(current().id, p.id)
+    await contentApi.remove(server, p.id)
     removing.value = null
     await load()
     toast({ title: `Removed ${p.name}`, body: 'Its config and data were kept' })

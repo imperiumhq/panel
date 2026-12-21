@@ -4,9 +4,11 @@ import Ico from '../Ico.vue'
 import Panel from '../ui/Panel.vue'
 import { parseId } from '../../lib/workshop'
 import { toast } from '../../lib/toast'
-import { current } from '../../lib/app/data'
+import { currentId } from '../../lib/app/data'
 import { message, titleFor } from '../../lib/api/client'
 import { contentApi } from '../../lib/api/content'
+
+const server = currentId.value
 
 const saved = ref('')
 const draft = ref('')
@@ -18,23 +20,23 @@ const changed = computed(() => id.value !== null && id.value !== saved.value)
 async function describe(c: string) {
   known.value = null
   if (!c) return
-  const r = await contentApi.collection(current().id, c).catch(() => null)
+  const r = await contentApi.collection(server, c).catch(() => null)
   if (r && c === saved.value) known.value = { title: r.title, items: r.items.length }
 }
 
 async function load() {
-  const r = await contentApi.serverCollection(current().id).catch(() => null)
+  const r = await contentApi.serverCollection(server).catch(() => null)
   saved.value = r?.value?.collection ?? ''
   draft.value = saved.value
   describe(saved.value)
 }
-watch(() => current().id, load, { immediate: true })
+load()
 
 async function save() {
   if (saving.value || !changed.value) return
   saving.value = true
   try {
-    await contentApi.setServerCollection(current().id, id.value || null)
+    await contentApi.setServerCollection(server, id.value || null)
     saved.value = id.value ?? ''
     draft.value = saved.value
     describe(saved.value)
