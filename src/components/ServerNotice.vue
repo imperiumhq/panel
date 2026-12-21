@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Ico from './Ico.vue'
+import Modal from './ui/Modal.vue'
 import { current, currentId } from '../lib/app/data'
 import { go } from '../lib/app/route'
 import { condition, health, lookNow } from '../lib/api/health'
@@ -10,6 +11,7 @@ import type { TaskKind } from '../lib/api/contract'
 import { noticeOf } from '../lib/condition'
 import { consoleOpen } from '../lib/consolebar'
 import { go as open, page } from '../lib/nav'
+import { toast } from '../lib/toast'
 import { tweaks } from '../lib/tweaks'
 
 const every: TaskKind[] = ['game', 'version', 'modpack', 'reinstall', 'restore', 'transfer']
@@ -41,6 +43,26 @@ async function again() {
     busy.value = false
   }
 }
+
+const stoppable = computed(() => health.status === 'installing' && condition().reach === 'ok' && can('settings.reinstall'))
+const asking = ref(false)
+watch(stoppable, (on) => on || (asking.value = false))
+const stopping = ref(false)
+async function stopInstall() {
+  if (stopping.value) return
+  stopping.value = true
+  const id = currentId.value
+  try {
+    await settingsApi.stopInstall(id)
+    toast({ title: 'Stopping the install', body: 'Files it already made stay on the server.', tone: 'info' })
+    if (currentId.value === id) lookNow()
+  } catch (e) {
+    fail(e, 'Could not stop the install')
+  } finally {
+    stopping.value = false
+    asking.value = false
+  }
+}
 </script>
 
 <template>
@@ -54,10 +76,17 @@ async function again() {
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button v-if="(notice.act === 'console' || notice.act === 'again') && page !== 'Console' && can('console.read')" class="btn btn-quiet h-8" @click="showConsole"><Ico name="console" class="text-[14px]" />Open the console</button>
+        <button v-if="stoppable" class="btn btn-quiet h-8" :disabled="stopping" @click="asking = true"><Ico name="close" class="text-[14px]" />Stop install</button>
         <button v-if="notice.act === 'again' && can('settings.reinstall')" class="btn btn-primary h-8" :disabled="busy" @click="again"><Ico name="restart" class="text-[14px]" />{{ busy ? 'Starting' : 'Install again' }}</button>
         <button v-if="notice.act === 'check'" class="btn btn-quiet h-8" :disabled="health.looking" @click="lookNow"><Ico name="restart" class="text-[14px]" />Look again</button>
         <button v-if="notice.act === 'home' || health.status === 'suspended'" class="btn btn-quiet h-8" @click="go('home')"><Ico name="home" class="text-[14px]" />My servers</button>
       </div>
     </div>
+    <Modal v-if="asking" title="Stop the install?" body="The install script is cut off where it is. Files it already made stay, but the server can't start until it is installed again." @close="asking = false">
+      <template #foot>
+        <button class="btn btn-quiet h-8" @click="asking = false">Keep installing</button>
+        <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="stopping || !stoppable" @click="stopInstall">{{ stopping ? 'Stopping' : 'Stop install' }}</button>
+      </template>
+    </Modal>
   </section>
 </template>

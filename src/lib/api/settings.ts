@@ -28,6 +28,7 @@ export const settingsApi = {
   variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[]; synced?: boolean }>(`${s()}/startup/variables`, { variables }),
   image: (image: string) => api.put<{ image: string; label: string; synced?: boolean }>(`${s()}/startup/image`, { image }),
   reinstall: () => api.post<{ status: string; task?: string }>(`${s()}/reinstall`),
+  stopInstall: (id = currentId.value) => api.post<unknown>(`${s(id)}/install/abort`),
   network: () => api.get<Network>(`${s()}/network`),
   addPort: (b: { port?: number; note?: string; variable?: string }) => api.post<Allocation>(`${s()}/network/ports`, b),
   editPort: (port: string, b: { note?: string; primary?: true }) => api.patch<Allocation>(`${s()}/network/ports/${port}`, b),
