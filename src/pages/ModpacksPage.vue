@@ -6,13 +6,17 @@ import Modal from '../components/ui/Modal.vue'
 import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
 import Select from '../components/ui/Select.vue'
+import TaskPanel from '../components/ui/TaskPanel.vue'
+import TaskSteps from '../components/ui/TaskSteps.vue'
 import Check from '../shell/ui/Check.vue'
 import { current } from '../lib/app/data'
 import { compact, days } from '../lib/data'
 import { power, state } from '../lib/runtime'
-import { installSteps, installed, packVersions, searchPacks, type Pack, type PackVersion } from '../lib/modpacks'
+import { installed, packVersions, searchPacks, type Pack, type PackVersion } from '../lib/modpacks'
 import { toast } from '../lib/toast'
 import { message, titleFor } from '../lib/api/client'
+import { closeTask, startTask, useTask } from '../lib/api/tasks'
+import type { ServerTask } from '../lib/api/contract'
 import { contentApi, type PackResult } from '../lib/api/content'
 import { filesApi } from '../lib/api/server'
 
@@ -28,9 +32,8 @@ const backup = ref(true)
 const clean = ref(false)
 const eula = ref(false)
 const confirming = ref(false)
-const step = ref(-1)
-const skipped = ref<string[]>([])
-const result = ref<PackResult | null>(null)
+const sending = ref(false)
+const eulaMissed = ref(false)
 const failure = ref('')
 
 async function loadMine() {
@@ -56,8 +59,10 @@ const mine = computed(() => installed[current().id])
 const running = computed(() => state.power !== 'offline')
 const chosen = computed(() => versions.value?.find((v) => v.id === version.value))
 const options = computed(() => (versions.value ?? []).map((v) => ({ value: v.id, label: v.number, hint: [v.games[0], v.loaders.join(', '), days(v.date)].filter(Boolean).join(' · ') })))
-const installing = computed(() => step.value >= 0 && step.value < installSteps.length)
-const done = computed(() => step.value >= installSteps.length)
+const { task, busy, other, lost } = useTask(['modpack'], finished)
+const installing = computed(() => sending.value || busy.value)
+const result = computed(() => (task.value?.state === 'done' ? (task.value.result as PackResult | null) : null))
+const skipped = computed(() => (result.value?.skippedFiles ?? []).map((f) => f.split('/').pop()!.replace(/\.jar$/, '')))
 
 let token = 0
 async function search() {
@@ -68,7 +73,7 @@ async function search() {
   packs.value = r.packs
   live.value = r.live
   searching.value = false
-  if (!pick.value && r.packs[0]) choose(r.packs[0])
+  if (!pick.value && r.packs[0]) choose(r.packs[0], true)
 }
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(query, () => {
@@ -77,12 +82,12 @@ watch(query, () => {
 })
 search()
 
-async function choose(p: Pack) {
-  if (installing.value) return
+async function choose(p: Pack, auto = false) {
+  if (installing.value && !auto) return
   pick.value = p
   versions.value = null
   version.value = undefined
-  step.value = -1
+  if (!auto) closeTask()
   const list = await packVersions(p)
   if (pick.value?.id !== p.id) return
   versions.value = list
@@ -93,33 +98,30 @@ async function run() {
   const p = pick.value!
   const v = chosen.value!
   const id = current().id
-  skipped.value = []
-  result.value = null
+  sending.value = true
+  eulaMissed.value = false
   failure.value = ''
-  step.value = backup.value ? 0 : 1
-  const timer = setInterval(() => {
-    if (step.value < 2) step.value++
-  }, 900)
+  const steps = ['pack', ...(backup.value ? ['backup'] : []), ...(clean.value ? ['files'] : []), 'download', 'configs']
   try {
     const r = await contentApi.modpack(id, { source: 'modrinth', projectId: p.id, versionId: v.id, backupFirst: backup.value, clean: clean.value })
-    clearInterval(timer)
-    step.value = 3
-    result.value = r
-    skipped.value = r.skippedFiles.map((f) => f.split('/').pop()!.replace(/\.jar$/, ''))
-    step.value = 4
-    step.value = 5
-    let eulaOk = true
-    await filesApi.write(id, 'eula.txt', 'eula=true\n').catch(() => (eulaOk = false))
-    if (!eulaOk) r.warnings.push('eula.txt could not be written. Accept the EULA when the server asks.')
-    step.value = installSteps.length
-    await loadMine()
-    toast({ title: `${p.name} installed`, body: r.failed.length ? `${r.failed.length} files failed. See the summary.` : 'Start the server to play' }, r.failed.length ? 5200 : 3600)
+    if (r.task) startTask(id, r.task, { kind: 'modpack', subject: p.name, steps })
   } catch (e) {
-    clearInterval(timer)
-    step.value = -1
     failure.value = message(e)
     toast({ title: titleFor(e, `Could not install ${p.name}`), body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    sending.value = false
   }
+}
+
+async function finished(t: ServerTask, id: string) {
+  if (t.state === 'failed') {
+    toast({ title: `${t.subject} was not installed`, body: t.error ?? undefined, tone: 'bad' }, 5200)
+    return
+  }
+  await filesApi.write(id, 'eula.txt', 'eula=true\n').catch(() => (eulaMissed.value = true))
+  await loadMine()
+  const missed = (t.result as PackResult | null)?.failed.length ?? 0
+  toast({ title: `${t.subject} installed`, body: missed ? `${missed} files failed. See the summary.` : 'Start the server to play' }, missed ? 5200 : 3600)
 }
 
 function install() {
@@ -145,6 +147,7 @@ async function update() {
 <template>
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
     <div class="flex min-w-0 flex-col gap-4">
+      <TaskPanel :task="pick ? null : task" :other="other" :lost="lost" />
       <Panel v-if="mine" flush>
         <template #head>
           <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">Installed modpack</h2>
@@ -211,29 +214,22 @@ async function update() {
     <div class="lg:sticky lg:top-[72px] lg:h-max">
       <Panel v-if="pick" flush>
         <template #head>
-          <h2 class="truncate text-[13.5px] font-semibold tracking-[-0.01em]">{{ mine?.pack.id === pick.id ? 'Update' : 'Install' }} {{ pick.name }}</h2>
+          <h2 class="truncate text-[13.5px] font-semibold tracking-[-0.01em]">{{ task ? task.subject : `${mine?.pack.id === pick.id ? 'Update' : 'Install'} ${pick.name}` }}</h2>
         </template>
 
-        <div v-if="step >= 0" class="px-4 py-3.5">
-          <ol class="grid gap-2.5">
-            <li v-for="(s, i) in installSteps" :key="s" class="flex items-center gap-2.5 text-[13px]" :class="i > step ? 'text-ink-3' : ''">
-              <Ico v-if="i < step || done" name="check" class="text-[14px] text-good" />
-              <span v-else-if="i === step" class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-              <span v-else class="grid size-3.5 place-items-center"><span class="size-1.5 rounded-full bg-line" /></span>
-              <span>{{ s }}</span>
-            </li>
-          </ol>
-          <template v-if="done">
-            <p class="mt-4 text-[13px] font-medium">{{ pick.name }} is installed.</p>
-            <p v-if="result" class="num mt-1 text-[12.5px] leading-[19px] text-ink-2">{{ result.installed }} files installed{{ result.overrides ? `, ${result.overrides} config files copied` : '' }}{{ result.software ? `. Now running ${result.software} ${result.version ?? ''}`.trimEnd() : '' }}.</p>
+        <div v-if="task" class="px-4 py-3.5">
+          <TaskSteps :task="task" :lost="lost" />
+          <template v-if="result">
+            <p class="num mt-3 text-[12.5px] leading-[19px] text-ink-2">{{ result.installed }} files installed{{ result.overrides ? `, ${result.overrides} config files copied` : '' }}{{ result.software ? `. Now running ${result.software} ${result.version ?? ''}`.trimEnd() : '' }}.</p>
             <p v-if="skipped.length" class="mt-1 text-[12.5px] leading-[19px] text-ink-2">Skipped {{ skipped.length }} mods that only run on players' computers: {{ skipped.slice(0, 8).join(', ') }}{{ skipped.length > 8 ? ` and ${skipped.length - 8} more` : '' }}.</p>
-            <template v-if="result?.failed.length">
+            <template v-if="result.failed.length">
               <p class="mt-2 flex items-start gap-2 text-[12.5px] leading-[19px]"><Ico name="warning" class="mt-0.5 shrink-0 text-[14px] text-bad" />{{ result.failed.length }} file{{ result.failed.length === 1 ? '' : 's' }} could not be downloaded:</p>
               <ul class="mt-1 grid gap-0.5 pl-6 font-mono text-[12px] text-ink-2">
                 <li v-for="f in result.failed.slice(0, 6)" :key="f.path" class="truncate" :title="f.error">{{ f.path }}</li>
               </ul>
             </template>
-            <p v-for="w in result?.warnings ?? []" :key="w" class="mt-2 flex items-start gap-2 text-[12.5px] leading-[19px]"><Ico name="warning" class="mt-0.5 shrink-0 text-[14px] text-warn" />{{ w }}</p>
+            <p v-for="w in result.warnings" :key="w" class="mt-2 flex items-start gap-2 text-[12.5px] leading-[19px]"><Ico name="warning" class="mt-0.5 shrink-0 text-[14px] text-warn" />{{ w }}</p>
+            <p v-if="eulaMissed" class="mt-2 flex items-start gap-2 text-[12.5px] leading-[19px]"><Ico name="warning" class="mt-0.5 shrink-0 text-[14px] text-warn" />eula.txt could not be written. Accept the EULA when the server asks.</p>
           </template>
         </div>
 
@@ -246,28 +242,28 @@ async function update() {
             <p v-if="chosen" class="mt-1.5 text-[12.5px] text-ink-2">Minecraft {{ chosen.games[0] }} on {{ chosen.loaders.join(', ') || 'its own loader' }}</p>
           </div>
           <Check v-model="backup" label="Back up first" hint="A locked backup you can restore in one click" />
-          <Check v-model="clean" label="Clean install" hint="Removes old mods and configs first. Worlds are kept" />
+          <Check v-model="clean" label="Clean install" hint="Moves old mods to the trash first. Worlds are kept" />
           <Check v-model="eula">I agree to the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener" class="underline underline-offset-2">Minecraft EULA</a></Check>
         </div>
 
         <div class="flex items-center gap-2 border-t border-line px-4 py-3">
-          <template v-if="done">
-            <a v-if="pick.source === 'Modrinth'" class="btn btn-quiet" :href="`https://modrinth.com/modpack/${pick.id}`" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Modrinth</a>
-            <button class="btn btn-primary ml-auto" @click="step = -1">Done</button>
+          <template v-if="task && task.state !== 'running'">
+            <a v-if="result?.item" class="btn btn-quiet" :href="`https://modrinth.com/modpack/${result.item.projectId}`" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Modrinth</a>
+            <button class="btn btn-primary ml-auto" @click="closeTask">Done</button>
           </template>
           <template v-else-if="running && !installing">
             <span class="min-w-0 flex-1 text-[12.5px] text-ink-2">Stop the server to install</span>
             <button class="btn btn-quiet" :disabled="state.power === 'stopping'" @click="stop"><Ico name="stop" class="text-[14px]" />{{ state.power === 'stopping' ? 'Stopping…' : 'Stop server' }}</button>
           </template>
           <template v-else>
-            <span class="min-w-0 flex-1 text-[12.5px] text-ink-2">{{ installing ? 'This takes a few minutes' : !eula ? 'Accept the EULA to continue' : '' }}</span>
+            <span class="min-w-0 flex-1 text-[12.5px] text-ink-2">{{ installing ? '' : !eula ? 'Accept the EULA to continue' : '' }}</span>
             <button class="btn btn-primary" :disabled="installing || !eula || !chosen" @click="confirming = true"><Ico name="download" class="text-[14px]" />{{ installing ? 'Installing…' : 'Install' }}</button>
           </template>
         </div>
       </Panel>
     </div>
 
-    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and configs are removed first, then the pack and its loader are installed. Your worlds stay.' : 'The pack, its mods and its loader are added on top of what is there. Your worlds stay.'" @close="confirming = false">
+    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and the files of the last pack go to the trash first, then the pack and its loader are installed. Your worlds stay.' : 'The pack, its mods and its loader are added on top of what is there. Your worlds stay.'" @close="confirming = false">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="confirming = false">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" @click="install"><Ico name="download" class="text-[14px]" />Install</button>

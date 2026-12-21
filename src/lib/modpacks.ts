@@ -59,5 +59,3 @@ export function packVersions(p: Pack): Promise<PackVersion[]> {
   }
   return cache.get(p.id)!
 }
-
-export const installSteps = ['Back up the server', 'Download the pack', 'Download mods', 'Install the loader', 'Copy configs', 'Accept the EULA']

@@ -7,6 +7,8 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Ico from '../components/Ico.vue'
 import LoaderIcon from '../components/ui/LoaderIcon.vue'
 import Panel from '../components/ui/Panel.vue'
+import TaskPanel from '../components/ui/TaskPanel.vue'
+import TaskSteps from '../components/ui/TaskSteps.vue'
 import Toggle from '../components/ui/Toggle.vue'
 import Select from '../components/ui/Select.vue'
 import { software } from '../lib/data'
@@ -15,7 +17,8 @@ import { toast } from '../lib/toast'
 import { current as server } from '../lib/app/data'
 import { message, titleFor } from '../lib/api/client'
 import { contentApi } from '../lib/api/content'
-import { backupsApi } from '../lib/api/server'
+import { closeTask, startTask, taskTitle, useTask } from '../lib/api/tasks'
+import { power, state } from '../lib/runtime'
 
 const startId = software.some((s) => s.id === server().loader) ? server().loader : 'paper'
 const current = ref({ id: startId, version: '', build: '' })
@@ -25,7 +28,12 @@ const build = ref('')
 const backup = ref(true)
 const keep = ref(true)
 const eula = ref(true)
-const step = ref(-1)
+const sending = ref(false)
+const { task, busy, other, lost } = useTask(['version'], (t) => {
+  toast({ title: taskTitle(t), body: t.error ?? 'You can start it now.', tone: t.state === 'done' ? 'good' : 'bad' }, 5200)
+  loadLiveVersions()
+})
+const running = computed(() => state.power !== 'offline')
 const showAll = ref(false)
 
 const live = reactive<Record<string, string[] | 'error' | undefined>>({})
@@ -102,26 +110,20 @@ const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: t
 const downgrade = computed(() => sel.value.kind === cur.value.kind && cmp(version.value, current.value.version) < 0)
 const outdated = computed(() => !!current.value.version && cmp(latestOf(current.value.id) ?? '', current.value.version) > 0)
 
-const steps = computed(() => [backup.value ? 'Backing up the server' : null, `Downloading ${sel.value.name} ${version.value}`, 'Swapping the server jar', 'Starting up'].filter(Boolean) as string[])
-
 const switching = computed(() => pick.value !== current.value.id)
 
 async function run() {
   const id = server().id
-  const target = { id: pick.value, version: version.value, build: build.value }
-  step.value = 0
+  const name = `${sel.value.name} ${version.value}`
+  const steps = [...(backup.value ? ['backup'] : []), 'switch', 'install']
+  sending.value = true
   try {
-    if (backup.value) await backupsApi.create(id, `Before ${sel.value.name} ${target.version}`, true)
-    step.value = backup.value ? 1 : 0
-    await contentApi.setVersion(id, target.version, chosen.value ? target.build : undefined)
-    step.value = steps.value.length - 1
-    current.value = target
-    step.value = steps.value.length
-    toast({ title: `Switching to ${sel.value.name} ${target.version}`, body: 'The server is reinstalling with the new version. Watch the console for progress.' })
-    setTimeout(() => (step.value = -1), 1400)
+    const r = await contentApi.setVersion(id, version.value, chosen.value ? build.value : undefined, backup.value)
+    if (r.task) startTask(id, r.task, { kind: 'version', subject: name, steps })
   } catch (e) {
-    step.value = -1
-    toast({ title: titleFor(e, `Could not switch to ${sel.value.name} ${target.version}`), body: message(e), tone: 'bad' }, 5200)
+    toast({ title: titleFor(e, `Could not switch to ${name}`), body: message(e), tone: 'bad' }, 5200)
+  } finally {
+    sending.value = false
   }
 }
 
@@ -131,6 +133,7 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
 
 <template>
   <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+    <TaskPanel v-if="other" class="xl:col-span-2" :task="null" :other="other" />
     <Panel title="Server software" flush>
       <template #actions>
         <span class="num flex items-center gap-2 pr-2 text-[12.5px] text-ink-3">
@@ -201,17 +204,7 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
         <h2 class="text-[13.5px] font-semibold tracking-[-0.01em]">{{ pick === current.id ? `Change ${sel.name} version` : `Switch to ${sel.name}` }}</h2>
       </template>
 
-      <div v-if="step >= 0" class="p-5">
-        <div class="text-[13px] font-medium">{{ step >= steps.length ? `Now running ${sel.name} ${version}` : `Switching to ${sel.name} ${version}` }}</div>
-        <ol class="mt-4 space-y-3">
-          <li v-for="(s, i) in steps" :key="s" class="flex items-center gap-3 text-[13px]" :class="i > step ? 'text-ink-3' : 'text-ink'">
-            <span v-if="i < step" class="grid size-5 place-items-center rounded-full bg-good text-white"><Ico name="check" class="text-[12px]" /></span>
-            <span v-else-if="i === step" class="size-5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-            <span v-else class="size-5 rounded-full shadow-[inset_0_0_0_1.5px_var(--color-edge)]" />
-            {{ s }}
-          </li>
-        </ol>
-      </div>
+      <div v-if="task" class="p-4"><TaskSteps :task="task" :lost="lost" /></div>
 
       <template v-else>
         <div class="divide-y divide-line">
@@ -299,11 +292,20 @@ const groupNote = { Plugins: 'Runs plugins', Mods: 'Runs mods', Vanilla: 'No add
         </div>
       </template>
 
-      <template v-if="step < 0" #foot>
-        <span class="pl-2 text-[12px] text-ink-3">{{ switching ? 'Switching software is not in the panel yet' : same ? 'Already running this' : !supported ? 'The panel can not list versions for this software' : 'Takes about a minute' }}</span>
-        <button class="btn btn-primary ml-auto h-8" :disabled="same || !eula || !version || switching || !known" @click="run">
-          <Ico name="swap" class="text-[14px]" />{{ pick === current.id ? 'Change' : 'Switch' }} to {{ sel.name }} {{ version }}
-        </button>
+      <template v-if="task && task.state !== 'running'" #foot>
+        <button class="btn btn-quiet ml-auto h-8" @click="closeTask">Close</button>
+      </template>
+      <template v-else-if="!task" #foot>
+        <template v-if="running && !busy">
+          <span class="min-w-0 flex-1 pl-2 text-[12px] text-ink-2">Stop the server to change its version</span>
+          <button class="btn btn-quiet h-8" :disabled="state.power === 'stopping'" @click="power('stop')"><Ico name="stop" class="text-[14px]" />{{ state.power === 'stopping' ? 'Stopping…' : 'Stop server' }}</button>
+        </template>
+        <template v-else>
+          <span class="pl-2 text-[12px] text-ink-2">{{ switching ? 'Switching software is not in the panel yet' : same ? 'Already running this' : !supported ? 'The panel can not list versions for this software' : '' }}</span>
+          <button class="btn btn-primary ml-auto h-8" :disabled="same || !eula || !version || switching || !known || busy || sending" @click="run">
+            <Ico name="swap" class="text-[14px]" />{{ pick === current.id ? 'Change' : 'Switch' }} to {{ sel.name }} {{ version }}
+          </button>
+        </template>
       </template>
     </Panel>
   </div>
