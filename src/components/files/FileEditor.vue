@@ -216,7 +216,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       </p>
       <div class="raised relative min-h-0 flex-1 overflow-hidden">
         <Transition name="blur-in" mode="out-in">
-          <div v-if="!doc" :key="'bin' + active" class="grid h-full place-items-center p-8">
+          <p v-if="!doc && !isBinary(active)" key="opening" class="flex h-full items-center justify-center gap-2.5 text-[13px]" role="status"><span class="size-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Opening {{ activeName }}</p>
+          <div v-else-if="!doc" :key="'bin' + active" class="grid h-full place-items-center p-8">
             <div class="w-full max-w-[340px] text-center">
               <Ico name="archive" class="mx-auto text-[26px] text-ink-2" />
               <div class="mt-3 break-all font-mono text-[13.5px] font-medium">{{ activeName }}</div>

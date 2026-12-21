@@ -16,6 +16,13 @@ export function deskOf(server: string): Desk {
   return (desks[server] ??= { tabs: [], active: '', path: [] })
 }
 
+export function openLater(server: string, path: string) {
+  const desk = deskOf(server)
+  if (!desk.tabs.includes(path)) desk.tabs.push(path)
+  desk.active = path
+  desk.path = path.split('/').slice(0, -1)
+}
+
 export const isDirty = (d: Doc | undefined) => !!d && d.text !== d.original
 
 export const isPlainText = (content: string) => !content.includes('\0') && !content.includes('\uFFFD')

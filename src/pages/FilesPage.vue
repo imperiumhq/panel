@@ -15,7 +15,7 @@ import Modal from '../components/ui/Modal.vue'
 import Select from '../components/ui/Select.vue'
 import { currentId } from '../lib/app/data'
 import { ago, size } from '../lib/data'
-import { deskOf, docOf, forgetPath, isDirty, movePath, unsavedUnder } from '../lib/docs'
+import { closeDoc, deskOf, docOf, forgetPath, isDirty, movePath, unsavedUnder } from '../lib/docs'
 import { useGrow } from '../lib/grow'
 import { hasBit, isArchive, isBinary, joined, modeOk, modeText, moveProblem, nameOf, nameProblem, parentOf, partsOf, sorted, topNames, what, who, withBit, type Sending, type SortKey } from '../lib/paths'
 import { toast } from '../lib/toast'
@@ -118,7 +118,7 @@ async function openFile(full: string) {
     const ok = await lf.readFile(server, full)
     if (opening.value !== full) return
     opening.value = ''
-    if (!ok && !docOf(server, full)) return
+    if (!ok && !docOf(server, full)) return closeDoc(server, full)
   }
   if (!desk.tabs.includes(full)) desk.tabs.push(full)
   active.value = full
