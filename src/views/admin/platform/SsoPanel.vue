@@ -158,12 +158,12 @@ const ago = (t: string | null) => (t ? new Date(t).toLocaleString('en-GB', { dat
             </div>
           </Row>
         </template>
-        <Row label="Allowed email domains" hint="Only these can sign in this way. Leave empty to trust any verified email."><Field :error="err('allowedDomains')"><input v-model="cur.allowed" class="field h-9 w-full font-mono text-[12.5px]" placeholder="example.com, example.org" spellcheck="false" /></Field></Row>
+        <Row label="Allowed email domains" hint="Only these can sign in this way. Leave empty to let any verified email make an account. Accounts that exist already are only linked on domains listed here."><Field :error="err('allowedDomains')"><input v-model="cur.allowed" class="field h-9 w-full font-mono text-[12.5px]" placeholder="example.com, example.org" spellcheck="false" /></Field></Row>
         <Row label="Require it for" hint="People on these domains can’t use a password or other buttons. Admins always can, so you can’t lock yourself out."><Field :error="err('requireFor')"><input v-model="cur.require" class="field h-9 w-full font-mono text-[12.5px]" placeholder="example.com" spellcheck="false" /></Field></Row>
         <Row label="Role for new people" hint="Accounts made on first sign-in get this admin role."><Field :error="err('defaultRole')"><Select v-model="cur.defaultRole" class="h-9 w-full" :options="roleOpts" /></Field></Row>
       </div>
       <template #foot>
-        <span class="pl-2 text-[12px] text-ink-2">Existing accounts are linked by their verified email.</span>
+        <span class="min-w-0 flex-1 pl-2 text-[12px] leading-[17px] text-ink-2">Admins with an account are never linked by email.</span>
         <button class="btn btn-primary ml-auto h-8" :disabled="!!busy" @click="save"><Spin v-if="busy === 'save'" />Save {{ kind.toUpperCase() }}</button>
       </template>
     </Panel>

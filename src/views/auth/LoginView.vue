@@ -36,6 +36,7 @@ const oauthErrors: Record<string, string> = {
   sso_failed: 'We could not finish signing you in. Try again.',
   sso_domain: 'Your email domain is not allowed to sign in here.',
   sso_unverified: 'Your identity provider has not verified that email address.',
+  sso_email_taken: 'An account with that email already exists and can not be linked by itself. Sign in with your password, or ask an admin.',
   sso_no_email: 'Your identity provider did not send an email address.',
   suspended: 'This account is suspended.',
 }
