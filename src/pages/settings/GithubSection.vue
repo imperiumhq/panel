@@ -200,6 +200,8 @@ const repoName = computed(() => {
   return m ? m[1] : ''
 })
 
+const tokenAgain = computed(() => !!editing.value?.token && !!repoName.value && repoName.value.toLowerCase() !== editing.value.repository.toLowerCase())
+
 async function saveLive() {
   saving.value = true
   formErr.value = ''
@@ -413,8 +415,8 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
         </div>
         <label class="block">
           <span class="mb-1.5 block text-[12.5px] text-ink-2">Access token, for private repos</span>
-          <input v-model="draft.token" type="password" class="field w-full font-mono" :placeholder="draft.hasToken ? 'Saved. Leave empty to keep it' : 'github_pat_…'" autocomplete="new-password" />
-          <span class="mt-1 block text-[12px] leading-[17px] text-ink-2">A fine-grained token with read access to contents is enough.</span>
+          <input v-model="draft.token" type="password" class="field w-full font-mono" :placeholder="tokenAgain ? 'Type the token again' : draft.hasToken ? 'Saved. Leave empty to keep it' : 'github_pat_…'" autocomplete="new-password" />
+          <span class="mt-1 block text-[12px] leading-[17px] text-ink-2">{{ tokenAgain ? 'The saved token belongs to the other repository, so enter one for this repository.' : 'A fine-grained token with read access to contents is enough.' }}</span>
         </label>
         <div>
           <div class="mb-1.5 flex items-center justify-between gap-3">
@@ -442,7 +444,7 @@ const afterText = (r: Repo) => (r.after === 'restart' ? 'then restarts' : r.afte
       </div>
       <template #foot>
         <button class="btn btn-quiet h-8" :disabled="saving" @click="dialog = false">Cancel</button>
-        <button class="btn btn-primary ml-auto h-8" :disabled="!repoName || saving" @click="save">{{ saving ? 'Saving…' : editing ? 'Save' : 'Connect' }}</button>
+        <button class="btn btn-primary ml-auto h-8" :disabled="!repoName || saving || (tokenAgain && !draft.token)" @click="save">{{ saving ? 'Saving…' : editing ? 'Save' : 'Connect' }}</button>
       </template>
     </Modal>
 
