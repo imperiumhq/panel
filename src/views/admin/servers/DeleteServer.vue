@@ -15,6 +15,7 @@ const props = defineProps<{ server: ServerDetail }>()
 const emit = defineEmits<{ close: [] }>()
 const stuck = ref('')
 const onWings = ref(false)
+const refused = ref(false)
 const busy = ref(false)
 const agreed = ref(false)
 const looked = ref(false)
@@ -38,6 +39,7 @@ async function remove(force: boolean) {
     if (e instanceof ApiError && e.code === 'locked_backups') losses.value?.look()
     else if (e instanceof ApiError && (e.status === 409 || e.status >= 500)) {
       onWings.value = e.code === 'still_on_wings'
+      refused.value = e.status === 409 && !splits.value.length
       stuck.value = message(e)
     }
     else toast({ title: `Could not delete ${name}`, body: message(e), tone: 'bad' }, 5200)
@@ -48,11 +50,11 @@ async function remove(force: boolean) {
 </script>
 
 <template>
-  <Modal v-if="stuck" :title="onWings ? 'It still runs on Wings' : 'The node did not delete it'" :body="stuck" @close="emit('close')">
+  <Modal v-if="stuck" :title="onWings ? 'It still runs on Wings' : refused ? 'It was not deleted' : 'The node did not confirm it'" :body="stuck" @close="emit('close')">
     <p v-if="onWings" class="text-[13px] leading-[20px] text-ink-2">Nothing was deleted yet. The old panel and Wings do not notice when you remove it here.</p>
-    <p v-else class="text-[13px] leading-[20px] text-ink-2">Nothing was deleted yet. You can delete it from the panel anyway. {{ server.node.name }} then deletes the files as soon as it answers. If it never comes back, the files stay on that machine.</p>
+    <p v-else class="text-[13px] leading-[20px] text-ink-2">{{ refused ? 'Nothing was deleted yet.' : `${server.node.name} may still be deleting it, so ${splits.length ? 'files of it or its splits' : 'some of its files'} can be gone already.` }} You can delete it from the panel anyway. {{ server.node.name }} then deletes the rest as soon as it answers. If it never comes back, the files stay on that machine.</p>
     <template #foot>
-      <button class="btn btn-quiet h-8" :disabled="busy" @click="emit('close')">Keep it</button>
+      <button class="btn btn-quiet h-8" :disabled="busy" @click="emit('close')">{{ onWings || refused ? 'Keep it' : 'Close' }}</button>
       <button class="btn btn-quiet ml-auto h-8" :disabled="busy" @click="remove(false)">Try again</button>
       <button class="btn h-8 !bg-bad !text-white" :disabled="busy" @click="remove(true)"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Deleting' : onWings ? 'Remove from this panel' : 'Delete anyway' }}</button>
     </template>
