@@ -93,7 +93,7 @@ const reload = () => location.reload()
         <template v-if="panelRun">
           <h3 class="text-[14px] font-medium tracking-[-0.01em]">Updating to {{ panelRun.to }}</h3>
           <p class="mb-4 mt-1 text-[13px] leading-[19px] text-ink-2">
-            {{ updates.away ? 'The panel is restarting, so it can not answer right now. This page picks up again by itself.' : panelRun.state === 'waiting' ? 'Waiting for the updater on the machine.' : 'You can leave this page open. It keeps up while the panel restarts.' }}
+            {{ updates.away ? 'The panel is restarting, so it can not answer right now. This can take up to 15 minutes. If the new version does not start, the old one comes back by itself.' : panelRun.state === 'waiting' ? 'Waiting for the updater on the machine.' : 'You can leave this page open. It keeps up while the panel restarts.' }}
           </p>
           <RunSteps :run="panelRun" />
         </template>
