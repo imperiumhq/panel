@@ -39,7 +39,7 @@ async function remove(force: boolean) {
     if (e instanceof ApiError && e.code === 'locked_backups') losses.value?.look()
     else if (e instanceof ApiError && (e.status === 409 || e.status >= 500)) {
       onWings.value = e.code === 'still_on_wings'
-      refused.value = e.status === 409 && !splits.value.length
+      refused.value = e.code === 'node_offline' || (e.status === 409 && !splits.value.length)
       stuck.value = message(e)
     }
     else toast({ title: `Could not delete ${name}`, body: message(e), tone: 'bad' }, 5200)
