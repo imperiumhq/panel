@@ -35,7 +35,7 @@ const rows = computed(() => [
   { k: 'Extras', v: extras.value, step: 5 },
 ])
 
-type Task = { label: string; detail?: string; run: (ctx: { id: string }) => Promise<void> }
+type Task = { label: string; detail?: string; run: (ctx: { id: string; slow: boolean }) => Promise<void> }
 const stopped = { stop: false }
 const soft = (title: string, p: Promise<unknown>) => p.then(() => {}).catch((e) => toast({ title, body: message(e), tone: 'bad' }, 6000))
 const tasks = computed<Task[]>(() => {
@@ -44,15 +44,18 @@ const tasks = computed<Task[]>(() => {
       label: `Reserving room on ${node.value.name}`,
       detail: `${draft.memory} GB, ${cores(draft.cpu)}`,
       run: async (ctx) => {
+        const { icon } = draft
+        const folder = draft.folder.trim()
         ctx.id = (await createServer(draft, !!g.value.eula && draft.eula)).id
-        if (draft.icon && !demo.on) await soft('Could not save the picture', api.patch(`/servers/${ctx.id}/settings`, { icon: draft.icon }))
-        if (draft.folder.trim()) await soft('Could not put it in the folder', api.put(`/servers/${ctx.id}/place`, { folder: draft.folder.trim(), tags: [], pinned: false }))
+        if (icon && !demo.on) await soft('Could not save the picture', api.patch(`/servers/${ctx.id}/settings`, { icon }))
+        if (folder) await soft('Could not put it in the folder', api.put(`/servers/${ctx.id}/place`, { folder, tags: [], pinned: false }))
       },
     },
     {
       label: `Installing ${sw.value?.name ?? gameLabel(g.value)}`,
       run: async (ctx) => {
-        if (!(await waitInstalled(ctx.id, stopped))) toast({ title: 'Still installing', body: 'It keeps going on the node. Watch it in the console.', tone: 'info' })
+        ctx.slow = !(await waitInstalled(ctx.id, stopped))
+        if (ctx.slow && !stopped.stop) toast({ title: 'Still installing', body: 'It keeps going on the node. Watch it in the console.', tone: 'info' })
       },
     },
   ]
@@ -60,31 +63,41 @@ const tasks = computed<Task[]>(() => {
 
 async function run() {
   at.value = 0
-  const ctx = { id: '' }
+  const ctx = { id: '', slow: false }
   const list = tasks.value
+  const name = draft.name.trim()
+  const open = () => {
+    resetDraft()
+    pickServer(ctx.id)
+    openServer()
+  }
   try {
     for (let i = 0; i < list.length && !stopped.stop; i++) {
       at.value = i
       await list[i]!.run(ctx)
     }
   } catch (e) {
-    toast({ title: ctx.id ? 'Setup stopped' : 'Could not create the server', body: message(e), tone: 'bad' }, 7000)
+    if (!stopped.stop || !ctx.id) toast({ title: ctx.id ? `${name} is not ready` : 'Could not create the server', body: message(e), tone: 'bad' }, 7000)
     if (!ctx.id) {
       at.value = -1
       draft.phase = 'edit'
       return
     }
+    await loadServers().catch(() => {})
+    if (!stopped.stop) open()
+    return
   }
-  if (stopped.stop) return
+  if (stopped.stop) {
+    if (at.value === 0) resetDraft()
+    return void loadServers().catch(() => {})
+  }
   at.value = list.length
   draft.phase = 'done'
   await loadServers().catch(() => {})
+  if (stopped.stop) return
   land = setTimeout(() => {
-    const name = draft.name.trim()
-    toast({ title: `${name} is ready`, body: draft.start ? 'It is starting now.' : 'Start it from the overview.' })
-    resetDraft()
-    pickServer(ctx.id)
-    openServer()
+    if (!ctx.slow) toast({ title: `${name} is ready`, body: draft.start ? 'It is starting now.' : 'Start it from the overview.' })
+    open()
   }, 900)
 }
 
@@ -99,6 +112,7 @@ watch(
 onBeforeUnmount(() => {
   stopped.stop = true
   clearTimeout(land)
+  if (draft.phase !== 'edit' && at.value > 0) resetDraft()
 })
 
 </script>
