@@ -51,10 +51,12 @@ export async function signInAs(u: AdminUser) {
   if (await attempt(`Could not sign in as ${u.name}`, () => api.post<Me>(at(u.id, '/sign-in-as')))) startActing()
 }
 
+export const wingsOf = (u: AdminUser) => api.get<{ onWings?: string[] }>(at(u.id)).then((r) => r.onWings ?? [], () => [] as string[])
+
 export async function removeUser(u: AdminUser, servers: { to: number } | 'delete' | null) {
   if (servers !== 'delete') return dropUser(u, servers?.to)
-  const ok = await attempt(`Could not delete ${u.name}`, () => api.del<void>(at(u.id), { deleteServers: true }).then(() => true))
-  if (ok && canAdmin('admin.servers.read')) await loadServers().catch(() => {})
+  const ok = await attempt(`Could not delete ${u.name}`, () => api.del<unknown>(at(u.id), { deleteServers: true }).then(() => true))
+  if (canAdmin('admin.servers.read')) await loadServers().catch(() => {})
   return !!ok
 }
 
