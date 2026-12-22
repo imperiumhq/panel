@@ -53,5 +53,5 @@ export function fmtUptime(s: number) {
 const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium', hour12: false })
 
 export function fmtClock(t: number) {
-  return clock.format(t)
+  return t ? clock.format(t) : '--:--:--'
 }

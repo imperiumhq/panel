@@ -11,6 +11,7 @@ let retry: ReturnType<typeof setTimeout> | undefined
 let tries = 0
 let lineId = 1_000_000
 let replay = false
+let old = false
 let dropped: (id: string) => void = () => {}
 let known: () => number | null = () => null
 
@@ -21,8 +22,8 @@ const lastNet = { rx: 0, tx: 0 }
 
 const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 
-function push(level: Level, text: string) {
-  logs.value.push({ id: lineId++, t: Date.now(), level, text })
+function push(level: Level, text: string, t = Date.now()) {
+  logs.value.push({ id: lineId++, t, level, text })
   if (logs.value.length > 400) logs.value.splice(0, logs.value.length - 400)
 }
 
@@ -72,7 +73,7 @@ function onMessage(ev: MessageEvent) {
         replay = false
         logs.value = []
       }
-      for (const line of String(first ?? '').replace(ansi, '').split(/\r?\n/)) if (line) push(levelOf(line), line)
+      for (const line of String(first ?? '').replace(ansi, '').split(/\r?\n/)) if (line) push(levelOf(line), line, typeof a[1] === 'number' ? a[1] : old ? 0 : undefined)
       break
     case 'status':
       state.power = toPower(first)
@@ -80,6 +81,7 @@ function onMessage(ev: MessageEvent) {
       if (first === 'crashed') push('ERROR', '[Imperium] The server stopped unexpectedly.')
       break
     case 'stats':
+      old = false
       onStats(first)
       break
     case 'daemon error':
@@ -118,6 +120,7 @@ async function open(id: string) {
   ws.onopen = () => {
     tries = 0
     replay = true
+    old = true
     ws.send(JSON.stringify({ event: 'auth', args: [t.token] }))
     ws.send(JSON.stringify({ event: 'send logs', args: [] }))
     ws.send(JSON.stringify({ event: 'send stats', args: [] }))
