@@ -37,7 +37,7 @@ function save() {
     <template #art><Ico name="mail" class="mb-5 text-[26px] text-accent" /></template>
     <button class="btn btn-primary h-10 w-full justify-center" @click="go('forgot')">Send me a new link</button>
   </AuthShell>
-  <AuthShell v-else-if="!done" title="Choose a new password" sub="This signs you out on every device.">
+  <AuthShell v-else-if="!done" title="Choose a new password" sub="This signs you out on every other device.">
     <form class="grid gap-4" @submit.prevent="save">
       <Field label="New password"><Password v-model="pass" placeholder="At least 10 characters" autocomplete="new-password" /></Field>
       <Strength :value="pass" />

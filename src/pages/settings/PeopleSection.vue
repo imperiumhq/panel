@@ -312,7 +312,7 @@ function seen(u: SubUser) {
         <section v-if="permGroups.length % 2" class="hidden px-4 py-3.5 md:block">
           <div class="flex items-center gap-2 text-[13px] font-semibold tracking-[-0.01em]"><Ico name="info" class="text-[14px] text-ink-3" />Good to know</div>
           <ul class="mt-2 space-y-1.5 text-[12.5px] leading-[18px] text-ink-2">
-            <li>Only you can delete the server or change who has access.</li>
+            <li>Only you can delete the server. With rights under People they can change who has access.</li>
             <li>Changes apply the next time they load a page.</li>
             <li>Every action is written to Activity with their name.</li>
           </ul>

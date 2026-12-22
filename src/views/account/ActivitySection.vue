@@ -66,6 +66,5 @@ const count = (k: string) => events.filter((e) => e.kind === k).length
         <p v-if="!days.length" class="py-8 text-center text-[13px] text-ink-3">Nothing here yet.</p>
       </section>
     </Loaded>
-    <p class="mt-3 px-0.5 text-[12.5px] text-ink-3">We keep 90 days of activity.</p>
   </div>
 </template>
