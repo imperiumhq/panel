@@ -92,7 +92,13 @@ export const removeFiles = (server: string, p: string[], names: string[]) => att
 
 export const makeFolder = (server: string, p: string[], name: string) => attempt(server, p, () => filesApi.folder(server, dirPath(p), name), `Could not make ${name}`)
 
-export const makeFile = (server: string, p: string[], name: string) => attempt(server, p, () => filesApi.write(server, `${p.length ? dirPath(p) : ''}/${name}`, ''), `Could not make ${name}`)
+async function writeNew(server: string, p: string[], name: string) {
+  const there = await filesApi.list(server, dirPath(p))
+  if (there.items.some((f) => f.name === name)) throw new ApiError(409, 'exists', `There is already something called ${name} in this folder. Nothing was changed.`)
+  await filesApi.write(server, `${p.length ? dirPath(p) : ''}/${name}`, '')
+}
+
+export const makeFile = (server: string, p: string[], name: string) => attempt(server, p, () => writeNew(server, p, name), `Could not make ${name}`)
 
 export const renameFile = (server: string, p: string[], from: string, to: string) => attempt(server, p, () => filesApi.rename(server, dirPath(p), [{ from, to }]), `Could not rename ${from}`)
 
