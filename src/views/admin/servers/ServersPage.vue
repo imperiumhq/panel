@@ -80,13 +80,13 @@ const may = { power: canAdmin('admin.servers.power'), edit: canAdmin('admin.serv
 const picks = Object.values(may).some(Boolean)
 
 const doing = ref<{ what: string; done: number; of: number } | null>(null)
-async function many(list: AdminServer[], what: string, work: (s: AdminServer) => Promise<unknown>, title: (n: number) => string, body?: string) {
+async function many(list: AdminServer[], what: string, work: (s: AdminServer) => Promise<unknown>, title: (n: number) => string, body?: string | (() => string)) {
   if (doing.value || !list.length) return
   doing.value = { what, done: 0, of: list.length }
   const r = await eachOf(list, work, (done) => doing.value && (doing.value.done = done))
   doing.value = null
   clear()
-  tellMany(r, title, body)
+  tellMany(r, title, typeof body === 'function' ? body() : body)
 }
 const count = (list: AdminServer[]) => (n: number) => (n === 1 && list.length === 1 ? list[0]!.name : `${n} ${n === 1 ? 'server' : 'servers'}`)
 
@@ -94,7 +94,18 @@ const suspending = ref<AdminServer[] | null>(null)
 function suspend(reason: string) {
   const list = suspending.value ?? []
   suspending.value = null
-  return many(list, 'Suspending', (s) => serversApi.suspend(s.id, true, reason).then(() => (s.status = 'suspended')), (n) => `Suspended ${count(list)(n)}`, 'Nobody can start them. Files are kept.')
+  let away = 0
+  return many(
+    list,
+    'Suspending',
+    (s) =>
+      serversApi.suspend(s.id, true, reason).then((r) => {
+        s.status = 'suspended'
+        if (r.synced === false) away++
+      }),
+    (n) => `Suspended ${count(list)(n)}`,
+    () => (away ? `${away === 1 ? 'The node of one does' : `The nodes of ${away} do`} not answer, so ${away === 1 ? 'it keeps' : 'they keep'} running until the node is back. Files are kept.` : 'Nobody can start them. Files are kept.'),
+  )
 }
 const unsuspend = (list: AdminServer[]) => many(list, 'Lifting', (s) => serversApi.suspend(s.id, false).then(() => (s.status = 'unknown')), (n) => `Unsuspended ${count(list)(n)}`)
 
@@ -281,7 +292,7 @@ const cols = `${picks ? '28px ' : ''}minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.
         <button class="btn btn-primary ml-auto h-8" @click="power(powering.signal, powering.list)">{{ verb[powering.signal].label }}</button>
       </template>
     </Modal>
-    <Modal v-if="reinstalling" :title="reinstalling.length === 1 ? `Reinstall ${reinstalling[0]!.name}?` : `Reinstall ${reinstalling.length} servers?`" :body="`${reinstalling.length === 1 ? 'Its' : 'Their'} template's install script runs again. A server that is on is left alone, stop it first. Files stay, but the script can replace the ones it downloads.`" @close="reinstalling = null">
+    <Modal v-if="reinstalling" :title="reinstalling.length === 1 ? `Reinstall ${reinstalling[0]!.name}?` : `Reinstall ${reinstalling.length} servers?`" :body="`${reinstalling.length === 1 ? 'Its' : 'Their'} template's install script runs again. ${reinstalling.length === 1 ? 'If it is on, it stops' : 'Servers that are on stop'} first. Files stay, but the script can replace the ones it downloads.`" @close="reinstalling = null">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="reinstalling = null">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" @click="reinstall"><Ico name="wrench" class="text-[14px]" />Reinstall</button>

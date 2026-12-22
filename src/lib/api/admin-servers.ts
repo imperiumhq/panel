@@ -48,7 +48,7 @@ export const serversApi = {
   people: (q: string) => api.get<{ people: Person[] }>('/admin/servers/options', { people: q }).then((r) => r.people),
   power: (id: string, signal: Signal) => api.post<{ state: string | null }>(at(id, '/power'), { signal }),
   suspend: (id: string, suspended: boolean, reason?: string) => api.post<ApiServer>(at(id, '/suspend'), { suspended, reason }),
-  reinstall: (id: string) => api.post<{ task: string }>(at(id, '/reinstall')),
+  reinstall: (id: string) => api.post<{ task: string }>(at(id, '/reinstall'), { stop: true }),
   installed: (id: string) => api.post<{ status: null }>(at(id, '/installed')),
   send: (id: string) => api.post<Sent>(at(id, '/sync')),
   losses: async (ids: string[]) => {
