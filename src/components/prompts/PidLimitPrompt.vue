@@ -17,7 +17,7 @@ function open() {
 
 function start() {
   done()
-  power('start')
+  power('start', id)
 }
 </script>
 

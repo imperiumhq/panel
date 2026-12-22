@@ -77,8 +77,8 @@ export function close() {
   }
 }
 
-export function done() {
-  prompt.open = null
+export function done(server = currentId.value) {
+  if (server === currentId.value) prompt.open = null
 }
 
 const seen = new WeakSet<object>()

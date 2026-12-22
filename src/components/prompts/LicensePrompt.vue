@@ -18,11 +18,12 @@ const busy = ref(false)
 async function save() {
   if (!ok.value || busy.value) return
   busy.value = true
+  const id = currentId.value
   try {
-    const r = await promptsApi.setSecret(currentId.value, 'cfx_license', key.value)
-    done()
+    const r = await promptsApi.setSecret(id, 'cfx_license', key.value)
+    done(id)
     toast({ title: 'License key saved', body: `Saved${r.variable ? ` to ${r.variable} in startup` : ''}. Restarting now.` })
-    power('restart')
+    power('restart', id)
   } catch (e) {
     toast({ title: titleFor(e, 'Could not save the license key'), body: message(e), tone: 'bad' }, 5200)
   } finally {

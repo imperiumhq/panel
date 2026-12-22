@@ -31,9 +31,9 @@ async function save() {
     const pickd = javaImage(list, java.value)
     if (!pickd) throw new ApiError(422, 'no_image', `This server's template has no Java ${java.value} image. An admin can add one to the template.`)
     await promptsApi.setImage(id, pickd.image)
-    done()
+    done(id)
     toast({ title: `Switched to Java ${java.value}`, body: 'Starting with the new image' })
-    power('start')
+    power('start', id)
   } catch (e) {
     toast({ title: titleFor(e, `Could not switch to Java ${java.value}`), body: message(e), tone: 'bad' }, 5200)
   } finally {

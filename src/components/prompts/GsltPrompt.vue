@@ -19,12 +19,12 @@ const app = computed(() => (current().game === 'gmod' ? 4000 : 730))
 async function save() {
   if (!ok.value || busy.value) return
   busy.value = true
+  const id = current().id
   try {
-    const id = current().id
     const r = token.value ? await promptsApi.setSecret(id, 'gslt', token.value) : await promptsApi.clearSecret(id, 'gslt').catch((e) => (e?.status === 404 ? undefined : Promise.reject(e)))
-    done()
+    done(id)
     toast({ title: token.value ? 'Login token saved' : 'Login token cleared', body: token.value ? `Saved${r?.variable ? ` to ${r.variable}` : ''}. Restarting now.` : 'The server restarts without one and stays hidden from the browser.' })
-    power('restart')
+    power('restart', id)
   } catch (e) {
     toast({ title: titleFor(e, 'Could not save the login token'), body: message(e), tone: 'bad' }, 5200)
   } finally {

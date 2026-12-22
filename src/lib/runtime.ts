@@ -30,7 +30,7 @@ export const uptime = ref(0)
 export const totals = reactive({ rx: 0, tx: 0 })
 export const current = computed(() => samples.value.at(-1) ?? { t: 0, cpu: 0, mem: 0, players: 0, rx: 0, tx: 0 })
 
-export const power = (action: PowerAction) => powerServer(currentId.value, action)
+export const power = (action: PowerAction, id = currentId.value) => powerServer(id, action)
 export const send = (raw: string) => sendLine(currentId.value, raw)
 
 watch(currentId, () => {
