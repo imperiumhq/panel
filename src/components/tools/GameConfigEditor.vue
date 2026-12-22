@@ -14,15 +14,16 @@ import { can, errorText, loadSecrets, secretOf, setSecret } from '../../lib/api/
 import { filesApi } from '../../lib/api/server'
 import { currentId } from '../../lib/app/data'
 import { isMissing } from '../../lib/api/files'
+import { readToChange } from '../../lib/text-file'
 
 const cfgPath = `/${gmodConfig.file}`
 const lineRe = (k: string) => new RegExp(`^\\s*${k}\\s+.*$`, 'm')
 const unquote = (v: string) => v.trim().replace(/^"(.*)"$/, '$1')
 const asLine = (f: ConfigField, v: string | number | boolean) => `${f.key} ${f.type === 'bool' ? (v ? 1 : 0) : f.type === 'int' || f.type === 'float' ? v : `"${String(v).replace(/"/g, '')}"`}`
 const server = currentId.value
-async function readCfg() {
+async function readCfg(change = false) {
   try {
-    return (await filesApi.read(server, cfgPath)).content
+    return change ? await readToChange(server, cfgPath) : (await filesApi.read(server, cfgPath)).content
   } catch (e) {
     if (isMissing(e)) return ''
     throw e
@@ -81,7 +82,7 @@ async function saveLive() {
     if (rcon) await setSecret('rcon_password', String(draft[rcon.key]), server)
     const rest = list.filter((f) => f.key !== 'rcon_password')
     if (rest.length) {
-      let text = await readCfg()
+      let text = await readCfg(true)
       for (const f of rest) {
         const line = asLine(f, draft[f.key]!)
         text = lineRe(f.key).test(text) ? text.replace(lineRe(f.key), () => line) : `${text.replace(/\n?$/, '\n')}${line}\n`

@@ -21,6 +21,7 @@ import { deskOf } from '../lib/docs'
 import { go } from '../lib/nav'
 import { nameProblem, topNames } from '../lib/paths'
 import { power, state } from '../lib/runtime'
+import { readToChange } from '../lib/text-file'
 import { toast } from '../lib/toast'
 import { worldsFrom, type World } from '../lib/worlds'
 
@@ -35,9 +36,9 @@ const error = ref('')
 const off = computed(() => state.power === 'offline')
 const mayWrite = computed(() => can('files.write'))
 
-async function props() {
+async function props(change = false) {
   try {
-    return (await filesApi.read(server, FILE)).content
+    return change ? await readToChange(server, FILE) : (await filesApi.read(server, FILE)).content
   } catch (e) {
     if (isMissing(e)) return ''
     throw e
@@ -74,7 +75,7 @@ async function activate(name: string, nextSeed?: string) {
   if (busy.value) return false
   busy.value = name
   try {
-    let text = setProp(await props(), 'level-name', name)
+    let text = setProp(await props(true), 'level-name', name)
     if (nextSeed !== undefined) text = setProp(text, 'level-seed', nextSeed)
     await filesApi.write(server, FILE, text.replace(/^\n/, ''))
     await load()

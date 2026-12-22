@@ -20,6 +20,7 @@ import { deskOf, openLater } from '../../lib/docs'
 import { useGrow } from '../../lib/grow'
 import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
+import { readToChange } from '../../lib/text-file'
 import { resourcesFrom, setStart, startsWith } from '../../lib/worlds'
 
 const server = currentId.value
@@ -33,9 +34,9 @@ const error = ref('')
 const query = ref('')
 const busy = ref('')
 
-async function readCfg() {
+async function readCfg(change = false) {
   try {
-    return (await filesApi.read(server, CFG)).content
+    return change ? await readToChange(server, CFG) : (await filesApi.read(server, CFG)).content
   } catch (e) {
     if (isMissing(e)) return null
     throw e
@@ -70,7 +71,7 @@ async function flip(r: Res, v: boolean) {
   if (busy.value) return
   busy.value = r.name
   try {
-    const now = await readCfg()
+    const now = await readCfg(true)
     if (now === null) throw new Error('missing')
     const next = setStart(now, r.name, v)
     await filesApi.write(server, CFG, next)

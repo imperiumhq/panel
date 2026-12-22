@@ -7,6 +7,7 @@ import Select from '../../components/ui/Select.vue'
 import { current } from '../../lib/app/data'
 import { ago, size } from '../../lib/data'
 import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
+import { readToChange } from '../../lib/text-file'
 import { toast } from '../../lib/toast'
 import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings'
 import { currentId } from '../../lib/app/data'
@@ -88,7 +89,7 @@ async function saveMotd() {
   if (savingMotd.value) return
   savingMotd.value = true
   try {
-    const { content } = await filesApi.read(server, '/server.properties')
+    const content = await readToChange(server, '/server.properties')
     const line = `motd=${toProperty(motd.value)}`
     const next = /^motd=.*$/m.test(content) ? content.replace(/^motd=.*$/m, () => line) : `${content.replace(/\n?$/, '\n')}${line}\n`
     await filesApi.write(server, '/server.properties', next)
