@@ -1,4 +1,5 @@
 import { FrameFonts, frameFonts } from './fonts'
+import { readBoot, srcdoc } from './srcdoc'
 import { limits, PROTOCOL, readFrameMessage, type FrameMode, type HostMessage, type Init, type Method, type RenderContext, type Tokens, type WireError } from './sdk/protocol'
 
 export type Channel = { emit(name: string, data: unknown): void; tokens(t: Tokens): void | Promise<void> }
@@ -27,36 +28,6 @@ const rand = () => {
   return btoa(String.fromCharCode(...b)).replace(/[+/=]/g, '')
 }
 
-const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-const escScript = (s: string) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')
-const safeCss = (s: string) => s.replace(/[<>{};\\]/g, '')
-
-function tokenCss(t: Tokens) {
-  const out = Object.entries(t.colors).map(([k, v]) => `--imp-${k}:${safeCss(v)}`)
-  out.push(`--imp-r-ctl:${t.radius.control}px`, `--imp-r-card:${t.radius.card}px`, `--imp-r-inner:${t.radius.inner}px`, `--imp-r-sm:${t.radius.small}px`)
-  out.push(`--imp-font:${safeCss(t.font.sans)}`, `--imp-mono:${safeCss(t.font.mono)}`)
-  return out.join(';')
-}
-
-export function srcdoc(o: { code: string; nonce: string; hello: string; origin: string; assetBase: string; imageBase: string; tokens: Tokens; fonts?: boolean }) {
-  const csp = [
-    "default-src 'none'",
-    `script-src 'nonce-${o.nonce}'`,
-    "style-src 'unsafe-inline'",
-    `img-src data: blob: ${o.assetBase} ${o.imageBase}`,
-    `font-src data: ${o.assetBase}`,
-    `media-src data: blob: ${o.assetBase}`,
-    "connect-src 'none'",
-    "form-action 'none'",
-    "base-uri 'none'",
-    "frame-src 'none'",
-    "worker-src 'none'",
-    "object-src 'none'",
-  ].join('; ')
-  const boot = JSON.stringify({ nonce: o.hello, origin: o.origin }).replace(/</g, '\\u003c')
-  return `<!doctype html><html data-mode="${o.tokens.mode}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escAttr(csp)}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width"><style>:root{${tokenCss(o.tokens)};color-scheme:${o.tokens.mode}}html,body{margin:0;background:transparent;overscroll-behavior:none}body{font:400 13.5px/1.5 var(--imp-font);color:var(--imp-ink);-webkit-font-smoothing:antialiased}#root{display:flow-root}</style><script nonce="${o.nonce}">window.__imp=${boot};${o.fonts ? frameFonts : ''}</script></head><body><div id="root"></div><script type="module" nonce="${o.nonce}">${escScript(o.code)}</script></body></html>`
-}
-
 type Wait = { resolve: () => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
 
 const plain = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
@@ -64,6 +35,7 @@ const plain = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(
 export class Bridge implements Channel {
   readonly frame: HTMLIFrameElement
   private port: MessagePort | null = null
+  private own: MessagePort | null = null
   private hello = rand()
   private seq = 0
   private inflight = 0
@@ -100,7 +72,7 @@ export class Bridge implements Channel {
       return this.fail(e instanceof Error ? e.message : 'Could not load the plugin code.')
     }
     if (this.dead) return
-    this.frame.srcdoc = srcdoc({ code, nonce: rand(), hello: this.hello, origin: location.origin, assetBase: this.o.assetBase, imageBase: this.o.imageBase, tokens: this.o.tokens(), fonts: !!this.fonts })
+    this.frame.srcdoc = srcdoc({ code, nonce: rand(), hello: this.hello, origin: location.origin, assetBase: this.o.assetBase, imageBase: this.o.imageBase, tokens: this.o.tokens(), fonts: this.fonts ? frameFonts : undefined })
     this.readyTimer = setTimeout(() => this.fail('It did not start in time.'), limits.readyTimeout)
   }
 
@@ -111,6 +83,8 @@ export class Bridge implements Channel {
     this.fonts?.stop()
     this.port?.close()
     this.port = null
+    this.own?.close()
+    this.own = null
     for (const w of this.waits.values()) {
       clearTimeout(w.timer)
       w.reject(new Error('The plugin was closed.'))
@@ -156,18 +130,27 @@ export class Bridge implements Channel {
   }
 
   private onWindow = async (e: MessageEvent) => {
-    if (this.port || this.greeted || this.dead || !this.frame.contentWindow || e.source !== this.frame.contentWindow) return
+    if (this.dead) return
+    const state = readBoot(e.data, this.hello)
+    if (state === 'gone') return this.fail('It tried to leave its page.')
+    if (this.port || this.greeted || !this.frame.contentWindow || e.source !== this.frame.contentWindow) return
+    if (state === 'boot') {
+      this.own ??= e.ports[0] ?? null
+      return
+    }
+    const own = this.own
+    if (!own) return
     const m = readFrameMessage(e.data)
     if (!m || m.t !== 'hello' || m.nonce !== this.hello) return
     this.greeted = true
     const tokens = this.o.tokens()
     await this.fonts?.use(tokens)
-    if (this.dead || !this.frame.contentWindow) return
+    if (this.dead) return
     const ch = new MessageChannel()
     this.port = ch.port1
     this.port.onmessage = this.onPort
     const init: HostMessage = { imp: PROTOCOL, t: 'init', plugin: this.o.plugin, mode: this.o.mode, target: this.o.target, context: this.o.context, tokens: this.o.tokens() }
-    this.frame.contentWindow.postMessage(plain(init), '*', [ch.port2])
+    own.postMessage(plain(init), [ch.port2])
   }
 
   private onPort = (e: MessageEvent) => {
