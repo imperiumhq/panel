@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { currentId, folders, guest, pickServer, playerTrail, serverById, servers, type AppServer } from '../app/data'
+import { gameOf, softwareOf } from '../app/games'
 import { go, root, setOpener } from '../app/route'
 import { limits, state, type PowerAction } from '../runtime'
 import { toast } from '../toast'
@@ -26,7 +27,7 @@ function toApp(c: ServerCard, was?: AppServer): AppServer {
     game: c.game,
     loader: c.software,
     icon: c.icon ?? undefined,
-    version: [cap(c.software), c.version].filter(Boolean).join(' '),
+    version: [softwareOf(gameOf(c.game), c.software)?.name ?? cap(c.software), c.version === 'public' ? '' : c.version].filter(Boolean).join(' '),
     address: c.address,
     node: c.node,
     power: c.status === 'installing' ? 'installing' : c.power === 'crashed' ? 'offline' : c.power,
