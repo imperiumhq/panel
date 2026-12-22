@@ -3,7 +3,7 @@ import Rows from '../components/skel/Rows.vue'
 import Loaded from '../components/skel/Loaded.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Ico from '../components/Ico.vue'
-import Head from '../components/ui/Head.vue'
+import PlayerFace from '../components/ui/PlayerFace.vue'
 import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
 import Toggle from '../components/ui/Toggle.vue'
@@ -265,7 +265,7 @@ async function say() {
       <TransitionGroup name="row" tag="div" class="relative divide-y divide-line">
         <div v-for="p in shown" :key="p.name" class="group grid items-center px-4 py-2.5 text-[13px] grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_150px_110px_44px]">
           <span class="flex min-w-0 items-center gap-3">
-            <Head :name="p.name" :size="30" :class="p.banned && 'opacity-40'" />
+            <PlayerFace :name="p.name" :size="30" :class="p.banned && 'opacity-40'" />
             <span class="min-w-0">
               <span class="flex items-center gap-1.5 font-medium">
                 <span class="truncate">{{ p.name }}</span>
@@ -347,7 +347,7 @@ async function say() {
 
     <Modal v-if="banning" :title="`Ban ${banning.name}?`" :body="isOnline(banning) ? 'They are online now and will be kicked straight away.' : 'They won\'t be able to join until the ban ends.'" @close="banning = null">
       <div class="flex items-center gap-3 rounded-[var(--r-inner)] px-3 py-2.5 shadow-[0_0_0_1px_var(--color-line)]">
-        <Head :name="banning.name" :size="32" />
+        <PlayerFace :name="banning.name" :size="32" />
         <span class="min-w-0 flex-1">
           <span class="block text-[13px] font-medium">{{ banning.name }}</span>
           <span class="num block text-[12px] text-ink-2">{{ banning.hours }}h played · joined {{ days(banning.first) }}</span>

@@ -4,6 +4,7 @@ import DotMatrix from './DotMatrix.vue'
 import Ring from './Ring.vue'
 import Spark from './Spark.vue'
 import TickMeter from './TickMeter.vue'
+import PlayerFace from './ui/PlayerFace.vue'
 import Bone from './skel/Bone.vue'
 import Line from './skel/Line.vue'
 import Loaded from './skel/Loaded.vue'
@@ -28,8 +29,6 @@ const memTop = computed(() => limits.memGiB || Math.max(1, Math.ceil(memPeak.val
 const diskTop = computed(() => limits.diskGiB || Math.max(1, Math.ceil(state.diskGiB * 1.25)))
 const gib = (n: number) => +n.toFixed(1)
 
-const heads = ['#6b4f3a', '#e0b07a', '#3b6fd8', '#7a9a3c', '#c2543d', '#5b3f8c', '#2f8f83', '#d99a2b']
-const headColor = (name: string) => heads[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % heads.length]
 </script>
 
 <template>
@@ -228,7 +227,7 @@ const headColor = (name: string) => heads[[...name].reduce((a, c) => a + c.charC
           </div>
           <div class="mt-3 flex flex-wrap gap-1.5">
             <span v-for="p in state.online" :key="p" class="group relative">
-              <span class="block size-7 rounded-[var(--r-sm)] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" :style="{ background: `linear-gradient(${headColor(p)} 0 38%, #e7b88a 38% 100%)` }" />
+              <PlayerFace :name="p" :size="28" class="block" />
               <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] bg-ink px-2 py-1 text-[11.5px] text-ground opacity-0 transition-opacity group-hover:opacity-100">{{ p }}</span>
             </span>
             <span v-if="!state.online.length" class="text-[12.5px] text-ink-2">{{ !live() ? 'The server is not running.' : health.players === null ? 'The game did not say who is online.' : health.players ? 'The game does not share names.' : 'Nobody is online.' }}</span>

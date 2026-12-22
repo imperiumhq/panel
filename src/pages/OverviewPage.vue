@@ -6,7 +6,7 @@ import PerformancePanel from '../components/PerformancePanel.vue'
 import UsageRail from '../components/UsageRail.vue'
 import Rows from '../components/skel/Rows.vue'
 import Loaded from '../components/skel/Loaded.vue'
-import Head from '../components/ui/Head.vue'
+import PlayerFace from '../components/ui/PlayerFace.vue'
 import Logo from '../components/ui/Logo.vue'
 import Panel from '../components/ui/Panel.vue'
 import SlotOutlet from '../components/plugins/SlotOutlet.vue'
@@ -165,7 +165,7 @@ const crashes = ref(false)
           <p v-else-if="!recent.length" class="px-4 py-3.5 text-[13px] text-ink-2">Nothing has happened on this server yet.</p>
           <div v-else class="divide-y divide-line">
             <button v-for="a in recent" :key="a.id" class="flex h-11 w-full items-center gap-3 px-4 text-left text-[13px] hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]" @click="open('Activity')">
-              <Head v-if="a.player" :name="a.who" :size="20" />
+              <PlayerFace v-if="a.player" :name="a.who" :size="20" />
               <span v-else-if="a.who === 'System'" class="grid size-5 shrink-0 place-items-center"><Logo :size="18" /></span>
               <span v-else class="grid size-5 shrink-0 place-items-center rounded-full well-fill text-[8.5px] font-semibold text-ink-2">{{ initials(a.who) }}</span>
               <span class="min-w-0 flex-1 truncate">

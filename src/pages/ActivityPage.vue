@@ -4,7 +4,7 @@ import Loaded from '../components/skel/Loaded.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Ico, { type IconRole } from '../components/Ico.vue'
 import Empty from '../components/ui/Empty.vue'
-import Head from '../components/ui/Head.vue'
+import PlayerFace from '../components/ui/PlayerFace.vue'
 import Logo from '../components/ui/Logo.vue'
 import Panel from '../components/ui/Panel.vue'
 import Seg from '../components/ui/Seg.vue'
@@ -141,7 +141,7 @@ const counts = computed(() => ({
             <span class="num font-mono text-[12px] text-ink-3">{{ time(a) }}</span>
             <Ico :name="icons[a.kind]" class="text-[15px] text-ink-3" />
             <span class="flex min-w-0 items-center gap-2.5">
-              <Head v-if="a.player" :name="a.who" :size="22" />
+              <PlayerFace v-if="a.player" :name="a.who" :size="22" />
               <span v-else-if="a.who === 'System'" class="grid size-[22px] shrink-0 place-items-center"><Logo :size="20" /></span>
               <span v-else class="grid size-[22px] shrink-0 place-items-center rounded-full well-fill text-[9.5px] font-semibold text-ink-2">{{ initials(a.who) }}</span>
               <span class="min-w-0 truncate">

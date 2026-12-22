@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Modal from '../components/ui/Modal.vue'
 import { addPlace, loadMap, loadPlayers, meta, stateFor } from '../lib/api/players'
 import Ico from '../components/Ico.vue'
-import Head from '../components/ui/Head.vue'
+import PlayerFace from '../components/ui/PlayerFace.vue'
 import Panel from '../components/ui/Panel.vue'
 import Pix from '../components/ui/Pix.vue'
 import Seg from '../components/ui/Seg.vue'
@@ -150,7 +150,7 @@ onBeforeUnmount(() => clearInterval(timer))
               :title="p.name"
               @click="choose(p)"
             >
-              <Head v-if="!isRust" :name="p.name" :size="picked === p.id ? 22 : 18" class="head" :class="picked === p.id && 'head-on'" />
+              <PlayerFace v-if="!isRust" :name="p.name" :size="picked === p.id ? 22 : 18" class="head" :class="picked === p.id && 'head-on'" />
               <span v-else class="dot" :class="[picked === p.id && 'dot-on', p.health === 0 && 'dot-dead', p.admin && 'dot-admin']" />
               <span v-if="names || picked === p.id" class="tag absolute left-full ml-1.5 whitespace-nowrap rounded-[5px] px-1.5 py-px text-[11px] font-medium" :class="picked === p.id && 'tag-on'">{{ p.name }}</span>
             </button>
@@ -195,7 +195,7 @@ onBeforeUnmount(() => clearInterval(timer))
             :class="picked === p.id ? 'bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)]' : 'hover:bg-[color-mix(in_srgb,var(--color-ink)_2.5%,transparent)]'"
             @click="choose(p, true)"
           >
-            <Head v-if="!isRust" :name="p.name" :size="24" />
+            <PlayerFace v-if="!isRust" :name="p.name" :size="24" />
             <Pix v-else :seed="p.name" :size="24" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{{ p.name }}</span>
