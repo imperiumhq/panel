@@ -9,6 +9,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { go } from '../../../lib/app/route'
 import { adminApi, canAdmin, deleteNode, enrolToken, run, type ApiNodeDetail } from '../../../lib/api/admin'
+import { hostsTiedTo } from '../../../lib/api/admin-infra'
 import { nodeOf } from '../../../lib/admin/data'
 import { commandWarning } from '../../../lib/admin/node-connection'
 import { toast } from '../../../lib/toast'
@@ -45,6 +46,11 @@ async function reset() {
 }
 
 const removing = ref(false)
+const tied = ref('')
+async function askRemove() {
+  tied.value = await hostsTiedTo({ node: props.node.id })
+  removing.value = true
+}
 const losing = ref('')
 async function remove(force = false) {
   const { id, name } = props.node
@@ -101,7 +107,7 @@ async function remove(force = false) {
             </div>
           </div>
           <button v-if="node.servers" class="btn btn-quiet justify-self-start" @click="go(`admin/nodes/${node.id}/servers`)">See its servers</button>
-          <button v-else-if="canAdmin('admin.nodes.delete')" class="btn btn-quiet justify-self-start text-bad" @click="removing = true">Remove node</button>
+          <button v-else-if="canAdmin('admin.nodes.delete')" class="btn btn-quiet justify-self-start text-bad" @click="askRemove">Remove node</button>
         </section>
       </div>
     </Panel>
@@ -112,7 +118,7 @@ async function remove(force = false) {
         <button class="btn btn-primary ml-auto h-8" @click="reset">Make a token</button>
       </template>
     </Modal>
-    <TypeConfirm v-if="removing" :title="`Remove ${node.name}?`" body="The panel stops talking to it and forgets its ports. Uninstall the daemon on the machine afterwards." :word="node.name" action="Remove node" @close="removing = false" @confirm="remove()" />
+    <TypeConfirm v-if="removing" :title="`Remove ${node.name}?`" :body="`The panel stops talking to it and forgets its ports. Uninstall the daemon on the machine afterwards.${tied ? ` ${tied}` : ''}`" :word="node.name" action="Remove node" @close="removing = false" @confirm="remove()" />
     <TypeConfirm v-if="losing" :title="`Lose backups with ${node.name}?`" :body="losing" :word="node.name" action="Remove node anyway" @close="losing = ''" @confirm="remove(true)" />
   </div>
 </template>

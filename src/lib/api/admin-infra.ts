@@ -57,6 +57,13 @@ export const infraApi = {
   testStorage: (id: string) => api.post<StorageTest>(`/admin/backup-destinations/${enc(id)}/test`),
 }
 
+export async function hostsTiedTo(where: { node: string } | { location: string }) {
+  const all = await infraApi.dbHosts().catch(() => [])
+  const names = all.filter((h) => ('node' in where ? h.nodeId === where.node : h.locationId === where.location)).map((h) => h.name)
+  if (!names.length) return ''
+  return `${names.join(', ')} ${names.length === 1 ? 'is a database host' : 'are database hosts'} for it only. Give ${names.length === 1 ? 'it' : 'them'} another place first, or servers on every node can get databases there.`
+}
+
 export function useLoad<T>(read: () => Promise<T>) {
   const data = shallowRef<T | null>(null)
   const error = ref('')

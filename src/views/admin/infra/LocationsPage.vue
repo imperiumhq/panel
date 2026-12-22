@@ -13,7 +13,7 @@ import SkelTable from '../../../shell/admin/ui/SkelTable.vue'
 import RemoveDialog from './RemoveDialog.vue'
 import { toast } from '../../../lib/toast'
 import { canAdmin, errorFor, loadLocations, run, type ApiLocation } from '../../../lib/api/admin'
-import { infraApi, useLoad } from '../../../lib/api/admin-infra'
+import { hostsTiedTo, infraApi, useLoad } from '../../../lib/api/admin-infra'
 
 const cols = 'minmax(0,1.4fr) 140px minmax(0,1.2fr) 90px 32px'
 const { data: list, error, load } = useLoad(infraApi.locations)
@@ -45,11 +45,16 @@ async function save() {
   again()
 }
 const removing = ref<ApiLocation | null>(null)
+const tied = ref('')
+async function askRemove(l: ApiLocation) {
+  tied.value = l.nodes ? '' : await hostsTiedTo({ location: l.id })
+  removing.value = l
+}
 const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`
 const menu = (l: ApiLocation): MenuItem[] => [
   ...(canAdmin('admin.nodes.edit') ? [{ label: 'Edit', icon: 'edit', run: () => open(l) } as MenuItem] : []),
   { sep: true, label: '' },
-  ...(canAdmin('admin.nodes.delete') ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => (removing.value = l) } as MenuItem] : []),
+  ...(canAdmin('admin.nodes.delete') ? [{ label: 'Remove', icon: 'trash', danger: true, run: () => void askRemove(l) } as MenuItem] : []),
 ]
 </script>
 
@@ -93,7 +98,7 @@ const menu = (l: ApiLocation): MenuItem[] => [
     <RemoveDialog
       v-if="removing"
       :title="`Remove ${removing.name}?`"
-      :body="removing.nodes ? `${nodes(removing.nodes)} ${removing.nodes === 1 ? 'is' : 'are'} in it. Put ${removing.nodes === 1 ? 'it' : 'them'} in another location first.` : 'No node is in it. People can not pick it any more.'"
+      :body="removing.nodes ? `${nodes(removing.nodes)} ${removing.nodes === 1 ? 'is' : 'are'} in it. Put ${removing.nodes === 1 ? 'it' : 'them'} in another location first.` : `No node is in it. People can not pick it any more.${tied ? ` ${tied}` : ''}`"
       :work="() => infraApi.removeLocation(removing!.id)"
       @close="removing = null"
       @done="(toast({ title: `Removed ${removing.name}`, tone: 'info' }), (removing = null), again())"
