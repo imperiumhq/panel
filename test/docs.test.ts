@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { isReactive } from 'vue'
 import { closeDoc, deskOf, docOf, forgetAll, forgetPath, forNode, isDirty, keepMine, movePath, putDoc, takeTheirs, unsavedOn, wroteDoc } from '../src/lib/docs.ts'
 
 beforeEach(forgetAll)
@@ -116,4 +117,10 @@ test('windows line endings survive an edit', () => {
   assert.equal(forNode(d, 'one\n2\n'), 'one\r\n2\r\n')
   const plain = putDoc('a', 'x', 'one\ntwo\r\n')
   assert.equal(forNode(plain, plain.text), 'one\ntwo\n')
+})
+
+test('a desk that was just made is the one the page watches', () => {
+  const first = deskOf('fresh')
+  assert.equal(isReactive(first), true)
+  assert.equal(first, deskOf('fresh'))
 })

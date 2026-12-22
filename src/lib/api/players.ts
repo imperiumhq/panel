@@ -58,7 +58,10 @@ type LiveState = AdminState & { places: (Place & { world?: string })[] }
 const store = reactive<Record<string, LiveState>>({})
 export const meta = reactive<Record<string, Meta>>({})
 
-const metaOf = (id: string) => (meta[id] ??= { reachable: true, loaded: false, error: '', lastSeen: {}, banned: {}, provider: null })
+const metaOf = (id: string) => {
+  meta[id] ??= { reachable: true, loaded: false, error: '', lastSeen: {}, banned: {}, provider: null }
+  return meta[id]!
+}
 
 export const inputsFor = (st: AdminState, action: ActionId): ActionField[] => meta[serverFor(st)]?.provider?.actions.find((a) => a.id === action)?.inputs ?? []
 const ms = (t: string | null) => (t ? new Date(t).getTime() : 0)

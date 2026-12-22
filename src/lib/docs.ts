@@ -13,7 +13,8 @@ const nameOf = (path: string) => path.split('/').at(-1)!
 export const docOf = (server: string, path: string): Doc | undefined => docs[keyOf(server, path)]
 
 export function deskOf(server: string): Desk {
-  return (desks[server] ??= { tabs: [], active: '', path: [] })
+  desks[server] ??= { tabs: [], active: '', path: [] }
+  return desks[server]!
 }
 
 export function openLater(server: string, path: string) {

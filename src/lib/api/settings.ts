@@ -269,7 +269,8 @@ export const secretOf = (key: SecretKey) => secretCache[currentId.value]?.find((
 
 export async function setSecret(key: SecretKey, value: string, id = currentId.value) {
   const r = await settingsFor(id).setSecret(key, value)
-  const list = (secretCache[id] ??= [])
+  secretCache[id] ??= []
+  const list = secretCache[id]!
   const i = list.findIndex((x) => x.key === key)
   const row = { ...(list[i] ?? { label: r.label, updatedAt: null }), ...r, updatedAt: new Date().toISOString() }
   if (i >= 0) list.splice(i, 1, row)
