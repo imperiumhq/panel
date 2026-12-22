@@ -235,7 +235,7 @@ async function update() {
             <p v-if="chosen" class="mt-1.5 text-[12.5px] text-ink-2">Minecraft {{ chosen.games[0] }} on {{ chosen.loaders.join(', ') || 'its own loader' }}</p>
           </div>
           <Check v-if="limits.backups" v-model="backup" label="Back up first" hint="A locked backup you can go back to" />
-          <Check v-model="clean" label="Clean install" hint="Moves old mods to the trash first. Worlds are kept" />
+          <Check v-model="clean" label="Clean install" hint="Clears old mods first and leaves your worlds alone" />
           <Check v-model="eula">I agree to the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener" class="underline underline-offset-2">Minecraft EULA</a></Check>
         </div>
 
@@ -256,7 +256,7 @@ async function update() {
       </Panel>
     </div>
 
-    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and the files of the last pack go to the trash first, then the pack and its loader are installed. Your worlds stay.' : 'The pack, its mods and its loader are added on top of what is there. Your worlds stay.'" @close="confirming = false">
+    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and the files of the last pack go to the trash first, or are deleted for good if the node is short on space. Then the pack and its loader are installed. If the pack brings a world with the name of yours, make a backup first.' : 'The pack, its mods and its loader are added on top of what is there. If the pack brings a world with the name of yours, make a backup first.'" @close="confirming = false">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="confirming = false">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" @click="install"><Ico name="download" class="text-[14px]" />Install</button>
