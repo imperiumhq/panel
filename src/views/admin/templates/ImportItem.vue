@@ -81,7 +81,7 @@ watch(
           <template v-else>
             <p class="border-t border-line px-4 py-3 text-[13px] leading-[19px]">This is what changes in {{ item.match.name }}.{{ item.match.servers ? ` ${count(item.match.servers, 'server')} ${item.match.servers === 1 ? 'uses' : 'use'} it.` : '' }}{{ item.match.mine === null ? ' Tick what you want to keep as it is.' : item.match.mine.length ? ' What you changed yourself is kept, unless you untick it.' : '' }}</p>
             <div class="border-t border-line"><Changes v-model:keep="item.keep" :changes="item.match.changes" :mine="item.match.mine" choose /></div>
-            <Lost class="border-t border-line px-4 py-3" :changes="item.match.changes" :servers="item.match.servers" :keep="item.keep" :mine="item.match.mine" />
+            <Lost class="border-t border-line px-4 py-3" :values="item.match.lost" :keep="item.keep" :mine="item.match.mine" />
             <div v-if="starts && item.match.servers" class="border-t border-line px-4 py-3"><Check v-model="item.apply" label="Also change the start command and image of servers that still use the old ones" /></div>
           </template>
         </template>

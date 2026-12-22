@@ -122,7 +122,7 @@ async function install() {
                 <p v-else-if="s.comparing" class="flex items-center gap-2 text-[13px]"><Spin />Comparing</p>
                 <template v-else-if="match">
                   <p class="text-[13px] leading-[19px]">{{ match.changes.length ? 'You see what changes on this page. Its name, game and servers stay.' : 'They are the same. The template then hears about new versions from the store.' }}{{ match.servers ? ` ${count(match.servers, 'server')} ${match.servers === 1 ? 'uses' : 'use'} it.` : '' }}</p>
-                  <Lost :changes="match.changes" :servers="match.servers" :keep="f.keep" :mine="match.mine" />
+                  <Lost :values="match.lost" :keep="f.keep" :mine="match.mine" />
                   <Check v-if="starts && match.servers" v-model="f.apply" label="Also change the start command and image of servers that still use the old ones" />
                 </template>
               </template>

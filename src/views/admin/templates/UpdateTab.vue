@@ -77,7 +77,7 @@ async function skip() {
     </div>
     <Changes v-model:keep="keep" :changes="up.match.changes" :mine="up.match.mine" :choose="can" />
     <div v-if="can" class="grid gap-3 border-t border-line px-4 py-3.5">
-      <Lost :changes="up.match.changes" :servers="up.match.servers" :keep="keep" :mine="up.match.mine" />
+      <Lost :values="up.match.lost" :keep="keep" :mine="up.match.mine" />
       <Check v-if="starts && up.match.servers" v-model="apply" label="Also change the start command and image of servers that still use the old ones" />
       <div class="flex flex-wrap items-center gap-2">
         <span class="min-w-0 flex-1 basis-[220px] text-[12.5px] leading-[18px]">{{ unsaved ? 'Save or discard your changes first.' : up.match.servers ? `${count(up.match.servers, 'server')} ${up.match.servers === 1 ? 'uses' : 'use'} this template. Nothing restarts by itself.` : 'No server uses this template yet.' }}</span>

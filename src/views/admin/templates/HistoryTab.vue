@@ -11,7 +11,7 @@ import Lost from './Lost.vue'
 import { reasonText, when } from './words'
 import { attempt, reached, templatesApi } from '../../../lib/api/admin-templates'
 import { message } from '../../../lib/api/client'
-import type { TemplateChange, TemplateVersion } from '../../../lib/api/contract'
+import type { LostValue, TemplateChange, TemplateVersion } from '../../../lib/api/contract'
 import { toast } from '../../../lib/toast'
 
 const props = defineProps<{ id: string; name: string; unsaved: boolean; servers: number; can: boolean }>()
@@ -21,6 +21,7 @@ const list = ref<TemplateVersion[] | null>(null)
 const error = ref('')
 const open = ref('')
 const changes = ref<Record<string, TemplateChange[]>>({})
+const lost = ref<Record<string, LostValue[]>>({})
 const asking = ref<TemplateVersion | null>(null)
 const apply = ref(false)
 const busy = ref(false)
@@ -39,7 +40,10 @@ async function look(v: TemplateVersion) {
   open.value = open.value === v.id ? '' : v.id
   if (!open.value || changes.value[v.id]) return
   const r = await attempt('Could not compare that version', () => templatesApi.version(props.id, v.id))
-  if (r) changes.value[v.id] = r
+  if (r) {
+    changes.value[v.id] = r.changes
+    lost.value[v.id] = r.lost
+  }
   else open.value = ''
 }
 
@@ -86,7 +90,7 @@ const startsDiffer = (v: TemplateVersion) => !!changes.value[v.id]?.some((c) => 
     </div>
 
     <Modal v-if="asking" :title="`Go back to the version of ${when(asking.at)}?`" :body="`${servers ? `${servers} ${servers === 1 ? 'server uses' : 'servers use'} ${name} and ${servers === 1 ? 'gets' : 'get'} it from the next restart. ` : ''}How the template is now is kept as a version too.`" @close="asking = null">
-      <Lost class="mb-3" :changes="changes[asking.id] ?? []" :servers="servers" />
+      <Lost class="mb-3" :values="lost[asking.id] ?? []" />
       <Check v-if="servers && startsDiffer(asking)" v-model="apply" label="Also change the start command and image" hint="For servers that still use the ones this template has now." />
       <template #foot>
         <button type="button" class="btn btn-quiet h-8" @click="asking = null">Cancel</button>

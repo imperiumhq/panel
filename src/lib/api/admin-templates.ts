@@ -4,7 +4,7 @@ import { toast } from '../toast'
 import type { FullTemplate, toBody } from '../admin/template-form'
 import { loadTemplates } from './admin'
 import { api, message, titleFor } from './client'
-import type { EggPreview, GameInfo, GameKind, StoreEggDetail, StoreEggs, StoreView, TemplateChange, TemplateMatch, TemplatePart, TemplateUpdate, TemplateVersion } from './contract'
+import type { EggPreview, GameInfo, GameKind, StoreEggDetail, StoreEggs, StoreView, LostValue, TemplateChange, TemplateMatch, TemplatePart, TemplateUpdate, TemplateVersion } from './contract'
 
 const enc = encodeURIComponent
 const t = (id: string) => `/admin/templates/${enc(id)}`
@@ -30,7 +30,7 @@ export const templatesApi = {
   compare: (template: string, egg: unknown) => api.post<TemplateMatch>('/admin/templates/compare', { template, egg }),
   import: (b: ImportBody) => api.post<Saved>('/admin/templates/import', b),
   versions: (id: string) => api.get<{ versions: TemplateVersion[] }>(`${t(id)}/versions`).then((r) => r.versions),
-  version: (id: string, v: string) => api.get<{ changes: TemplateChange[] }>(`${t(id)}/versions/${enc(v)}`).then((r) => r.changes),
+  version: (id: string, v: string) => api.get<{ changes: TemplateChange[]; lost: LostValue[] }>(`${t(id)}/versions/${enc(v)}`),
   restore: (id: string, v: string, apply: boolean) => api.post<Saved>(`${t(id)}/versions/${enc(v)}/restore`, { apply }),
   update: (id: string) => api.get<{ update: TemplateUpdate | null }>(`${t(id)}/update`).then((r) => r.update),
   takeUpdate: (id: string, b: { sha: string; keep: TemplatePart[]; apply: boolean }) => api.post<{ id: string; applied: number; queued: number }>(`${t(id)}/update`, b),
