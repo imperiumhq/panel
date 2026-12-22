@@ -7,7 +7,8 @@ import Field from '../../shell/ui/Field.vue'
 import Spin from '../../shell/ui/Spin.vue'
 import { ApiError, message } from '../../lib/api/client'
 import { absolute, pluginsApi } from '../../lib/plugins/http'
-import { act, installError, permissionInfo, verificationText } from '../../lib/plugins/admin'
+import { act, installed, installError, permissionInfo, verificationText } from '../../lib/plugins/admin'
+import { changesOf } from '../../lib/plugins/changes'
 import { reload } from '../../lib/plugins/host'
 import type { AdminPlugin } from '../../lib/plugins/admin'
 import type { InstallResult, Permission } from '../../lib/plugins/sdk/protocol'
@@ -37,6 +38,8 @@ const fromApprove = (p: AdminPlugin): InstallResult => ({
 const review = ref<InstallResult | null>(props.approve ? fromApprove(props.approve) : null)
 
 const item = computed(() => review.value?.plugin ?? null)
+const changes = ref(changesOf(undefined, { id: '' }))
+const changed = computed(() => added.value.size + changes.value.network.length + changes.value.images.length > 0)
 const noun = computed(() => ((item.value?.kind ?? props.kind) === 'theme' ? 'theme' : 'plugin'))
 const validUrl = computed(() => /^https:\/\/\S+$/.test(url.value.trim()))
 const validSig = computed(() => signature.value.length <= 4000)
@@ -78,13 +81,16 @@ async function upload() {
   error.value = ''
   refused.value = null
   const sig = signature.value.trim() || undefined
+  const before = installed.value.map((p) => ({ id: p.id, trusted: p.trusted, network: p.network, images: p.images }))
   try {
-    review.value =
+    const got =
       from.value === 'file'
         ? await pluginsApi.installFile(file.value!, sig)
         : from.value === 'link'
           ? await pluginsApi.installUrl({ url: url.value.trim(), signature: sig })
           : await pluginsApi.installUrl({ registry: registryId.value.trim(), version: registryVersion.value.trim() })
+    changes.value = changesOf(before.find((p) => p.id === got.plugin.id), got.plugin.kind === 'plugin' ? got.plugin : { id: got.plugin.id })
+    review.value = got
     await reload()
   } catch (e) {
     refused.value = e instanceof ApiError ? installError(e.code) : null
@@ -200,13 +206,14 @@ const info = (p: Permission) => permissionInfo[p]
           <span><span class="font-medium text-ink">Revoked by Imperium</span>. {{ ver.revoked }}</span>
         </p>
         <p v-if="approve && reason" class="flex items-start gap-2 text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-ink-3" />{{ reason }}</p>
-        <p v-else-if="!approve && review.update && alreadyOn" class="flex items-start gap-2 text-ink-2"><Ico name="check" class="mt-px shrink-0 text-[14px] text-good" />Now on {{ item.version }}. It asks for nothing new, so it stayed on.</p>
-        <p v-else-if="!approve && review.update" class="flex items-start gap-2 text-ink-2"><Ico name="pause" class="mt-px shrink-0 text-[14px] text-warn" />Now on {{ item.version }}. {{ added.size ? 'It asks for more than before, so it is off until you approve.' : 'It is off.' }}</p>
+        <p v-else-if="!approve && review.update && alreadyOn" class="flex items-start gap-2 text-ink-2"><Ico name="check" class="mt-px shrink-0 text-[14px] text-good" />Now on {{ item.version }}. {{ changed ? 'It stayed on. Look at what is new below.' : 'It asks for nothing new, so it stayed on.' }}</p>
+        <p v-else-if="!approve && review.update" class="flex items-start gap-2 text-ink-2"><Ico name="pause" class="mt-px shrink-0 text-[14px] text-warn" />Now on {{ item.version }}. {{ item.disabledReason || (changed ? 'It asks for more than before, so it is off until you approve.' : 'It is off.') }}</p>
+        <p v-if="changes.lostTrust" class="flex items-start gap-2 text-ink-2"><Ico name="info" class="mt-px shrink-0 text-[14px] text-ink-3" />It is no longer trusted, so it runs in its sandbox.</p>
         <p v-if="mismatch" class="flex items-start gap-2 text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" />This package is {{ item.id }}, not the plugin you meant to update. It was added as a separate {{ noun }}.</p>
       </div>
 
       <template v-if="item.kind === 'plugin'">
-        <h4 class="mt-5 text-[13px] font-medium">{{ added.size ? 'It asks for' : 'It can' }}</h4>
+        <h4 class="mt-5 text-[13px] font-medium">{{ changed ? 'It asks for' : 'It can' }}</h4>
         <ul v-if="ordered.length" class="mt-2 divide-y divide-line rounded-[var(--r-inner)] bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]">
           <li v-for="p in ordered" :key="p" class="flex items-start gap-3 px-3.5 py-2.5">
             <Ico :name="info(p).icon" class="mt-[2px] shrink-0 text-[15px]" :class="info(p).risky ? 'text-warn' : 'text-ink-3'" />
@@ -214,7 +221,7 @@ const info = (p: Permission) => permissionInfo[p]
               <div class="text-[13px] font-medium">{{ info(p).label }}</div>
               <div class="text-[12.5px] leading-[18px] text-ink-2">{{ info(p).body }}</div>
               <div v-if="p === 'network' && review.review.network.length" class="mt-1 flex flex-wrap gap-x-3 font-mono text-[12px] text-ink">
-                <span v-for="d in review.review.network" :key="d">{{ d }}</span>
+                <span v-for="d in review.review.network" :key="d">{{ d }}<span v-if="changes.network.includes(d)" class="ml-1.5 font-sans font-medium text-accent">New</span></span>
               </div>
               <div v-if="p === 'network' && hostFields.length" class="mt-1 text-[12.5px] leading-[18px] text-ink-2">Plus the host an admin fills in under {{ hostFields.join(', ') }} in its settings.</div>
             </div>
@@ -224,7 +231,7 @@ const info = (p: Permission) => permissionInfo[p]
         <p v-else class="mt-1 text-[12.5px] text-ink-2">Nothing beyond showing up in the panel.</p>
         <div v-if="review.review.images?.length" class="mt-3 text-[12.5px] leading-[18px] text-ink-2">
           <span>Shows pictures from</span>
-          <span class="ml-1 inline-flex flex-wrap gap-x-3 font-mono text-[12px] text-ink"><span v-for="d in review.review.images" :key="d">{{ d }}</span></span>
+          <span class="ml-1 inline-flex flex-wrap gap-x-3 font-mono text-[12px] text-ink"><span v-for="d in review.review.images" :key="d">{{ d }}<span v-if="changes.images.includes(d)" class="ml-1.5 font-sans font-medium text-accent">New</span></span></span>
           <span class="block">The panel fetches them, so those sites never see your visitors. The plugin writes each address, so what it knows can reach those sites that way.</span>
         </div>
         <p class="mt-3 text-[12.5px] leading-[18px] text-ink-2">Its panel code runs in a sandbox and always acts as the person using it, so it never sees more than they can.</p>
