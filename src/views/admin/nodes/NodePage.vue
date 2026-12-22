@@ -19,7 +19,7 @@ import { canAdmin, run } from '../../../lib/api/admin'
 import { nodesApi, useNode } from '../../../lib/api/admin-nodes'
 import { goWith, sub, tab } from '../../../lib/admin/nav'
 import { beat, nodeDot, nodeText } from '../../../lib/admin/ui'
-import { connectionWords, passwordWords } from '../../../lib/admin/node-connection'
+import { connectionWords, keyFixedWords, passwordWords } from '../../../lib/admin/node-connection'
 import { toast } from '../../../lib/toast'
 
 const id = sub.value
@@ -51,13 +51,14 @@ async function send() {
   await changed()
   sending.value = false
 }
+const held = computed(() => node.value?.connection?.why === 'offered' || (!!node.value?.connection?.proven && !node.value.connection.plainAllowed))
 const notes = computed<Note[]>(() => {
   const n = node.value
   if (!n) return []
   const out: Note[] = []
   if (error.value) out.push({ id: 'lost', tone: 'warn', title: 'This page is not up to date', body: `${error.value} It keeps trying.` })
   if (!n.linked) out.push({ id: 'unlinked', tone: 'warn', title: 'This node has not connected yet', body: 'Make a token and run the command on the machine. Servers on it can not start, stop or show files until then.', act: { label: 'Connect it', run: () => (current.value = 'maintenance') } })
-  else if (!n.online) out.push({ id: 'offline', tone: 'bad', title: `The panel can not reach ${n.name}`, body: `${n.offlineSince ? `Since ${new Date(n.offlineSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. ` : ''}Its servers may still be running. Check that the machine is on, that imperiumd runs on it, and that ${n.apiUrl ?? 'its address'} is open to the panel.` })
+  else if (!n.online && !held.value) out.push({ id: 'offline', tone: 'bad', title: `The panel can not reach ${n.name}`, body: `${n.offlineSince ? `Since ${new Date(n.offlineSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. ` : ''}Its servers may still be running. Check that the machine is on, that imperiumd runs on it, and that ${n.apiUrl ?? 'its address'} is open to the panel.` })
   if (n.maintenance) out.push({ id: 'maintenance', tone: 'warn', title: 'In maintenance', body: 'It gets no new servers, and owners can not start theirs. Servers that run keep running.', act: { label: 'Maintenance', run: () => (current.value = 'maintenance') } })
   if (n.online && n.containerRuntime === false) out.push({ id: 'docker', tone: 'bad', title: 'Docker is not running on it', body: 'No server on it can start until Docker is back.' })
   if (n.host?.disk && n.host.disk.totalMiB > 0 && n.host.disk.usedMiB / n.host.disk.totalMiB >= 0.9) out.push({ id: 'disk', tone: 'bad', title: 'Its disk is almost full', body: 'Servers, installs and backups fail when it is full. Delete old backups or move servers away.' })
@@ -65,6 +66,7 @@ const notes = computed<Note[]>(() => {
   const settings = { label: 'Configuration', run: () => (current.value = 'configuration') }
   const link = n.connection && connectionWords(n.connection)
   if (link && link.tone !== 'good') out.push({ id: 'connection', tone: link.tone, title: link.title, body: link.body, act: settings })
+  if (n.connection?.keyFixed) out.push({ id: 'key', tone: keyFixedWords.tone, title: keyFixedWords.title, body: keyFixedWords.body, act: settings })
   const passwords = n.sftp?.passwords ?? 'safe'
   if (passwords !== 'safe') out.push({ id: 'passwords', tone: 'warn', title: passwordWords[passwords].title, body: passwordWords[passwords].body, act: settings })
   return out
@@ -92,7 +94,7 @@ const notes = computed<Note[]>(() => {
       <template v-if="node">
         <PageHead :title="node.name" :back="{ n: 'Nodes', to: 'admin/nodes' }">
           <template #status>
-            <span class="flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium" :class="node.status === 'offline' ? 'text-bad' : 'text-ink-2'"><StateIcon :tone="nodeDot[node.status]" />{{ nodeText[node.status] }}</span>
+            <span class="flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium" :class="node.status === 'offline' ? 'text-bad' : 'text-ink-2'"><StateIcon :tone="nodeDot[node.status]" />{{ node.connection?.why === 'offered' ? 'Certificate changed' : nodeText[node.status] }}</span>
           </template>
           <template #body>
             <span class="font-mono text-[12.5px]">{{ node.fqdn }}</span>{{ node.location ? `, ${node.location.name}` : '' }}, {{ seen ? `last seen ${seen}` : 'never connected' }}

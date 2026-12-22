@@ -62,6 +62,7 @@ export type AdminNode = {
   offlineSince?: string | null
   waiting?: number
   runtimeDown?: boolean
+  certificateChanged?: boolean
 }
 
 export const nodes = reactive<AdminNode[]>([])

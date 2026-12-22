@@ -390,6 +390,7 @@ function toNode(n: ApiNode, was?: AdminNode, d?: ApiNodeDetail): AdminNode {
     offlineSince: n.offlineSince ?? null,
     waiting: n.waiting ?? 0,
     runtimeDown: n.containerRuntime === false,
+    certificateChanged: n.connection?.why === 'offered',
   }
 }
 

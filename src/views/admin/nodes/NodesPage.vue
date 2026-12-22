@@ -25,7 +25,7 @@ const q = ref('')
 
 const memory = (n: AdminNode) => (n.host?.memory?.totalMiB ? { pct: Math.round((n.host.memory.usedMiB / n.host.memory.totalMiB) * 100), text: `${size(n.host.memory.usedMiB)} of ${size(n.host.memory.totalMiB)}` } : null)
 const disk = (n: AdminNode) => (n.host?.disk?.totalMiB ? { pct: Math.round((n.host.disk.usedMiB / n.host.disk.totalMiB) * 100), text: `${size(n.host.disk.usedMiB)} of ${size(n.host.disk.totalMiB)}` } : null)
-const why = (n: AdminNode) => (n.status !== 'online' ? nodeText[n.status] : n.runtimeDown ? 'Docker is not running' : (disk(n)?.pct ?? 0) >= 90 ? 'Disk almost full' : (memory(n)?.pct ?? 0) >= 95 ? 'Memory almost full' : n.waiting ? `${n.waiting} ${n.waiting === 1 ? 'change' : 'changes'} waiting` : '')
+const why = (n: AdminNode) => (n.certificateChanged ? 'Certificate changed' : n.status !== 'online' ? nodeText[n.status] : n.runtimeDown ? 'Docker is not running' : (disk(n)?.pct ?? 0) >= 90 ? 'Disk almost full' : (memory(n)?.pct ?? 0) >= 95 ? 'Memory almost full' : n.waiting ? `${n.waiting} ${n.waiting === 1 ? 'change' : 'changes'} waiting` : '')
 const attention = computed(() => nodes.filter(why))
 const again = ref(false)
 async function retry() {
