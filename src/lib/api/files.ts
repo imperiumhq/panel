@@ -20,7 +20,9 @@ export const folderAt = (server: string, p: string[]): Folder | undefined => fol
 const toEntry = (f: FileItem): FileEntry => ({ name: f.name, dir: f.kind === 'directory', link: f.kind === 'symlink', size: f.size, at: f.modifiedTs * 1000, mode: f.mode })
 
 export async function loadFolder(server: string, p: string[]) {
-  const f = (folders[keyOf(server, p)] ??= { items: [], loaded: false, loading: false, error: '', turn: 0 })
+  const key = keyOf(server, p)
+  folders[key] ??= { items: [], loaded: false, loading: false, error: '', turn: 0 }
+  const f = folders[key]!
   const turn = ++f.turn
   f.loading = true
   try {
