@@ -125,7 +125,7 @@ const when = (t: string) => new Date(t).toLocaleString([], { dateStyle: 'medium'
             <div v-if="loadingPorts" class="field flex h-9 items-center gap-2 text-ink-2"><Spin :size="12" />Loading ports</div>
             <Select v-else v-model="port" class="h-9 w-full" mono :options="target ? portOptions : []" placeholder="Pick a node first" />
           </Field>
-          <p class="text-[12.5px] leading-[19px] text-ink-2 sm:col-span-2">The server stops, its files are packed and sent over, and it stays off until that is done. Extra ports come along when the same number is free on the new node. Backups on the old node's disk stay there, and mounts can differ.</p>
+          <p class="text-[12.5px] leading-[19px] text-ink-2 sm:col-span-2">The server stops, its files are packed and sent over, and it stays off until that is done. Extra ports come along when the same number is free on the new node. Backups on the old node's disk stay there, and mounts can differ. The server's trash is deleted.</p>
           <p v-if="extra?.lost.length" class="flex items-start gap-2 text-[13px] leading-[19px] sm:col-span-2"><Ico name="warning" class="mt-[2px] shrink-0 text-[14px] text-warn" /><span class="min-w-0 break-words">{{ extra.lost.length === 1 ? 'This port is' : 'These ports are' }} not free on {{ to?.name }}, so the server loses {{ extra.lost.length === 1 ? 'it' : 'them' }}: {{ listed(extra.lost) }}.</span></p>
         </div>
         <template v-if="others.length" #foot>

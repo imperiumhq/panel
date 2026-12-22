@@ -51,7 +51,7 @@ function start() {
 </script>
 
 <template>
-  <Modal :title="list.length === 1 ? `Move ${list[0]!.name}?` : `Move ${list.length} servers?`" body="Each one stops, its files are sent over, and it stays off until someone starts it. Two move at a time. Suspended servers and ones that are busy stay where they are." :width="480" @close="emit('close')">
+  <Modal :title="list.length === 1 ? `Move ${list[0]!.name}?` : `Move ${list.length} servers?`" body="Each one stops, its files are sent over, and it stays off until someone starts it. Its trash is deleted. Two move at a time. Suspended servers and ones that are busy stay where they are." :width="480" @close="emit('close')">
     <div v-if="error" class="flex items-center gap-3 text-[13px]"><span class="min-w-0 flex-1 text-bad">{{ error }}</span><button class="btn btn-quiet h-8" @click="load">Try again</button></div>
     <Field v-else label="To" :error="!loading && !others.length ? 'No other node is online and out of maintenance.' : ''" :hint="tight">
       <Select v-model="target" class="h-9 w-full" :options="options" :placeholder="loading ? 'Loading nodes' : 'Pick a node'" />
