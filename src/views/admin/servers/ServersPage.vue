@@ -281,7 +281,7 @@ const cols = `${picks ? '28px ' : ''}minmax(0,1.6fr) minmax(0,0.8fr) minmax(0,0.
         <button class="btn btn-primary ml-auto h-8" @click="power(powering.signal, powering.list)">{{ verb[powering.signal].label }}</button>
       </template>
     </Modal>
-    <Modal v-if="reinstalling" :title="reinstalling.length === 1 ? `Reinstall ${reinstalling[0]!.name}?` : `Reinstall ${reinstalling.length} servers?`" :body="`${reinstalling.length === 1 ? 'It stops and runs its' : 'They stop and run their'} template's install script again. Files stay, but the script can replace the ones it downloads.`" @close="reinstalling = null">
+    <Modal v-if="reinstalling" :title="reinstalling.length === 1 ? `Reinstall ${reinstalling[0]!.name}?` : `Reinstall ${reinstalling.length} servers?`" :body="`${reinstalling.length === 1 ? 'Its' : 'Their'} template's install script runs again. A server that is on is left alone, stop it first. Files stay, but the script can replace the ones it downloads.`" @close="reinstalling = null">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="reinstalling = null">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" @click="reinstall"><Ico name="wrench" class="text-[14px]" />Reinstall</button>

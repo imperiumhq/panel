@@ -140,8 +140,8 @@ const deleting = ref(false)
       <Panel v-if="canAdmin('admin.servers.delete')" flush>
         <div class="divide-y divide-line">
           <div class="flex items-center gap-3 px-4 py-3.5">
-            <div class="min-w-0 flex-1"><div class="text-[13px] font-medium">Reinstall</div><div class="text-[12px] leading-[17px] text-ink-2">Stops it and runs the install script again</div></div>
-            <button class="btn btn-quiet h-8" :disabled="held" @click="reinstalling = true">Reinstall</button>
+            <div class="min-w-0 flex-1"><div class="text-[13px] font-medium">Reinstall</div><div class="text-[12px] leading-[17px] text-ink-2">{{ on ? 'Stop the server first' : 'Runs the install script again' }}</div></div>
+            <button class="btn btn-quiet h-8" :disabled="held || on" @click="reinstalling = true">Reinstall</button>
           </div>
           <div class="flex items-center gap-3 px-4 py-3.5">
             <div class="min-w-0 flex-1"><div class="text-[13px] font-medium text-bad">Delete</div><div class="text-[12px] leading-[17px] text-ink-2">Its files, databases and backups go too</div></div>
@@ -157,7 +157,7 @@ const deleting = ref(false)
         <button class="btn btn-primary ml-auto h-8" @click="save">Change the owner</button>
       </template>
     </Modal>
-    <Modal v-if="reinstalling" :title="`Reinstall ${s.name}?`" body="It stops and runs the template's install script again. Files stay, but the script can replace the ones it downloads. Make a backup first if you are not sure." @close="reinstalling = false">
+    <Modal v-if="reinstalling" :title="`Reinstall ${s.name}?`" body="The template's install script runs again. Files stay, but the script can replace the ones it downloads. Make a backup first if you are not sure." @close="reinstalling = false">
       <template #foot>
         <button class="btn btn-quiet h-8" :disabled="working" @click="reinstalling = false">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" :disabled="working" @click="reinstall"><Spin v-if="working" /><Ico v-else name="restart" class="text-[14px]" />Reinstall</button>
