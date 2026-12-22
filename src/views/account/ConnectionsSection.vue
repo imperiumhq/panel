@@ -9,7 +9,7 @@ import Loaded from '../../components/skel/Loaded.vue'
 import Bone from '../../components/skel/Bone.vue'
 import { message } from '../../lib/api/client'
 import { loadMethods, methods } from '../../lib/api/methods'
-import { hashQuery } from '../../lib/api/session'
+import { hashQuery, user } from '../../lib/api/session'
 import { accountApi, loadConnections } from '../../lib/api/account'
 
 const busy = ref('')
@@ -21,6 +21,7 @@ const linkErrors: Record<string, string> = {
   oauth_state: 'That took too long. Try again.',
   oauth_failed: 'We could not finish connecting it. Try again.',
   oauth_taken: 'That account is already connected to someone else here.',
+  signed_in_as: 'You are signed in as someone else, so nothing was connected. Go back to your own account first.',
   oauth_already_linked: 'You already connected an account from there. Disconnect it first.',
 }
 
@@ -76,6 +77,7 @@ function connect(c: (typeof connections)[number]) {
       </Card>
     </template>
     <Card title="Sign-in accounts" body="Sign in with any account connected here." flush>
+      <p v-if="user?.staff" class="border-b border-line px-5 py-3.5 text-[13px] leading-[19px]">You are signed in as {{ user.username }}. Go back to your own account to connect yours.</p>
       <p v-if="!shown.length" class="px-5 py-5 text-[13px] leading-[19px] text-ink-2">This panel does not offer Discord, GitHub or Google. An admin can turn them on under Settings, Sign-in.</p>
       <ul v-else class="divide-y divide-line">
         <li v-for="c in shown" :key="c.id" class="flex items-center gap-3.5 px-5 py-3.5">
@@ -85,7 +87,7 @@ function connect(c: (typeof connections)[number]) {
             <div class="truncate text-[12.5px] text-ink-3">{{ c.as ? `Connected as ${c.as}` : 'Not connected' }}</div>
           </div>
           <button v-if="c.as" class="btn text-ink-2 hover:text-bad" @click="disconnect(c)">Disconnect</button>
-          <button v-else class="btn btn-quiet" :disabled="busy === c.id" @click="connect(c)"><Spin v-if="busy === c.id" />Connect</button>
+          <button v-else class="btn btn-quiet" :disabled="busy === c.id || !!user?.staff" @click="connect(c)"><Spin v-if="busy === c.id" />Connect</button>
         </li>
       </ul>
     </Card>
