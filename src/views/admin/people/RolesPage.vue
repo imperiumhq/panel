@@ -208,7 +208,7 @@ function duplicate(r: AdminRole) {
       </div>
     </Loaded>
 
-    <Modal v-if="reviewing && sel" :title="`Change ${sel.name}?`" :body="`${members(sel)} people have this role. ${added.length} added, ${removed.length} taken away.`" :width="440" @close="reviewing = false">
+    <Modal v-if="reviewing && sel" :title="`Change ${sel.name}?`" :body="`${members(sel) === 1 ? '1 person has' : `${members(sel)} people have`} this role. ${added.length} added, ${removed.length} taken away.`" :width="440" @close="reviewing = false">
       <div class="divide-y divide-line rounded-[var(--r-inner)] shadow-[0_0_0_1px_var(--color-line)]">
         <div v-for="p in added" :key="p" class="flex items-center gap-3 px-3.5 py-2.5 text-[13px]">
           <Ico name="plus" class="text-[14px] text-good" /><span class="flex-1">{{ permLabel(p) }}</span><span class="text-[12px] text-ink-3">{{ groupOf(p) }}</span>

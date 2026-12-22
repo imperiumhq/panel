@@ -199,7 +199,7 @@ onBeforeUnmount(() => clearInterval(poll))
             <div class="min-w-0 flex-1">
               <div class="text-[13px] font-medium">Backing up the server</div>
               <span v-if="pct !== null" class="well-fill my-1.5 block h-1.5 overflow-hidden rounded-full"><span class="block h-full rounded-full bg-accent transition-[width] duration-150" :style="{ width: `${pct}%` }" /></span>
-              <div class="num text-[12.5px] leading-[18px] text-ink-2">{{ pct === null ? '' : `${pct}% packed. ` }}The server keeps running. Big servers take a few minutes, and you can leave this page.</div>
+              <div class="num text-[12.5px] leading-[18px] text-ink-2">{{ pct === null ? '' : `${pct}% packed. ` }}{{ state.power === 'offline' ? '' : 'The server keeps running. ' }}Big servers take a few minutes, and you can leave this page.</div>
             </div>
           </div>
         </Transition>
