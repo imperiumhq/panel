@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue'
 import { mods, plugins, type Addon } from './data'
+import { loadersOf } from './loaders'
 
 const MR = 'https://api.modrinth.com/v2'
 const HANGAR = 'https://hangar.papermc.io/api/v1'
@@ -78,8 +79,9 @@ async function json<T>(url: string): Promise<T> {
   return r.json() as Promise<T>
 }
 
-function mrSearch(kind: 'plugins' | 'mods', query = '', limit = 40) {
-  const facets = kind === 'plugins' ? [['project_type:plugin'], PLUGIN_LOADERS.map((l) => `categories:${l}`)] : [['project_type:mod'], ['categories:fabric'], ['server_side:required', 'server_side:optional']]
+function mrSearch(kind: 'plugins' | 'mods', software: string, query = '', limit = 40) {
+  const fits = loadersOf(kind, software).map((l) => `categories:${l}`)
+  const facets = kind === 'plugins' ? [['project_type:plugin'], fits] : [['project_type:mod'], fits, ['server_side:required', 'server_side:optional']]
   const q = new URLSearchParams({ limit: String(limit), index: query ? 'relevance' : 'downloads', facets: JSON.stringify(facets) })
   if (query) q.set('query', query)
   return json<{ hits: MrHit[] }>(`${MR}/search?${q}`).then((r) => r.hits)
@@ -95,14 +97,15 @@ export type Version = { id: string; number: string; date: number; games: string[
 
 const versionCache = new Map<string, Promise<Version[]>>()
 
-export function versionsOf(a: Addon, kind: 'plugins' | 'mods'): Promise<Version[]> {
-  const key = `${a.api}:${a.ref}`
+export function versionsOf(a: Addon, kind: 'plugins' | 'mods', software: string): Promise<Version[]> {
+  const loaders = loadersOf(kind, software)
+  const key = `${a.api}:${a.ref}:${loaders.join()}`
   if (!a.api || !a.ref) return Promise.resolve([])
   if (!versionCache.has(key)) {
     const p =
       a.api === 'modrinth'
         ? json<{ id: string; version_number: string; date_published: string; game_versions: string[]; version_type: Version['channel']; changelog: string | null; downloads: number }[]>(
-            `${MR}/project/${a.ref}/version?${new URLSearchParams({ loaders: JSON.stringify(kind === 'plugins' ? PLUGIN_LOADERS : ['fabric']) })}`,
+            `${MR}/project/${a.ref}/version?${new URLSearchParams({ loaders: JSON.stringify(loaders) })}`,
           ).then((vs) => vs.slice(0, 16).map((v) => ({ id: v.id, number: v.version_number, date: days(v.date_published), games: v.game_versions, channel: v.version_type, changelog: v.changelog ?? '', downloads: v.downloads })))
         : json<{ result: { name: string; createdAt: string; platformDependencies: Record<string, string[]>; channel: { name: string }; description: string; stats: { totalDownloads: number } }[] }>(
             `${HANGAR}/projects/${a.ref.split('/')[1]}/versions?limit=8`,
@@ -179,12 +182,17 @@ export function bullets(md: string, n = 5) {
     .slice(0, n)
 }
 
-export async function loadLive(kind: 'plugins' | 'mods') {
-  if (status[kind] === 'loading' || status[kind] === 'live') return
+const loadedFor = { plugins: '', mods: '' }
+
+export async function loadLive(kind: 'plugins' | 'mods', software: string) {
+  const want = loadersOf(kind, software).join()
+  if (loadedFor[kind] === want && (status[kind] === 'loading' || status[kind] === 'live')) return
+  loadedFor[kind] = want
   status[kind] = 'loading'
   const target = kind === 'plugins' ? plugins : mods
   try {
-    const [mr, hg] = await Promise.all([mrSearch(kind), kind === 'plugins' ? hgSearch().catch(() => [] as HgProject[]) : Promise.resolve([] as HgProject[])])
+    const [mr, hg] = await Promise.all([mrSearch(kind, software), kind === 'plugins' ? hgSearch().catch(() => [] as HgProject[]) : Promise.resolve([] as HgProject[])])
+    if (loadedFor[kind] !== want) return
     const kept = target.filter((a) => a.id.startsWith('installed-'))
     const out: Addon[] = [...kept]
     const seen = new Set<string>(kept.map((a) => a.name.toLowerCase()))
@@ -201,16 +209,16 @@ export async function loadLive(kind: 'plugins' | 'mods') {
     target.splice(0, target.length, ...out)
     status[kind] = 'live'
   } catch {
-    status[kind] = 'offline'
+    if (loadedFor[kind] === want) status[kind] = 'offline'
   }
 }
 
 export const searching = ref(false)
 
-export async function searchLive(kind: 'plugins' | 'mods', query: string): Promise<Addon[]> {
+export async function searchLive(kind: 'plugins' | 'mods', software: string, query: string): Promise<Addon[]> {
   searching.value = true
   try {
-    const [mr, hg] = await Promise.all([mrSearch(kind, query, 30), kind === 'plugins' ? hgSearch(query, 15).catch(() => []) : Promise.resolve([] as HgProject[])])
+    const [mr, hg] = await Promise.all([mrSearch(kind, software, query, 30), kind === 'plugins' ? hgSearch(query, 15).catch(() => []) : Promise.resolve([] as HgProject[])])
     const seen = new Set<string>()
     const out: Addon[] = []
     for (const h of mr) if (!seen.has(h.title.toLowerCase())) (seen.add(h.title.toLowerCase()), out.push(fromModrinth(h)))

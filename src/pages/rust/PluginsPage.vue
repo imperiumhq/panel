@@ -28,7 +28,7 @@ const hits = ref<UmodHit[]>([])
 const total = ref(0)
 const searching = ref(false)
 const searchError = ref('')
-const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'Nothing changed on the server. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
+const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'Try again once the node is back, and look here if the plugin still runs.' : message(e), tone: 'bad' }, 5200)
 
 async function load() {
   loadError.value = ''

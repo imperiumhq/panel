@@ -23,7 +23,7 @@ async function load() {
   shot.value = 0
   more.value = false
   const a = props.addon
-  const [v, d] = await Promise.all([versionsOf(a, props.kind), detailsOf(a)])
+  const [v, d] = await Promise.all([versionsOf(a, props.kind, current().loader), detailsOf(a)])
   if (a !== props.addon) return
   versions.value = v
   details.value = d

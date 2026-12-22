@@ -26,6 +26,7 @@ import { ApiError, message, nodeDown, titleFor } from '../lib/api/client'
 import { addonKind, canInstall, contentApi, installed as liveInstalled, loadInstalled, needsOthers } from '../lib/api/content'
 
 const server = currentId.value
+const loader = current().loader
 
 const open = ref<Addon | null>(null)
 const props = defineProps<{ kind: 'plugins' | 'mods' }>()
@@ -53,9 +54,11 @@ const locked = computed(() => wrong.value || !can('content.install'))
 const software = computed(() => current().loader.charAt(0).toUpperCase() + current().loader.slice(1))
 const liveError = computed(() => liveInstalled.error[ck.value])
 const isOff = (a: Addon) => liveInstalled.links[a.id]?.enabled === false
-const refresh = () => loadInstalled(server, ck.value, list.value)
+const refresh = async () => {
+  if (currentId.value === server) await loadInstalled(server, ck.value, list.value)
+}
 onBack(refresh)
-const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The panel saved nothing. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
+const fail = (e: unknown, what: string) => toast({ title: titleFor(e, what), body: nodeDown(e) ? 'The list shows what is installed. Try again once the node is back.' : message(e), tone: 'bad' }, 5200)
 
 const installed = computed(() => list.value.filter((a) => a.installed))
 const outdated = computed(() => installed.value.filter((a) => a.installed !== a.latest))
@@ -68,7 +71,7 @@ watch(
   () => props.kind,
   (k) => {
     for (const a of list.value) if (!liveInstalled.links[a.id]) a.installed = undefined
-    loadLive(k).finally(refresh)
+    loadLive(k, loader).finally(refresh)
     remote.value = null
     query.value = ''
     tags.value = new Set()
@@ -85,7 +88,7 @@ watch([query, () => props.kind], ([q]) => {
   }
   const mine = ++seq
   debounce = setTimeout(async () => {
-    const res = await searchLive(props.kind, q.trim()).catch(() => null)
+    const res = await searchLive(props.kind, loader, q.trim()).catch(() => null)
     if (mine !== seq || !res) return
     remote.value = res.map((r) => list.value.find((a) => a.name.toLowerCase() === r.name.toLowerCase()) ?? r)
   }, 280)
@@ -115,7 +118,7 @@ function toggleTag(t: string) {
 
 async function versionId(a: Addon, number: string) {
   if (!number || !a.api) return undefined
-  const v = (await versionsOf(a, props.kind)).find((x) => x.number === number)
+  const v = (await versionsOf(a, props.kind, loader)).find((x) => x.number === number)
   return v?.id
 }
 
