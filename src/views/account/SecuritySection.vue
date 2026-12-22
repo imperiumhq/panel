@@ -26,19 +26,21 @@ onMounted(() => {
   Promise.all([loadPasskeys().catch(fail('Could not load your passkeys')), loadSessions().catch(fail('Could not load your sessions'))]).finally(() => (loaded.value = true))
 })
 
+const hasPw = computed(() => account.value?.hasPassword !== false)
 const cur = ref('')
 const next = ref('')
 const again = ref('')
 const savingPw = ref(false)
 const mismatch = computed(() => again.value.length > 0 && again.value !== next.value)
-const pwReady = computed(() => cur.value && next.value.length >= 10 && again.value === next.value)
+const pwReady = computed(() => (cur.value || !hasPw.value) && next.value.length >= 10 && again.value === next.value)
 async function savePw() {
   if (!pwReady.value) return
   savingPw.value = true
   try {
     await accountApi.password(cur.value, next.value)
     cur.value = next.value = again.value = ''
-    toast({ title: 'Password changed', body: 'Every other device was signed out.' })
+    toast({ title: hasPw.value ? 'Password changed' : 'Password set', body: 'Every other device was signed out.' })
+    if (account.value) account.value.hasPassword = true
     loadSessions().catch(() => {})
   } catch (e) {
     fail('Could not change your password')(e)
@@ -273,23 +275,23 @@ async function revokeOthers() {
               </li>
             </ul>
             <template #foot>
-              <span class="text-[12.5px] text-ink-3">Sessions end after 12 hours away.</span>
+              <span class="text-[12.5px] text-ink-3">A sign-in lasts 30 days, or 12 hours without Keep me signed in.</span>
               <button class="btn ml-auto text-bad" tabindex="-1"><Ico name="logout" class="text-[14px]" />Sign out everywhere else</button>
             </template>
           </Card>
         </div>
       </template>
       <div class="grid gap-4">
-        <Card title="Password" body="Use at least 10 characters. A passphrase works well.">
+        <Card title="Password" :body="hasPw ? 'Use at least 10 characters. A passphrase works well.' : 'You have none yet, because you signed up with another account. Set one to sign in without it.'">
           <form class="grid gap-4 sm:max-w-[420px]" @submit.prevent="savePw">
-            <Field label="Current password"><Password v-model="cur" :tall="false" class="h-9" /></Field>
+            <Field v-if="hasPw" label="Current password"><Password v-model="cur" :tall="false" class="h-9" /></Field>
             <Field label="New password"><Password v-model="next" :tall="false" class="h-9" placeholder="At least 10 characters" autocomplete="new-password" /></Field>
             <Strength v-if="next" :value="next" />
             <Field label="Type it again" :error="mismatch ? 'These do not match yet.' : undefined"><Password v-model="again" :tall="false" class="h-9" placeholder="Same as above" autocomplete="new-password" /></Field>
           </form>
           <template #foot>
-            <a href="#/forgot" class="text-[12.5px] text-ink-3 hover:text-ink">Forgot your current one?</a>
-            <button class="btn btn-primary ml-auto" :disabled="!pwReady || savingPw" @click="savePw"><Spin v-if="savingPw" />Change password</button>
+            <a v-if="hasPw" href="#/forgot" class="text-[12.5px] text-ink-3 hover:text-ink">Forgot your current one?</a>
+            <button class="btn btn-primary ml-auto" :disabled="!pwReady || savingPw" @click="savePw"><Spin v-if="savingPw" />{{ hasPw ? 'Change password' : 'Set password' }}</button>
           </template>
         </Card>
 
@@ -341,7 +343,7 @@ async function revokeOthers() {
             </li>
           </TransitionGroup>
           <template #foot>
-            <span class="text-[12.5px] text-ink-3">Sessions end after 12 hours away.</span>
+            <span class="text-[12.5px] text-ink-3">A sign-in lasts 30 days, or 12 hours without Keep me signed in.</span>
             <button class="btn ml-auto text-bad hover:bg-[color-mix(in_srgb,var(--color-bad)_8%,transparent)]" :disabled="sessions.length < 2" @click="revokeOthers"><Ico name="logout" class="text-[14px]" />Sign out everywhere else</button>
           </template>
         </Card>
