@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "path": "docs/DESIGN.md",
+      "description": "How the panel is meant to look and read",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "path": "src/lib/api/contract.ts",
+      "description": "The shapes the API answers with",
+      "scope": [
+        "src/**"
+      ]
+    }
+  ]
+}

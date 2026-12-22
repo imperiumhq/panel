@@ -1,0 +1,128 @@
+{
+  "strictness": 2,
+  "commentTypes": [
+    "logic",
+    "syntax"
+  ],
+  "autoReview": [
+    "open",
+    "push"
+  ],
+  "excludeAuthors": [
+    "dependabot[bot]"
+  ],
+  "ignorePatterns": "node_modules/**\ndist/**\npnpm-lock.yaml\npublic/**",
+  "fixWithAI": false,
+  "instructions": "The web panel of Imperium, an open-source game server panel, in Vue 3, Vite and Tailwind 4. People run paid servers with it, so acting on the wrong server, losing text or showing something untrue is worse than a crash. Look for wrong state, lost work and false statements first. Design rules are strict and listed below.",
+  "context": {
+    "repos": [
+      "imperiumhq/api"
+    ]
+  },
+  "rules": [
+    {
+      "id": "right-server",
+      "rule": "Everything belongs to one server: open files, drafts, caches, polls, sockets, dialogs, undo and buttons in messages keep the id of the server they were made for. Nothing may act on whatever server happens to be open.",
+      "severity": "high",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "keep-work",
+      "rule": "Unsaved text and forms survive a failed save, a lost connection and a page switch. Saving a file checks that it did not change in the meantime.",
+      "severity": "high",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "no-raw-html",
+      "rule": "No v-html, innerHTML or links built from outside text without a check of the scheme. Names, logs, release notes, templates and plugin text are hostile.",
+      "severity": "high",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "plugin-frame",
+      "rule": "Plugin pages stay in a sandboxed frame with a tight content policy. Flag anything that widens the sandbox, trusts a message without checking its source, or gives a frame more than its granted rights.",
+      "severity": "high",
+      "scope": [
+        "src/lib/plugins/**",
+        "src/components/plugins/**"
+      ]
+    },
+    {
+      "id": "no-dead-ends",
+      "rule": "No button, link or setting that does nothing, no sample data, no made-up numbers and no endless spinner. Every load has a failed state with a way to try again.",
+      "severity": "medium",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "ask-first",
+      "rule": "Deleting and other steps that can not be undone ask first and list exactly what is lost.",
+      "severity": "medium",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "cleanup",
+      "rule": "Timers, polls, sockets and listeners stop when the page is left or the tab is hidden.",
+      "severity": "medium",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "long-lists",
+      "rule": "Pages work with thousands of servers, people and files: page, window or load more, and never fetch everything first.",
+      "severity": "medium",
+      "scope": [
+        "src/**"
+      ]
+    },
+    {
+      "id": "design",
+      "rule": "Follow the existing components and tokens. No pills, badges, glow, gradients on text, small labels above headings or numbered steps like 01. Everything works in light and dark, at 390 pixels, by keyboard, and with less motion.",
+      "severity": "low",
+      "scope": [
+        "src/**/*.vue",
+        "src/**/*.css"
+      ]
+    },
+    {
+      "id": "honest-results",
+      "rule": "Never report success before the thing is confirmed. A failure is shown with its real reason, unknown is shown as unknown and never as 0, and nothing is skipped silently.",
+      "severity": "high"
+    },
+    {
+      "id": "no-secrets",
+      "rule": "Keys, tokens, passwords, one-time links and full request bodies never reach logs, error messages, audit entries, process arguments, API answers or tests. Secrets are sealed at rest and are never sent back once saved.",
+      "severity": "high"
+    },
+    {
+      "id": "real-tests",
+      "rule": "A fix comes with a test that fails without it. Flag tests that were loosened to pass, or that depend on timing, order, the time of day or luck.",
+      "severity": "medium"
+    },
+    {
+      "id": "no-comments",
+      "rule": "Code has no comments. Names and small functions explain it. The only exceptions are existing header comments, workflow files and generated config files that customers edit.",
+      "severity": "low",
+      "scope": [
+        "**/*.rs",
+        "**/*.ts",
+        "**/*.vue"
+      ]
+    },
+    {
+      "id": "plain-copy",
+      "rule": "Text that people read is short, plain and calm, uses plain hyphens and never an em dash, and never calls Imperium a Minecraft panel, because it is for every game.",
+      "severity": "low"
+    }
+  ]
+}
