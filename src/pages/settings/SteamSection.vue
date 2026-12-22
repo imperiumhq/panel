@@ -64,9 +64,9 @@ async function saveToken() {
   busy.value = true
   tokenErr.value = ''
   try {
-    const r = await setSecret('gslt', token.value.trim())
+    const r = await setSecret('gslt', token.value.trim(), server)
     token.value = ''
-    toast({ title: 'Login token saved', body: r.variable ? `Saved to ${r.variable}. It is used from the next restart` : 'Saved. This template has no token variable, so set it in the startup command if the game needs it', action: restartNow() }, 6000)
+    toast({ title: 'Login token saved', body: r.variable ? `Saved to ${r.variable}. It is used from the next restart` : 'Saved. This template has no token variable, so set it in the startup command if the game needs it', action: restartNow(server) }, 6000)
   } catch (e) {
     tokenErr.value = errorText(e)
   } finally {
@@ -76,7 +76,7 @@ async function saveToken() {
 
 function clearToken() {
   clearing.value = false
-  clearSecret('gslt')
+  clearSecret('gslt', server)
     .then(() => toast({ title: 'Login token removed', body: 'The server drops out of the Steam server list after the next restart' }))
     .catch((e) => fail(e, 'Could not remove the token'))
 }

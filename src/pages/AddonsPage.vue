@@ -137,7 +137,7 @@ async function act(a: Addon, what: 'install' | 'update', version = a.latest, qui
       if (r.missing.length && !quiet) toast({ title: `${a.name} needs ${r.missing.length} more`, body: 'Some of what it needs could not be found for this server. Check its page for what to add.', tone: 'info' }, 6000)
     }
     await refresh()
-    if (!quiet) toast({ title: `${what === 'install' ? 'Installed' : 'Updated'} ${a.name} ${name}`.trim(), body: 'It loads on the next restart.', action: restartNow() })
+    if (!quiet) toast({ title: `${what === 'install' ? 'Installed' : 'Updated'} ${a.name} ${name}`.trim(), body: 'It loads on the next restart.', action: restartNow(server) })
     return true
   } catch (e) {
     if (!quiet) fail(e, `Could not ${what} ${a.name}`)
@@ -151,7 +151,7 @@ async function updateAll() {
   const list = [...outdated.value]
   let ok = 0
   for (const a of list) if (await act(a, 'update', a.latest, true)) ok++
-  if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: restartNow() })
+  if (ok === list.length) toast({ title: `Updated ${ok} ${noun.value}${ok === 1 ? '' : 's'}`, body: 'They load on the next restart.', action: restartNow(server) })
   else toast({ title: `Updated ${ok} of ${list.length} ${noun.value}s`, body: 'The rest could not be updated. Try them one by one to see why.', tone: 'bad' }, 5200)
 }
 

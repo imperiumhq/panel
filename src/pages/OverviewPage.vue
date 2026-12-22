@@ -21,6 +21,7 @@ import { can } from '../lib/api/settings'
 import { go, type Page } from '../lib/nav'
 import { initials } from '../lib/server'
 import { current } from '../lib/app/data'
+import { openServer } from '../lib/app/route'
 import { toast } from '../lib/toast'
 import { activityState, loadActivity } from '../lib/api/activity'
 import { backupState, createBackup, loadBackups } from '../lib/api/backups'
@@ -91,7 +92,7 @@ async function backup() {
   backingUp.value = true
   const row = await createBackup('Manual backup', false, server)
   backingUp.value = false
-  if (row) toast({ title: 'Backup finished', body: `${size(row.size)}.`, action: { label: 'View', run: () => go('Backups') } })
+  if (row) toast({ title: 'Backup finished', body: `${size(row.size)}.`, action: { label: 'View', run: () => openServer('Backups', server) } })
 }
 
 type Quick = { label: string; hint: string; icon: IconRole; run: () => void }

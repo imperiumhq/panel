@@ -88,7 +88,7 @@ async function activate(name: string, nextSeed?: string) {
 }
 
 async function use(w: World) {
-  if (await activate(w.name)) toast({ title: `${w.name} is next`, body: off.value ? 'It loads when you start the server.' : 'It loads on the next restart.', action: restartNow() }, 6000)
+  if (await activate(w.name)) toast({ title: `${w.name} is next`, body: off.value ? 'It loads when you start the server.' : 'It loads on the next restart.', action: restartNow(server) }, 6000)
 }
 
 const making = ref<{ name: string; seed: string } | null>(null)
@@ -98,7 +98,7 @@ async function make() {
   if (!m?.name.trim() || nameBad.value) return
   if (!(await activate(m.name.trim(), m.seed.trim()))) return
   making.value = null
-  toast({ title: `${m.name.trim()} is next`, body: off.value ? 'The server makes it when it starts.' : 'The server makes it on the next restart.', action: restartNow() }, 6000)
+  toast({ title: `${m.name.trim()} is next`, body: off.value ? 'The server makes it when it starts.' : 'The server makes it on the next restart.', action: restartNow(server) }, 6000)
 }
 
 const wiping = ref<{ world: World; how: 'reset' | 'delete' } | null>(null)

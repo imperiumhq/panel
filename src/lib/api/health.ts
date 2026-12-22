@@ -1,12 +1,12 @@
 import { onBeforeUnmount, reactive, watch } from 'vue'
 import { currentId, serverById } from '../app/data'
 import { isLive, isStale, reachOf, waitOf, type Condition, type Reach, type Status } from '../condition'
-import { power, state } from '../runtime'
+import { state } from '../runtime'
 import { api, ApiError } from './client'
 import { nudge, onDrop, onPlayers, socketOpen } from './console'
 import type { Server, Stats } from './contract'
 import { can, detail } from './settings'
-import { loadServer } from './sync'
+import { loadServer, powerServer } from './sync'
 
 export const health = reactive({ server: '', status: null as Status, reach: 'ok' as Reach, checked: false, players: null as number | null, misses: 0, looking: false })
 
@@ -19,7 +19,7 @@ export const condition = (): Condition => ({ status: health.status, reach: healt
 export const live = () => isLive(condition())
 export const stale = () => isStale(condition())
 
-export const restartNow = () => (live() && can('power.restart') ? { label: 'Restart now', run: () => void power('restart') } : undefined)
+export const restartNow = (server: string) => (server === currentId.value && live() && can('power.restart') ? { label: 'Restart now', run: () => void powerServer(server, 'restart') } : undefined)
 
 const s = (id: string) => `/servers/${encodeURIComponent(id)}`
 

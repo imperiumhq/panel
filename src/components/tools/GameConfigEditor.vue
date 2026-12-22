@@ -78,7 +78,7 @@ async function saveLive() {
   const list = changed.value
   try {
     const rcon = list.find((f) => f.key === 'rcon_password')
-    if (rcon) await setSecret('rcon_password', String(draft[rcon.key]))
+    if (rcon) await setSecret('rcon_password', String(draft[rcon.key]), server)
     const rest = list.filter((f) => f.key !== 'rcon_password')
     if (rest.length) {
       let text = await readCfg()
@@ -90,7 +90,7 @@ async function saveLive() {
     }
     for (const f of list) f.value = f.type === 'password' ? (draft[f.key] ? 'set' : '') : draft[f.key]!
     discard()
-    toast({ title: `Saved ${list.length} setting${list.length === 1 ? '' : 's'}`, body: 'They take effect after a restart', action: restartNow() }, 6000)
+    toast({ title: `Saved ${list.length} setting${list.length === 1 ? '' : 's'}`, body: 'They take effect after a restart', action: restartNow(server) }, 6000)
   } catch (e) {
     err.value = errorText(e)
   } finally {

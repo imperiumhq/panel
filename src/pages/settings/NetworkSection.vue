@@ -16,13 +16,16 @@ import { limits } from '../../lib/runtime'
 import Empty from '../../components/ui/Empty.vue'
 import { ApiError } from '../../lib/api/client'
 import { health, onBack, playersText, restartNow } from '../../lib/api/health'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
 import { gameOf } from '../../lib/app/games'
 import { copy } from '../../lib/server'
 import { extraPortsFor, minPort, type CustomDomain, type ExtraPort } from '../../lib/network'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, settingsApi, type Network } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, settingsFor, type Network } from '../../lib/api/settings'
 import type { CustomDomain as ApiDomain, DnsRecord } from '../../lib/api/contract'
+
+const server = currentId.value
+const settingsApi = settingsFor(server)
 
 const srv = computed(() => current())
 type Allocation = { id: number; ip: string; port: number; note: string; primary?: boolean }
@@ -131,7 +134,7 @@ function add() {
 }
 
 function makePrimary(a: Allocation) {
-  run('Could not change the game port', () => settingsApi.editPort(String(a.id), { primary: true }), () => toast({ title: `${a.port} is now the game port`, body: 'Restart to start using it.', action: restartNow() }))
+  run('Could not change the game port', () => settingsApi.editPort(String(a.id), { primary: true }), () => toast({ title: `${a.port} is now the game port`, body: 'Restart to start using it.', action: restartNow(server) }))
 }
 
 const removing = ref<Allocation | null>(null)
@@ -155,7 +158,7 @@ function claim(e: ExtraPort) {
   if (allocations.value.length >= portCap.value) return void toast({ title: 'No ports left', body: `Your plan has ${portCap.value}. Remove one first.`, tone: 'bad' })
   claiming.value = e.name
   run(`Could not get a port for ${e.name}`, () => settingsApi.addPort({ note: e.name, variable: e.variable }), () =>
-    toast({ title: `${e.name} is on port ${e.port}`, body: `We set ${e.variable} for you. Restart to use it.`, action: restartNow() }),
+    toast({ title: `${e.name} is on port ${e.port}`, body: `We set ${e.variable} for you. Restart to use it.`, action: restartNow(server) }),
   ).finally(() => (claiming.value = null))
 }
 

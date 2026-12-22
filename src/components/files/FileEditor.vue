@@ -10,10 +10,12 @@ import { langNames, langOf } from '../../lib/code'
 import { ago, size } from '../../lib/data'
 import { closeDoc, deskOf, docOf, isDirty, keepMine, takeTheirs, type Doc } from '../../lib/docs'
 import { isBinary, nameOf } from '../../lib/paths'
-import { power, state } from '../../lib/runtime'
+import { currentId } from '../../lib/app/data'
+import { state } from '../../lib/runtime'
 import { toast } from '../../lib/toast'
 import * as lf from '../../lib/api/files'
 import { can } from '../../lib/api/settings'
+import { powerServer } from '../../lib/api/sync'
 
 const props = defineProps<{ server: string }>()
 const emit = defineEmits<{ make: [at: string[]]; remove: [path: string] }>()
@@ -98,8 +100,8 @@ async function save() {
   saving.value = false
   if (how !== 'saved') return
   lf.loadFolder(server, d.path.split('/').slice(0, -1))
-  const up = state.power === 'running' && can('power.restart')
-  toast({ title: `Saved ${d.name}`, body: up ? 'The server reads it on the next restart.' : undefined, action: up ? { label: 'Restart now', run: () => power('restart') } : undefined })
+  const up = currentId.value === server && state.power === 'running' && can('power.restart')
+  toast({ title: `Saved ${d.name}`, body: up ? 'The server reads it on the next restart.' : undefined, action: up ? { label: 'Restart now', run: () => void powerServer(server, 'restart') } : undefined })
 }
 
 function overwrite(d: Doc) {

@@ -14,8 +14,11 @@ import { live, onBack, restartNow } from '../../lib/api/health'
 import { ruleOf, ruleProblem, type Rule } from '../../lib/rules'
 import { copy } from '../../lib/server'
 import { toast } from '../../lib/toast'
-import { current as srvNow } from '../../lib/app/data'
-import { can, errorText, fail, fieldOf, loadDetail, settingsApi, type StartupVar } from '../../lib/api/settings'
+import { current as srvNow, currentId } from '../../lib/app/data'
+import { can, errorText, fail, fieldOf, loadDetail, settingsFor, type StartupVar } from '../../lib/api/settings'
+
+const server = currentId.value
+const settingsApi = settingsFor(server)
 
 type Variable = { key: string; label: string; desc: string; value: string; rule: Rule; editable: boolean }
 
@@ -94,7 +97,7 @@ async function saveLive() {
   try {
     const r = await settingsApi.variables(Object.fromEntries(changed.value.map((v) => [v.key, draft[v.key] ?? ''])))
     adopt(r.variables)
-    toast({ title: 'Startup saved', body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It takes effect on the next restart.', action: r.synced === false ? undefined : restartNow() })
+    toast({ title: 'Startup saved', body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It takes effect on the next restart.', action: r.synced === false ? undefined : restartNow(server) })
   } catch (e) {
     const f = fieldOf(e).replace(/^variables\./, '')
     if (f && f in draft) serverErr[f] = errorText(e)
@@ -121,7 +124,7 @@ async function setImage(img: string | undefined) {
   swapping.value = true
   try {
     const r = await settingsApi.image(img)
-    toast({ title: `Switched to ${imageLabel.value}`, body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It is used from the next restart.', action: r.synced === false ? undefined : restartNow() })
+    toast({ title: `Switched to ${imageLabel.value}`, body: r.synced === false ? 'The node is away. It gets this when it is back.' : 'It is used from the next restart.', action: r.synced === false ? undefined : restartNow(server) })
   } catch (e) {
     startup.image = before
     fail(e, 'Could not change the image')
