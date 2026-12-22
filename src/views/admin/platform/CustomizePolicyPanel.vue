@@ -10,6 +10,7 @@ import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import ThemeSwatch from '../../../components/plugins/ThemeSwatch.vue'
+import DidNotLoad from '../../../shell/admin/ui/DidNotLoad.vue'
 import { adminApi } from '../../../lib/api/admin'
 import { message } from '../../../lib/api/client'
 import type { CustomizeGroup, CustomizePolicy } from '../../../lib/api/contract'
@@ -26,19 +27,22 @@ const base = ref<CustomizePolicy>(copy(live.policy))
 const d = ref<CustomizePolicy>(copy(live.policy))
 const busy = ref(false)
 const error = ref('')
+const loadError = ref('')
 const resetting = ref(false)
 const resetBusy = ref(false)
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try {
     const p = await adminApi.customize()
     base.value = copy({ ...openPolicy(), ...p })
     d.value = copy(base.value)
   } catch (e) {
-    error.value = message(e)
+    loadError.value = message(e)
   }
   ready.value = true
-})
+}
+onMounted(load)
 
 const dirty = computed(() => JSON.stringify(d.value) !== JSON.stringify(base.value))
 watch(d, () => previewCustomize(dirty.value ? d.value : null), { deep: true })
@@ -126,7 +130,8 @@ async function reset() {
 </script>
 
 <template>
-  <div v-if="ready" class="grid gap-4">
+  <DidNotLoad v-if="loadError && !demo.on" title="Can't load the personalization settings" :body="loadError" @again="load" />
+  <div v-else-if="ready" class="grid gap-4">
     <p v-if="demo.on" class="text-[13px] text-ink-2">In the demo, changes here only preview in this browser. Saving is off.</p>
     <Panel flush>
       <template #head><h2 class="h2">Let people customize the panel</h2></template>

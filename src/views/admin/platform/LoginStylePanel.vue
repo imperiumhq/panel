@@ -8,6 +8,7 @@ import Spin from '../../../shell/ui/Spin.vue'
 import Dither from '../../../shell/ui/Dither.vue'
 import LoginStylePick from '../../../shell/ui/LoginStylePick.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
+import DidNotLoad from '../../../shell/admin/ui/DidNotLoad.vue'
 import { toast } from '../../../lib/toast'
 import { applyBrand, brand } from '../../../lib/brand'
 import { ApiError, apiUrl, message } from '../../../lib/api/client'
@@ -22,6 +23,7 @@ const error = ref('')
 const file = ref<HTMLInputElement>()
 const list = ref<ApiServer[] | null>(null)
 const listError = ref('')
+const loadError = ref('')
 const flipping = ref<string>('')
 
 const dirty = computed(() => d.style !== base.style || d.tagline.trim() !== base.tagline || d.showServers !== base.showServers)
@@ -33,17 +35,22 @@ function take(b: BrandingSettings) {
   applyBrand({ name: b.name || 'Imperium', logoUrl: b.logoUrl || null, accent: b.accent || null, hideAttribution: brand.hideAttribution, login: b.login })
 }
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try {
     take(await adminApi.branding())
     Object.assign(d, base)
-  } catch {}
+  } catch (e) {
+    loadError.value = message(e)
+    return
+  }
   try {
     list.value = (await adminApi.servers({ limit: 100 })).items
   } catch (e) {
     listError.value = e instanceof ApiError && e.status === 403 ? 'Picking servers needs the servers permission.' : message(e)
   }
-})
+}
+onMounted(load)
 
 async function save() {
   if (busy.value || !dirty.value) return
@@ -109,7 +116,8 @@ async function flip(s: ApiServer, on: boolean) {
 </script>
 
 <template>
-  <Panel flush>
+  <DidNotLoad v-if="loadError" title="Can't load the sign-in page" :body="loadError" @again="load" />
+  <Panel v-else flush>
     <template #head><h2 class="h2">Sign-in page</h2></template>
     <div class="divide-y divide-line">
       <Row label="Style" hint="How the sign-in, sign-up and reset pages look. Every style keeps your name, logo and colour.">

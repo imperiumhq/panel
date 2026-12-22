@@ -639,6 +639,8 @@ export async function loadLocations() {
   replace(locations, (await adminApi.locations()).map(toLocation))
 }
 
+export const loadSettings = () => adminApi.settings().then(applySettings)
+
 export async function loadAdmin() {
   adminState.loading = true
   adminState.error = ''
@@ -646,7 +648,7 @@ export async function loadAdmin() {
   const templatesIn = part('admin.templates.read', 'Templates', loadTemplates)
   const done = await Promise.allSettled([
     part('admin.overview', 'The overview', loadOverview),
-    part('admin.settings.read', 'Settings', () => adminApi.settings().then(applySettings)),
+    part('admin.settings.read', 'Settings', loadSettings),
     part('admin.nodes.read', 'Locations', loadLocations),
     templatesIn,
     part('admin.nodes.read', 'Nodes', loadNodes),

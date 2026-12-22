@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import Bone from '../../../components/skel/Bone.vue'
 import Loaded from '../../../components/skel/Loaded.vue'
@@ -15,6 +15,7 @@ import PluginMount from '../../../components/plugins/PluginMount.vue'
 import { CORE, settings as settingsRegistry } from '../../../lib/plugins/registry'
 import { ext } from '../../../lib/plugins/host'
 import Row from '../../../shell/admin/ui/Row.vue'
+import DidNotLoad from '../../../shell/admin/ui/DidNotLoad.vue'
 import Sealed from '../../../shell/admin/ui/Sealed.vue'
 import Tabs from '../../../shell/admin/ui/Tabs.vue'
 import BrandPanel from './BrandPanel.vue'
@@ -37,7 +38,7 @@ import '../../../lib/admin/settings-sections'
 import { demo } from '../../../lib/api/demo'
 import { user } from '../../../lib/api/session'
 import { message } from '../../../lib/api/client'
-import { adminApi, errorFor, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
+import { adminApi, adminState, errorFor, loadSettings, rawSettings, saveSetting, settingsBody } from '../../../lib/api/admin'
 
 type S = SettingsId
 const shown = computed(() =>
@@ -57,6 +58,17 @@ const snap = () => {
 }
 const base = ref(snap())
 const d = ref(snap())
+const got = computed(() => !!rawSettings.value)
+const loadError = ref('')
+async function again() {
+  loadError.value = ''
+  await loadSettings().catch((e) => (loadError.value = message(e)))
+}
+watch(got, () => {
+  policy.creation = rawSettings.value!.creation
+  base.value = snap()
+  d.value = snap()
+})
 const dirty = computed(() => JSON.stringify(d.value) !== JSON.stringify(base.value))
 const changed = computed(() => {
   const out: S[] = []
@@ -141,7 +153,7 @@ async function testMail() {
   <div>
     <PageHead title="Settings" body="How the panel looks, who can get in and what they can do once they’re there." />
 
-    <Loaded>
+    <Loaded :until="got || (adminState.loaded && !adminState.loading)">
       <template #skeleton>
         <div class="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
           <div class="grid content-start gap-3 max-lg:hidden"><Bone v-for="i in 7" :key="i" class="h-3.5 w-28" /></div>
@@ -149,6 +161,8 @@ async function testMail() {
         </div>
       </template>
 
+      <DidNotLoad v-if="!got" title="Can't load the settings" :body="loadError || adminState.error || 'The panel did not answer.'" @again="again" />
+      <template v-else>
       <div class="lg:hidden"><div class="scroll-thin -mx-1 overflow-x-auto px-1"><Tabs v-model="current" :options="shown.map((s) => ({ id: s.id, label: s.label, dot: changed.includes(s.id) ? 'bg-accent' : undefined }))" /></div></div>
 
       <div class="grid gap-6 pb-24 max-lg:mt-5 lg:grid-cols-[200px_minmax(0,1fr)]">
@@ -344,6 +358,7 @@ async function testMail() {
           </div>
         </div>
       </Transition>
+      </template>
     </Loaded>
   </div>
 </template>

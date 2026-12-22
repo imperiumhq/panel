@@ -5,6 +5,7 @@ import Toggle from '../../../components/ui/Toggle.vue'
 import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
+import DidNotLoad from '../../../shell/admin/ui/DidNotLoad.vue'
 import EnterpriseNote from '../../../shell/admin/ui/EnterpriseNote.vue'
 import LoginStylePanel from './LoginStylePanel.vue'
 import { toast } from '../../../lib/toast'
@@ -18,16 +19,21 @@ const base = reactive({ accent: '', hide: false })
 const d = reactive({ accent: '', hide: false })
 const error = ref('')
 const busy = ref(false)
+const loadError = ref('')
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try {
     const b = await adminApi.branding()
     Object.assign(base, { accent: b.accent, hide: b.hideAttribution })
     Object.assign(d, base)
     licensed.value = b.hideAttributionLicensed
-  } catch {}
+  } catch (e) {
+    loadError.value = message(e)
+  }
   ready.value = true
-})
+}
+onMounted(load)
 
 const valid = computed(() => !d.accent || /^#[0-9a-f]{6}$/i.test(d.accent.trim()))
 const dirty = computed(() => d.accent.trim().toLowerCase() !== base.accent || d.hide !== base.hide)
@@ -52,7 +58,8 @@ async function save() {
 </script>
 
 <template>
-  <Panel v-if="ready" flush>
+  <DidNotLoad v-if="loadError" title="Can't load the branding" :body="loadError" @again="load" />
+  <Panel v-else-if="ready" flush>
     <template #head><h2 class="h2">Branding</h2></template>
     <div class="divide-y divide-line">
       <Row label="Accent colour" hint="Buttons, links and highlights. Leave empty for Imperium blue.">
@@ -75,5 +82,5 @@ async function save() {
       <button class="btn btn-primary ml-auto h-8" :disabled="!dirty || busy" @click="save"><Spin v-if="busy" />Save branding</button>
     </template>
   </Panel>
-  <LoginStylePanel v-if="ready" />
+  <LoginStylePanel v-if="ready && !loadError" />
 </template>
