@@ -7,6 +7,7 @@ import Modal from '../../../components/ui/Modal.vue'
 import Check from '../../../shell/ui/Check.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import Changes from './Changes.vue'
+import Lost from './Lost.vue'
 import { reasonText, when } from './words'
 import { attempt, reached, templatesApi } from '../../../lib/api/admin-templates'
 import { message } from '../../../lib/api/client'
@@ -85,6 +86,7 @@ const startsDiffer = (v: TemplateVersion) => !!changes.value[v.id]?.some((c) => 
     </div>
 
     <Modal v-if="asking" :title="`Go back to the version of ${when(asking.at)}?`" :body="`${servers ? `${servers} ${servers === 1 ? 'server uses' : 'servers use'} ${name} and ${servers === 1 ? 'gets' : 'get'} it from the next restart. ` : ''}How the template is now is kept as a version too.`" @close="asking = null">
+      <Lost class="mb-3" :changes="changes[asking.id] ?? []" :servers="servers" />
       <Check v-if="servers && startsDiffer(asking)" v-model="apply" label="Also change the start command and image" hint="For servers that still use the ones this template has now." />
       <template #foot>
         <button type="button" class="btn btn-quiet h-8" @click="asking = null">Cancel</button>
