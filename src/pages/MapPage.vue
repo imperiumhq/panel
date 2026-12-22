@@ -164,7 +164,7 @@ onBeforeUnmount(() => clearInterval(timer))
                 </span>
                 <button v-if="player && player.online && can('map.teleport')" class="btn btn-primary h-7 px-2.5 text-[12.5px]" @click="teleporting = true">Teleport {{ player.name }} here</button>
                 <span v-else class="text-[12px] text-ink-2">Pick a player to send them here</span>
-                <button class="btn btn-quiet h-7 px-2.5 text-[12.5px]" @click="naming = true">Save as a place</button>
+                <button v-if="can('map.edit')" class="btn btn-quiet h-7 px-2.5 text-[12.5px]" @click="naming = true">Save as a place</button>
                 <button class="icon-btn size-7" title="Clear" @click="spot = null"><Ico name="close" class="text-[14px]" /></button>
               </div>
               <button v-if="k > 1" class="btn btn-quiet pointer-events-auto ml-auto h-8" @pointerdown.stop @click="reset()">Show all</button>

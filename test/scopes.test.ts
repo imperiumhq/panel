@@ -17,6 +17,12 @@ test('picks become scopes, and everything is one star', () => {
   assert.deepEqual(permsOf({}, false), [])
 })
 
+test('deleting a server is a choice of its own', () => {
+  assert.deepEqual(permsOf({ delete: true }, false), ['settings.delete'])
+  assert.ok(!permsOf({ manage: true }, false).includes('settings.delete'))
+  assert.equal(scopeText(['settings.delete']), 'Delete the server')
+})
+
 test('scopes read as words', () => {
   assert.equal(scopeText(['*']), 'Everything')
   assert.equal(scopeText(permsOf({ files: true, 'admin.servers': true }, false)), 'Files, Admin servers')

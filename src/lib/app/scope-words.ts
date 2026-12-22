@@ -25,7 +25,8 @@ export function scopeWords(p: Groups, areas: readonly Area[]) {
     { id: 'power', label: 'Start and stop', hint: 'Power actions and console commands', perms: [...p.power, 'console.send'] },
     { id: 'files', label: 'Files', hint: 'Read, write and upload', perms: [...p.files] },
     { id: 'backups', label: 'Backups', hint: 'Make, download and restore', perms: [...p.backups] },
-    { id: 'manage', label: 'Everything else on a server', hint: 'Settings, people, databases, ports, players and schedules', perms: all.filter((x) => !['console.', 'usage.', 'activity.', 'power.', 'files.', 'backups.'].some((s) => x.startsWith(s))) },
+    { id: 'manage', label: 'Everything else on a server', hint: 'Settings, people, databases, ports, players and schedules', perms: all.filter((x) => !['console.', 'usage.', 'activity.', 'power.', 'files.', 'backups.'].some((s) => x.startsWith(s)) && x !== 'settings.delete') },
+    { id: 'delete', label: 'Delete the server', hint: 'With its files, databases and backups', perms: all.filter((x) => x === 'settings.delete') },
   ]
 
   const adminScopes: AreaChoice[] = (Object.entries(adminWords) as [AdminArea, [string, string]][]).map(([id, [label, hint]]) => ({ id, label, hint, perms: [id], parts: (areas.find((a) => a.area === id)?.perms ?? []).filter((x) => x.id !== id) }))

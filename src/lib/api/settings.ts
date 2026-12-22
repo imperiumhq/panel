@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { currentId, serverById } from '../app/data'
 import { toast } from '../toast'
 import { api, ApiError, message, nodeDown, titleFor } from './client'
-import { permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Losses, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'
+import { ownerPermissions, permissions, type Allocation, type CustomDomain, type Deploy, type DnsRecord, type GitRepo, type Invite, type Losses, type Member, type Server, type SftpDetails, type TemplateChoice } from './contract'
 import { user } from './session'
 
 const s = (id = currentId.value) => `/servers/${encodeURIComponent(id)}`
@@ -31,7 +31,7 @@ const calls = (s: (id?: string) => string) => ({
   startup: () => api.get<Startup>(`${s()}/startup`),
   variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[]; synced?: boolean }>(`${s()}/startup/variables`, { variables }),
   image: (image: string) => api.put<{ image: string; label: string; synced?: boolean }>(`${s()}/startup/image`, { image }),
-  reinstall: () => api.post<{ status: string; task?: string }>(`${s()}/reinstall`),
+  reinstall: (stop = false) => api.post<{ status: string | null; task?: string }>(`${s()}/reinstall`, stop ? { stop } : undefined),
   stopInstall: (id?: string) => api.post<unknown>(`${s(id)}/install/abort`),
   network: () => api.get<Network>(`${s()}/network`),
   addPort: (b: { port?: number; note?: string; variable?: string }) => api.post<Allocation>(`${s()}/network/ports`, b),
@@ -160,6 +160,7 @@ const labels: Record<string, [string, string]> = {
   'players.in-game': ['In-game actions', 'Heal, freeze and the like'],
   'players.notes': ['Player notes', 'Write notes and watch'],
   'map.read': ['See the map', 'Live map and places'],
+  'map.edit': ['Change places', 'Add and remove places on the map'],
   'map.teleport': ['Teleport', 'Move players on the map'],
   'backups.read': ['See backups', 'The list and sizes'],
   'backups.create': ['Make backups', 'Back up now'],
@@ -198,7 +199,7 @@ const groupLabels: Record<string, string> = { console: 'Console', power: 'Power'
 export const permGroups = Object.entries(permissions).map(([id, list]) => ({
   id,
   label: groupLabels[id] ?? id,
-  perms: list.map((p) => ({ id: p, label: labels[p]?.[0] ?? p, hint: labels[p]?.[1] ?? '' })),
+  perms: list.filter((p) => !(ownerPermissions as readonly string[]).includes(p)).map((p) => ({ id: p, label: labels[p]?.[0] ?? p, hint: labels[p]?.[1] ?? '' })),
 }))
 
 export const allPerms = permGroups.flatMap((g) => g.perms.map((p) => p.id))
