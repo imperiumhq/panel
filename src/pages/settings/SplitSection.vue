@@ -254,14 +254,14 @@ async function merge() {
       </div>
     </Panel>
 
-    <Modal v-if="asking" :title="`Create ${name.trim()}?`" :body="`${srv.name} gives up ${fmt('memory', r.memory)} memory${plan.cpu ? `, ${r.cpu}% CPU` : ''} and ${fmt('disk', r.disk)} disk. It restarts to apply the new limits.`" @close="asking = false">
+    <Modal v-if="asking" :title="`Create ${name.trim()}?`" :body="`${srv.name} gives up ${fmt('memory', r.memory)} memory${plan.cpu ? `, ${r.cpu}% CPU` : ''} and ${fmt('disk', r.disk)} disk. Its own limits go down by that much.`" @close="asking = false">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="asking = false">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" :disabled="creating" @click="create">{{ creating ? 'Creating…' : 'Create server' }}</button>
       </template>
     </Modal>
 
-    <Modal v-if="merging" :title="`Delete ${merging.name}?`" :body="`Its files are removed and its resources go back to ${srv.name}. This cannot be undone.`" @close="!mergeBusy && (merging = null)">
+    <Modal v-if="merging" :title="`Delete ${merging.name}?`" :body="`Its files, databases, backups and DNS records are removed, and its resources go back to ${srv.name}. This cannot be undone.`" @close="!mergeBusy && (merging = null)">
       <Losses v-if="isOwner()" v-model="agreed" :load="async () => [await settingsApi.losses(merging!.id)]" @ready="looked = true" />
       <template #foot>
         <button class="btn btn-quiet h-8" :disabled="mergeBusy" @click="merging = null">Cancel</button>

@@ -356,7 +356,8 @@ async function say() {
       <label class="mt-4 block text-[13px] font-medium">Reason</label>
       <input v-model="reason" placeholder="They'll see this when they try to join" class="field mt-1.5 w-full" @keydown.enter="confirmBan" />
       <div class="mt-4 text-[13px] font-medium">How long</div>
-      <Seg v-model="length" size="md" class="mt-1.5" :options="(Object.keys(lengths) as (keyof typeof lengths)[]).map((k) => ({ id: k, label: lengths[k] }))" />
+      <p v-if="!gp(banning)" class="mt-1.5 text-[12.5px] leading-[18px] text-ink-2">They never joined, so the ban stays until you lift it.</p>
+      <Seg v-else v-model="length" size="md" class="mt-1.5" :options="(Object.keys(lengths) as (keyof typeof lengths)[]).map((k) => ({ id: k, label: lengths[k] }))" />
       <template #foot>
         <button class="btn btn-quiet h-8" @click="banning = null">Cancel</button>
         <button class="btn ml-auto h-8 !bg-bad !text-white" :disabled="banBusy" @click="confirmBan"><Ico name="ban" class="text-[14px]" />Ban {{ banning.name }}</button>
