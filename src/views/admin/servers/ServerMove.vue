@@ -10,7 +10,7 @@ import Select from '../../../components/ui/Select.vue'
 import Field from '../../../shell/ui/Field.vue'
 import Spin from '../../../shell/ui/Spin.vue'
 import { errorFor, run } from '../../../lib/api/admin'
-import { serversApi, type FreePort, type NodeOption, type ServerDetail } from '../../../lib/api/admin-servers'
+import { serversApi, type FreePort, type MovePort, type NodeOption, type ServerDetail } from '../../../lib/api/admin-servers'
 import { message } from '../../../lib/api/client'
 import { lasted } from '../../../lib/admin/node-history'
 import { moveSteps } from '../../../lib/admin/move'
@@ -54,13 +54,17 @@ const blocked = computed(() => (to.value ? why(to.value) : ''))
 const main = computed(() => Number(s.value.address.split(':').pop()) || 0)
 const samePort = computed(() => ports.value.some((p) => p.port === main.value))
 const loadingPorts = ref(false)
+const extra = ref<{ kept: MovePort[]; lost: MovePort[] } | null>(null)
+const listed = (l: MovePort[]) => l.map((p) => (p.variable ? `${p.port} (${p.variable})` : p.port)).join(', ')
 let turn = 0
 watch(target, async (id) => {
   const mine = ++turn
   port.value = SAME
   ports.value = []
+  extra.value = null
   if (!id) return
   loadingPorts.value = true
+  void serversApi.movePorts(s.value.id, id).then((x) => mine === turn && (extra.value = x), () => {})
   const r = await run('Could not load the free ports', () => serversApi.freePorts(id))
   if (mine !== turn) return
   ports.value = r ?? []
@@ -122,6 +126,7 @@ const when = (t: string) => new Date(t).toLocaleString([], { dateStyle: 'medium'
             <Select v-else v-model="port" class="h-9 w-full" mono :options="target ? portOptions : []" placeholder="Pick a node first" />
           </Field>
           <p class="text-[12.5px] leading-[19px] text-ink-2 sm:col-span-2">The server stops, its files are packed and sent over, and it stays off until that is done. Extra ports come along when the same number is free on the new node. Backups on the old node's disk stay there, and mounts can differ.</p>
+          <p v-if="extra?.lost.length" class="flex items-start gap-2 text-[13px] leading-[19px] sm:col-span-2"><Ico name="warning" class="mt-[2px] shrink-0 text-[14px] text-warn" /><span class="min-w-0 break-words">{{ extra.lost.length === 1 ? 'This port is' : 'These ports are' }} not free on {{ to?.name }}, so the server loses {{ extra.lost.length === 1 ? 'it' : 'them' }}: {{ listed(extra.lost) }}.</span></p>
         </div>
         <template v-if="others.length" #foot>
           <span class="pl-2 text-[12px] text-ink-2">{{ busyNow }}</span>

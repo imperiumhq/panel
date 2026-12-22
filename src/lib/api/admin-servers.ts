@@ -24,6 +24,7 @@ export type ServerDetail = ApiServer & {
   splits: { id: string; name: string }[]
   transfers: Move[]
 }
+export type MovePort = { port: number; variable: string | null }
 export type NodeOption = { id: string; name: string; location: string | null; maintenance: boolean; linked: boolean; online: boolean; memoryMiB: number; memoryOver: number; diskMiB: number; diskOver: number; used: { memoryMiB: number; diskMiB: number }; freePorts: number }
 export type TemplateOption = { id: string; name: string; game: string; software: string }
 export type TemplateDetail = TemplateOption & { description: string; startup: string; images: { label: string; image: string }[]; defaults: { memoryMiB?: number; cpuPct?: number; diskMiB?: number }; variables: ApiTemplateVar[] }
@@ -56,6 +57,7 @@ export const serversApi = {
     return out
   },
   remove: (id: string, opts: { force?: boolean; locked?: boolean } = {}) => api.del<{ deleted: number; waiting: number }>(`${at(id)}?${new URLSearchParams({ ...(opts.force ? { force: '1' } : {}), ...(opts.locked ? { locked: '1' } : {}) })}`),
+  movePorts: (id: string, node: string) => api.get<{ kept: MovePort[]; lost: MovePort[] }>(at(id, '/move-ports'), { node }),
   move: (id: string, node: string, allocation?: string) => api.post<{ to: { id: string; name: string }; allocation: { ip: string; port: number } }>(at(id, '/transfer'), { node, allocation }),
   variables: (id: string) => api.get<{ variables: ServerVariable[] }>(at(id, '/variables')),
   saveVariables: (id: string, variables: Record<string, string>) => api.put<{ variables: ServerVariable[]; synced: boolean }>(at(id, '/variables'), { variables }),
