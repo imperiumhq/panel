@@ -12,8 +12,10 @@ import { forgetServer } from '../../lib/docs'
 import { power, state } from '../../lib/runtime'
 import { ApiError, nodeDown } from '../../lib/api/client'
 import { go } from '../../lib/app/route'
-import { can, errorText, isOwner, settingsApi } from '../../lib/api/settings'
+import { can, errorText, isOwner, settingsFor } from '../../lib/api/settings'
 import { startTask, useTask } from '../../lib/api/tasks'
+
+const settingsApi = settingsFor(currentId.value)
 
 const danger = ref<'reinstall' | 'delete' | null>(null)
 const typed = ref('')
@@ -24,7 +26,7 @@ const matches = computed(() => typed.value.trim() === serverName.value)
 function openDanger(k: 'reinstall' | 'delete') {
   typed.value = ''
   err.value = ''
-  away.value = force.value = agreed.value = looked.value = false
+  away.value = onWings.value = force.value = agreed.value = looked.value = false
   danger.value = k
 }
 
@@ -32,6 +34,7 @@ const { task, busy: held, other, lost } = useTask(['reinstall'])
 const busy = ref(false)
 const err = ref('')
 const away = ref(false)
+const onWings = ref(false)
 const force = ref(false)
 const agreed = ref(false)
 const looked = ref(false)
@@ -60,12 +63,13 @@ async function confirmLive(k: 'reinstall' | 'delete') {
       if (i >= 0) servers.splice(i, 1)
       if (guest.value?.id === id) guest.value = null
       go('home')
-      toast({ title: `Deleted ${name}`, body: r?.waiting ? 'A node is away. It removes what is on it when it is back.' : 'Its files, databases and backups are gone.', tone: 'info' })
+      toast({ title: `Deleted ${name}`, body: onWings.value ? 'It is only gone from this panel. It still runs on Wings.' : r?.waiting ? 'A node is away. It removes what is on it when it is back.' : 'Its files, databases and backups are gone.', tone: 'info' })
     }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'locked_backups') losses.value?.look()
-    away.value = k === 'delete' && nodeDown(e) && policy.admin
-    err.value = away.value ? 'The node is not answering. You can delete the server from the panel now, and the node removes its files when it is back.' : errorText(e)
+    onWings.value = k === 'delete' && e instanceof ApiError && e.code === 'still_on_wings'
+    away.value = k === 'delete' && (nodeDown(e) || onWings.value) && policy.admin
+    err.value = away.value && !onWings.value ? 'The node is not answering. You can delete the server from the panel now, and the node removes its files when it is back.' : errorText(e)
   } finally {
     busy.value = false
   }
@@ -118,7 +122,7 @@ function confirmDanger() {
       <template #foot>
         <button class="btn btn-quiet h-8" @click="danger = null">Cancel</button>
         <button class="btn ml-auto h-8 !bg-bad !text-white " :disabled="!matches || !cleared || busy || (danger === 'reinstall' && !off)" @click="((force = away), confirmDanger())">
-          <Ico :name="danger === 'reinstall' ? 'restart' : 'trash'" class="text-[14px]" />{{ busy ? 'Working' : danger === 'reinstall' ? 'Reinstall' : away ? 'Delete it anyway' : 'Delete server' }}
+          <Ico :name="danger === 'reinstall' ? 'restart' : 'trash'" class="text-[14px]" />{{ busy ? 'Working' : danger === 'reinstall' ? 'Reinstall' : onWings && away ? 'Remove from this panel' : away ? 'Delete it anyway' : 'Delete server' }}
         </button>
       </template>
     </Modal>

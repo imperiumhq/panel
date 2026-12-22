@@ -14,6 +14,7 @@ import { toast } from '../../../lib/toast'
 const props = defineProps<{ server: ServerDetail }>()
 const emit = defineEmits<{ close: [] }>()
 const stuck = ref('')
+const onWings = ref(false)
 const busy = ref(false)
 const agreed = ref(false)
 const looked = ref(false)
@@ -31,11 +32,14 @@ async function remove(force: boolean) {
     for (let i = servers.length - 1; i >= 0; i--) if (gone.has(servers[i]!.id)) servers.splice(i, 1)
     poke.value++
     go('admin/servers')
-    toast({ title: `Deleted ${name}`, body: r.waiting ? `${node.name} deletes its files when it answers again.` : undefined, tone: 'info' }, r.waiting ? 6000 : undefined)
+    toast({ title: `Deleted ${name}`, body: onWings.value ? 'It is only gone from this panel. It still runs on Wings.' : r.waiting ? `${node.name} deletes its files when it answers again.` : undefined, tone: 'info' }, r.waiting ? 6000 : undefined)
     emit('close')
   } catch (e) {
     if (e instanceof ApiError && e.code === 'locked_backups') losses.value?.look()
-    else if (e instanceof ApiError && (e.status === 409 || e.status >= 500)) stuck.value = message(e)
+    else if (e instanceof ApiError && (e.status === 409 || e.status >= 500)) {
+      onWings.value = e.code === 'still_on_wings'
+      stuck.value = message(e)
+    }
     else toast({ title: `Could not delete ${name}`, body: message(e), tone: 'bad' }, 5200)
   } finally {
     busy.value = false
@@ -44,12 +48,13 @@ async function remove(force: boolean) {
 </script>
 
 <template>
-  <Modal v-if="stuck" title="The node did not delete it" :body="stuck" @close="emit('close')">
-    <p class="text-[13px] leading-[20px] text-ink-2">Nothing was deleted yet. You can delete it from the panel anyway. {{ server.node.name }} then deletes the files as soon as it answers. If it never comes back, the files stay on that machine.</p>
+  <Modal v-if="stuck" :title="onWings ? 'It still runs on Wings' : 'The node did not delete it'" :body="stuck" @close="emit('close')">
+    <p v-if="onWings" class="text-[13px] leading-[20px] text-ink-2">Nothing was deleted yet. The old panel and Wings do not notice when you remove it here.</p>
+    <p v-else class="text-[13px] leading-[20px] text-ink-2">Nothing was deleted yet. You can delete it from the panel anyway. {{ server.node.name }} then deletes the files as soon as it answers. If it never comes back, the files stay on that machine.</p>
     <template #foot>
       <button class="btn btn-quiet h-8" :disabled="busy" @click="emit('close')">Keep it</button>
       <button class="btn btn-quiet ml-auto h-8" :disabled="busy" @click="remove(false)">Try again</button>
-      <button class="btn h-8 !bg-bad !text-white" :disabled="busy" @click="remove(true)"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Deleting' : 'Delete anyway' }}</button>
+      <button class="btn h-8 !bg-bad !text-white" :disabled="busy" @click="remove(true)"><Ico name="trash" class="text-[14px]" />{{ busy ? 'Deleting' : onWings ? 'Remove from this panel' : 'Delete anyway' }}</button>
     </template>
   </Modal>
   <TypeConfirm v-else :title="`Delete ${server.name}?`" :body="body" :word="server.name" :action="busy ? 'Deleting' : 'Delete server'" :hold="busy || !looked || !agreed" @close="emit('close')" @confirm="remove(false)">
