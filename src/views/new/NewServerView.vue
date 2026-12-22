@@ -68,7 +68,7 @@ const steps = computed(() => [
   { name: 'Resources', sub: `${draft.memory} GB · ${cores(draft.cpu)}`, title: 'How much power it gets', body: `We picked a starting point for ${sw.value?.name ?? 'this game'}. You can change it any time without reinstalling.` },
   { name: 'Network', sub: needsPort(g.value) ? 'Next free port' : 'No port needed', title: 'How players connect', body: needsPort(g.value) ? 'The panel picks a free port for it.' : 'Bots connect out to Discord, so there is nothing to open.' },
   { name: 'Extras', sub: draft.start ? 'Starts when ready' : 'Stays off', title: 'A few extras', body: 'Small things that save you a trip to the settings later.' },
-  { name: 'Review', title: draft.phase === 'edit' ? 'Check and create' : draft.phase === 'installing' ? `Setting up ${draft.name}` : `${draft.name} is ready`, body: draft.phase === 'edit' ? 'Everything here can be changed after it is created.' : draft.phase === 'installing' ? 'This usually takes under a minute.' : 'Taking you to its overview.' },
+  { name: 'Review', title: draft.phase === 'edit' ? 'Check and create' : draft.phase === 'installing' ? `Setting up ${draft.name}` : `${draft.name} is ready`, body: draft.phase === 'edit' ? 'Everything here can be changed after it is created.' : draft.phase === 'installing' ? 'How long this takes depends on the size of the game.' : 'Taking you to its overview.' },
 ])
 
 const ok = computed(() => {
