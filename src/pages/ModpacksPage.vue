@@ -256,7 +256,7 @@ async function update() {
       </Panel>
     </div>
 
-    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and the files of the last pack go to the trash first, or are deleted for good if the node is short on space. Then the pack and its loader are installed. If the pack brings a world with the name of yours, make a backup first.' : 'The pack, its mods and its loader are added on top of what is there. If the pack brings a world with the name of yours, make a backup first.'" @close="confirming = false">
+    <Modal v-if="confirming && pick && chosen" :title="`Install ${pick.name} ${chosen.number}?`" :body="clean ? 'Old mods and the files of the last pack go to the trash first, or are deleted for good if the node is short on space. Then the pack and its loader are installed. Your worlds stay.' : 'The pack, its mods and its loader are added on top of what is there. Your worlds stay.'" @close="confirming = false">
       <template #foot>
         <button class="btn btn-quiet h-8" @click="confirming = false">Cancel</button>
         <button class="btn btn-primary ml-auto h-8" @click="install"><Ico name="download" class="text-[14px]" />Install</button>
