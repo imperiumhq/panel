@@ -9,7 +9,7 @@ import { toast } from '../../lib/toast'
 import { current, currentId, guest, serverById, servers } from '../../lib/app/data'
 import { policy } from '../../lib/app/policy'
 import { forgetServer } from '../../lib/docs'
-import { power, state } from '../../lib/runtime'
+import { state } from '../../lib/runtime'
 import { ApiError, nodeDown } from '../../lib/api/client'
 import { go } from '../../lib/app/route'
 import { can, errorText, isOwner, settingsFor } from '../../lib/api/settings'
@@ -40,6 +40,7 @@ const agreed = ref(false)
 const looked = ref(false)
 const losses = ref<InstanceType<typeof Losses>>()
 const off = computed(() => state.power === 'offline')
+const stops = computed(() => danger.value === 'reinstall' && !off.value)
 
 async function confirmLive(k: 'reinstall' | 'delete') {
   busy.value = true
@@ -48,12 +49,13 @@ async function confirmLive(k: 'reinstall' | 'delete') {
   try {
     if (k === 'reinstall') {
       const server = currentId.value
-      const r = await settingsApi.reinstall()
-      if (r.task) startTask(server, r.task, { kind: 'reinstall', subject: name, steps: ['install'] })
+      const stop = stops.value
+      const r = await settingsApi.reinstall(stop)
+      if (r.task) startTask(server, r.task, { kind: 'reinstall', subject: name, steps: stop ? ['stop', 'install'] : ['install'] })
       const a = serverById(server)
-      if (a) a.power = 'installing'
+      if (a && !stop) a.power = 'installing'
       danger.value = null
-      toast({ title: 'Reinstalling', body: 'The install script is running. Watch it in the console.' })
+      toast({ title: 'Reinstalling', body: stop ? 'The server stops first, then the install script runs.' : 'The install script is running. Watch it in the console.' })
     } else {
       const id = currentId.value
       const r = await settingsApi.remove(id, { force: force.value, locked: agreed.value })
@@ -114,14 +116,14 @@ function confirmDanger() {
       :body="danger === 'reinstall' ? 'The install script runs again. Your files stay.' : 'It is removed straight away, and nothing brings it back.'"
       @close="danger = null"
     >
-      <div v-if="danger === 'reinstall' && !off" class="flex flex-wrap items-center gap-2 pb-3 text-[13px]"><Ico name="warning" class="text-[14px] text-warn" /><span class="min-w-0 flex-1">The server is still on.</span><button v-if="can('power.stop')" class="btn btn-quiet h-7 text-[12px]" :disabled="state.power === 'stopping'" @click="power('stop')">{{ state.power === 'stopping' ? 'Stopping' : 'Stop it' }}</button></div>
+      <p v-if="stops" class="flex items-start gap-2 pb-3 text-[13px] leading-[19px]"><Ico name="warning" class="mt-[2px] shrink-0 text-[14px] text-warn" />{{ can('power.stop') ? 'The server is still on. It stops first, and players are disconnected.' : 'The server is still on. Ask someone who may stop it.' }}</p>
       <Losses v-if="danger === 'delete'" ref="losses" v-model="agreed" :load="async () => [await settingsApi.losses()]" @ready="looked = true" />
       <label class="block text-[13px] text-ink-2">Type <span class="select-all font-medium text-ink">{{ serverName }}</span> to confirm</label>
       <input v-model="typed" spellcheck="false" autocomplete="off" class="field mt-1.5 w-full" @keydown.enter="confirmDanger" />
       <p v-if="err" class="mt-2 flex items-start gap-2 text-[12.5px] leading-[18px] text-ink-2"><Ico name="warning" class="mt-px shrink-0 text-[14px] text-bad" />{{ err }}</p>
       <template #foot>
         <button class="btn btn-quiet h-8" @click="danger = null">Cancel</button>
-        <button class="btn ml-auto h-8 !bg-bad !text-white " :disabled="!matches || !cleared || busy || (danger === 'reinstall' && !off)" @click="((force = away), confirmDanger())">
+        <button class="btn ml-auto h-8 !bg-bad !text-white " :disabled="!matches || !cleared || busy || (stops && !can('power.stop'))" @click="((force = away), confirmDanger())">
           <Ico :name="danger === 'reinstall' ? 'restart' : 'trash'" class="text-[14px]" />{{ busy ? 'Working' : danger === 'reinstall' ? 'Reinstall' : onWings && away ? 'Remove from this panel' : away ? 'Delete it anyway' : 'Delete server' }}
         </button>
       </template>

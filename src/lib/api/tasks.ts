@@ -120,6 +120,7 @@ export function useTask(kinds: TaskKind[], ended?: Ended) {
 const words: Record<string, string> = {
   backup: 'Back up the server',
   files: 'Clear old files',
+  stop: 'Stop the server',
   switch: 'Save the new setup',
   install: 'Run the installer',
   pack: 'Download the pack',
