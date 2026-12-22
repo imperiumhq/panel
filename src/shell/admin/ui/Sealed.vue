@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import Ico from '../../../components/Ico.vue'
 import { SET } from '../../../lib/api/admin'
 
@@ -7,11 +7,28 @@ const props = withDefaults(defineProps<{ placeholder?: string; hint?: string; mo
 const model = defineModel<string>({ required: true })
 const sealed = defineModel<boolean>('sealed', { required: true })
 const emit = defineEmits<{ save: [] }>()
-const draft = ref('')
+const draft = ref(!sealed.value && model.value !== SET ? model.value : '')
+const before = ref(draft.value ? '' : model.value)
 const show = ref(false)
 const input = ref<HTMLInputElement>()
 
+watch(draft, (v) => {
+  if (!sealed.value) model.value = v.trim() || before.value
+})
+watch(model, (v) => {
+  if (v === draft.value.trim()) return
+  before.value = v
+  draft.value = ''
+})
+
+function cancel() {
+  draft.value = ''
+  model.value = before.value
+  sealed.value = true
+}
+
 function replace() {
+  before.value = model.value
   sealed.value = false
   draft.value = ''
   nextTick(() => input.value?.focus())
@@ -40,7 +57,7 @@ void props
   <div v-else class="field field-wrap pr-1" :class="mono && 'font-mono'">
     <input ref="input" v-model="draft" :type="show ? 'text' : 'password'" :placeholder="placeholder" autocomplete="off" spellcheck="false" class="text-[12px]" @keydown.enter.prevent="save" />
     <button type="button" class="icon-btn size-6" :title="show ? 'Hide' : 'Show'" @click="show = !show"><Ico :name="show ? 'eyeoff' : 'eye'" class="text-[14px]" /></button>
-    <button v-if="model" type="button" class="btn h-6 px-2 text-[12px] text-ink-3 hover:text-ink" @click="sealed = true">Cancel</button>
+    <button v-if="before" type="button" class="btn h-6 px-2 text-[12px] text-ink-3 hover:text-ink" @click="cancel">Cancel</button>
     <button type="button" class="btn btn-quiet h-6 px-2 text-[12px]" :disabled="!draft.trim()" @click="save">Seal</button>
   </div>
 </template>
