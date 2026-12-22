@@ -17,7 +17,7 @@ export const toRow = (b: Backup): Row => ({
   name: b.name,
   ago: minutes(b.createdAt),
   size: b.bytes ?? 0,
-  kind: b.source === 'schedule' ? 'Scheduled' : /^before\b/i.test(b.name) ? 'Before update' : 'Manual',
+  kind: b.source === 'schedule' ? 'Scheduled' : /^before\b/i.test(b.name) ? 'Before a change' : 'Manual',
   offsite: !!b.offsite,
   upload: b.upload ?? null,
   busy: b.restore?.state === 'running',

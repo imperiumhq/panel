@@ -9,7 +9,7 @@ import Menu, { type MenuItem } from '../components/ui/Menu.vue'
 import Modal from '../components/ui/Modal.vue'
 import Panel from '../components/ui/Panel.vue'
 import Toggle from '../components/ui/Toggle.vue'
-import { ago, backups as all, size, type Backup } from '../lib/data'
+import { ago, backups as all, daysBack, size, type Backup } from '../lib/data'
 import { limits, state } from '../lib/runtime'
 import { onBack } from '../lib/api/health'
 import { can } from '../lib/api/settings'
@@ -50,7 +50,7 @@ const nextIn = computed(() => {
 const groups = computed(() => {
   const out: { name: string; items: Backup[] }[] = []
   for (const b of backups.value) {
-    const d = Math.floor(b.ago / 1440)
+    const d = daysBack(b.ago)
     const name = d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`
     const g = out.find((x) => x.name === name)
     if (g) g.items.push(b)

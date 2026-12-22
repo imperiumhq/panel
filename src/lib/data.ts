@@ -43,7 +43,7 @@ export const plugins = reactive<Addon[]>([])
 
 export const mods = reactive<Addon[]>([])
 
-export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before update'; offsite: boolean; upload: BackupUpload | null; busy: boolean; making?: boolean; pct?: number | null; restoreError?: string; locked?: boolean }
+export type Backup = { id: number; name: string; ago: number; size: number; kind: 'Scheduled' | 'Manual' | 'Before a change'; offsite: boolean; upload: BackupUpload | null; busy: boolean; making?: boolean; pct?: number | null; restoreError?: string; locked?: boolean }
 
 export const backups = reactive<Backup[]>([])
 
@@ -71,8 +71,12 @@ export function ago(min: number) {
   if (min < 1) return 'just now'
   if (min < 60) return `${Math.round(min)} min ago`
   if (min < 60 * 24) return `${Math.round(min / 60)} h ago`
-  const d = Math.round(min / 60 / 24)
-  return d === 1 ? 'yesterday' : `${d} days ago`
+  return days(Math.max(1, daysBack(min)))
+}
+
+export function daysBack(min: number, now = new Date()) {
+  const then = new Date(now.getTime() - min * 60_000)
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(then.getFullYear(), then.getMonth(), then.getDate())) / 86_400_000)
 }
 
 export function days(d: number) {
