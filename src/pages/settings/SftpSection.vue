@@ -8,8 +8,11 @@ import Empty from '../../components/ui/Empty.vue'
 import Panel from '../../components/ui/Panel.vue'
 import type { SftpDetails } from '../../lib/api/contract'
 import { onBack } from '../../lib/api/health'
-import { errorText, settingsApi } from '../../lib/api/settings'
+import { errorText, settingsFor } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
 import { go } from '../../lib/app/route'
+
+const settingsApi = settingsFor(currentId.value)
 
 const sftp = ref<SftpDetails | null>(null)
 const error = ref('')

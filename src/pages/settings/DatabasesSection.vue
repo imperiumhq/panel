@@ -13,8 +13,10 @@ import Seg from '../../components/ui/Seg.vue'
 import Select from '../../components/ui/Select.vue'
 import { copy } from '../../lib/server'
 import { toast } from '../../lib/toast'
-import { current } from '../../lib/app/data'
-import { can, errorText, fail, fieldOf, settingsApi, type Db } from '../../lib/api/settings'
+import { current, currentId } from '../../lib/app/data'
+import { can, errorText, fail, fieldOf, settingsFor, type Db } from '../../lib/api/settings'
+
+const settingsApi = settingsFor(currentId.value)
 
 type Database = { id: number; name: string; host: string; port: number; user: string; password: string; remote: string; note: string; size: number | null }
 

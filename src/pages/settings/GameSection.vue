@@ -9,14 +9,16 @@ import TaskPanel from '../../components/ui/TaskPanel.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import Check from '../../shell/ui/Check.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
 import { gameLabel, gameOf } from '../../lib/app/games'
 import { limits, power, state } from '../../lib/runtime'
 import { onBack } from '../../lib/api/health'
 import type { TemplateChoice } from '../../lib/api/contract'
 import { toast } from '../../lib/toast'
-import { can, errorText, settingsApi, templates } from '../../lib/api/settings'
+import { can, errorText, settingsFor, templates } from '../../lib/api/settings'
 import { startTask, taskTitle, useTask } from '../../lib/api/tasks'
+
+const settingsApi = settingsFor(currentId.value)
 
 const srv = computed(() => current())
 const now = computed(() => gameOf(srv.value.game))

@@ -12,11 +12,12 @@ import ActionModal from '../components/admin/ActionModal.vue'
 import MapCanvas from '../components/admin/MapCanvas.vue'
 import PlayerCard from '../components/admin/PlayerCard.vue'
 import { live, onBack } from '../lib/api/health'
-import { can, settingsApi } from '../lib/api/settings'
+import { can, settingsFor } from '../lib/api/settings'
 import { current, currentId } from '../lib/app/data'
 import { actionsFor, grid, mapSize, worldPos, type GPlayer, type McWorld } from '../lib/gameadmin'
 
 const server = currentId.value
+const settingsApi = settingsFor(server)
 
 const s = computed(() => stateFor(server, current().game))
 const info = computed(() => meta[server])

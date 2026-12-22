@@ -26,13 +26,13 @@ export type HostLook = { ok: true; kind: 'remote'; path: string; files: HostFile
 export type ImportRun = { id: string; url: string | null; source: string | null; overwrite: boolean; filesDone: number | null; filesSkipped: number | null; profile: string | null; targetDir: string; status: string; bytesDone: number; bytesTotal: number | null; error: string | null; startedAt: string | null; finishedAt: string | null }
 export type Repo = GitRepo & { lastDeploy?: Deploy | null }
 
-export const settingsApi = {
+const calls = (s: (id?: string) => string) => ({
   rename: (b: { name?: string; description?: string; icon?: string | null; crashRestart?: boolean }) => api.patch<{ name: string; description: string; icon: string | null; crashRestart?: boolean; synced?: boolean; serverIcon?: { written: boolean; reason: string | null } | null }>(`${s()}/settings`, b),
   startup: () => api.get<Startup>(`${s()}/startup`),
   variables: (variables: Record<string, string>) => api.put<{ variables: StartupVar[]; synced?: boolean }>(`${s()}/startup/variables`, { variables }),
   image: (image: string) => api.put<{ image: string; label: string; synced?: boolean }>(`${s()}/startup/image`, { image }),
   reinstall: () => api.post<{ status: string; task?: string }>(`${s()}/reinstall`),
-  stopInstall: (id = currentId.value) => api.post<unknown>(`${s(id)}/install/abort`),
+  stopInstall: (id?: string) => api.post<unknown>(`${s(id)}/install/abort`),
   network: () => api.get<Network>(`${s()}/network`),
   addPort: (b: { port?: number; note?: string; variable?: string }) => api.post<Allocation>(`${s()}/network/ports`, b),
   editPort: (port: string, b: { note?: string; primary?: true }) => api.patch<Allocation>(`${s()}/network/ports/${port}`, b),
@@ -65,10 +65,14 @@ export const settingsApi = {
   deploy: (id: string) => api.post<Deploy>(`${s()}/github/${id}/deploy`),
   newSecret: (id: string) => api.post<{ secret: string }>(`${s()}/github/${id}/secret`),
   deploys: (repo?: string) => api.get<{ items: Deploy[] }>(`${s()}/github/deploys`, { repo }),
-  losses: (id = currentId.value) => api.get<Losses>(`${s(id)}/losses`),
+  losses: (id?: string) => api.get<Losses>(`${s(id)}/losses`),
   remove: (id: string, opts: { force?: boolean; locked?: boolean } = {}) => api.del<{ waiting?: unknown } | undefined>(`${s(id)}?${new URLSearchParams({ ...(opts.force ? { force: '1' } : {}), ...(opts.locked ? { locked: '1' } : {}) })}`),
-  detail: (id = currentId.value) => api.get<Server>(s(id)),
-}
+  detail: (id?: string) => api.get<Server>(s(id)),
+})
+
+export const settingsApi = calls(s)
+
+export const settingsFor = (server: string) => calls((id = server) => s(id))
 
 export const importsApi = {
   list: (id: string) => api.get<{ items: ImportRun[]; remote?: boolean }>(`${s(id)}/imports`),
@@ -119,9 +123,8 @@ export const can = (perm: string) => !mine() || mine()!.permissions.includes(per
 
 export const isOwner = () => !!mine()?.owner || !!user.value?.admin
 
-export function rename(next: { name?: string; description?: string; icon?: string | null }) {
-  const id = currentId.value
-  return settingsApi.rename(next).then((r) => {
+export function rename(next: { name?: string; description?: string; icon?: string | null }, id = currentId.value) {
+  return settingsFor(id).rename(next).then((r) => {
     const a = serverById(id)
     if (a) {
       a.name = r.name
@@ -261,9 +264,8 @@ export async function loadSecrets(force = false) {
 
 export const secretOf = (key: SecretKey) => secretCache[currentId.value]?.find((x) => x.key === key)
 
-export async function setSecret(key: SecretKey, value: string) {
-  const id = currentId.value
-  const r = await settingsApi.setSecret(key, value)
+export async function setSecret(key: SecretKey, value: string, id = currentId.value) {
+  const r = await settingsFor(id).setSecret(key, value)
   const list = (secretCache[id] ??= [])
   const i = list.findIndex((x) => x.key === key)
   const row = { ...(list[i] ?? { label: r.label, updatedAt: null }), ...r, updatedAt: new Date().toISOString() }
@@ -272,9 +274,8 @@ export async function setSecret(key: SecretKey, value: string) {
   return r
 }
 
-export async function clearSecret(key: SecretKey) {
-  const id = currentId.value
-  await settingsApi.clearSecret(key)
+export async function clearSecret(key: SecretKey, id = currentId.value) {
+  await settingsFor(id).clearSecret(key)
   const x = secretCache[id]?.find((s) => s.key === key)
   if (x) x.set = false
 }

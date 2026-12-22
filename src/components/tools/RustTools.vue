@@ -3,7 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import Panel from '../ui/Panel.vue'
 import Password from '../../shell/ui/Password.vue'
 import { toast } from '../../lib/toast'
-import { can, errorText, loadSecrets, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
+import { can, errorText, loadSecrets, secretOf, setSecret, settingsFor } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
+
+const server = currentId.value
+const settingsApi = settingsFor(server)
 
 const t = reactive({ rcon: { port: 0, passwordSet: false } })
 const rconErr = ref('')
@@ -35,7 +39,7 @@ async function saveRcon() {
   rconErr.value = ''
   try {
     if (portVar.value && port.value !== String(t.rcon.port || '')) await settingsApi.variables({ [portVar.value]: port.value })
-    if (pass.value) await setSecret('rcon_password', pass.value)
+    if (pass.value) await setSecret('rcon_password', pass.value, server)
     t.rcon.port = Number(port.value)
     if (pass.value) t.rcon.passwordSet = true
     pass.value = ''

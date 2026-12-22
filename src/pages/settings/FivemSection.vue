@@ -14,13 +14,14 @@ import { licenseShape } from '../../lib/fivem'
 import { filesApi } from '../../lib/api/server'
 import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
-import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsApi } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsFor } from '../../lib/api/settings'
 
 const keyErr = ref('')
 const busy = ref(false)
 const fivem = reactive({ txadmin: false, database: null as string | null })
 const hasKey = computed(() => !!secretOf('cfx_license')?.set)
 const server = currentId.value
+const settingsApi = settingsFor(server)
 const dbOptions = ref<{ value: string; label: string }[]>([])
 const ready = ref(false)
 const stateErr = ref('')
@@ -71,7 +72,7 @@ async function saveKey() {
   busy.value = true
   keyErr.value = ''
   try {
-    await setSecret('cfx_license', key.value.trim())
+    await setSecret('cfx_license', key.value.trim(), server)
     key.value = ''
     toast({ title: 'License key saved', body: 'It is used from the next restart' })
   } catch (e) {
@@ -88,7 +89,7 @@ const link = () => db.value && put({ database: db.value }, `Linked ${db.value}`,
 const unlink = () => put({ database: null }, 'Database unlinked', 'the server stops using it from the next start. The database itself stays.')
 
 function removeKey() {
-  clearSecret('cfx_license')
+  clearSecret('cfx_license', server)
     .then(() => toast({ title: 'License key removed', body: "The server won't start until you add one" }))
     .catch((e) => fail(e, 'Could not remove the key'))
 }

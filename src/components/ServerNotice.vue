@@ -5,7 +5,7 @@ import Modal from './ui/Modal.vue'
 import { current, currentId } from '../lib/app/data'
 import { go } from '../lib/app/route'
 import { condition, health, lookNow } from '../lib/api/health'
-import { can, fail, settingsApi } from '../lib/api/settings'
+import { can, fail, settingsFor } from '../lib/api/settings'
 import { startTask, stepText, taskTitle, useTask } from '../lib/api/tasks'
 import type { TaskKind } from '../lib/api/contract'
 import { noticeOf } from '../lib/condition'
@@ -13,6 +13,8 @@ import { consoleOpen } from '../lib/consolebar'
 import { go as open, page } from '../lib/nav'
 import { toast } from '../lib/toast'
 import { tweaks } from '../lib/tweaks'
+
+const settingsApi = settingsFor(currentId.value)
 
 const every: TaskKind[] = ['game', 'version', 'modpack', 'reinstall', 'restore', 'transfer']
 const { task } = useTask(every)

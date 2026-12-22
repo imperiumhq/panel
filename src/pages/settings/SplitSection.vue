@@ -8,13 +8,15 @@ import Panel from '../../components/ui/Panel.vue'
 import Select from '../../components/ui/Select.vue'
 import ServerIcon from '../../components/ui/ServerIcon.vue'
 import GamePicker from '../../components/cross/GamePicker.vue'
-import { current } from '../../lib/app/data'
+import { current, currentId } from '../../lib/app/data'
 import { gameLabel, gameOf } from '../../lib/app/games'
 import { toast } from '../../lib/toast'
-import { can, detail, errorText, fail, fieldOf, isOwner, loadDetail, settingsApi, templates, type SplitLimits } from '../../lib/api/settings'
+import { can, detail, errorText, fail, fieldOf, isOwner, loadDetail, settingsFor, templates, type SplitLimits } from '../../lib/api/settings'
 import { onBack } from '../../lib/api/health'
 import type { TemplateChoice } from '../../lib/api/contract'
 import { loadServers } from '../../lib/api/sync'
+
+const settingsApi = settingsFor(currentId.value)
 
 type Child = { id: string; name: string; game: string; loader: string; memory: number; cpu: number; disk: number; databases: number; backups: number }
 

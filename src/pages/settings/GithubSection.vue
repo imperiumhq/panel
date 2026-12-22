@@ -12,8 +12,11 @@ import Copy from '../../components/cross/Copy.vue'
 import { ago } from '../../lib/data'
 import { onBack } from '../../lib/api/health'
 import { toast } from '../../lib/toast'
-import { can, errorText, fail, fieldOf, settingsApi, type Repo as LiveRepo } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, settingsFor, type Repo as LiveRepo } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
 import type { Deploy as LiveDeploy, GitRepo } from '../../lib/api/contract'
+
+const settingsApi = settingsFor(currentId.value)
 
 type DeployStatus = 'queued' | 'running' | 'success' | 'failed'
 type Repo = {

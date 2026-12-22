@@ -14,8 +14,11 @@ import Select from '../../components/ui/Select.vue'
 import { initials } from '../../lib/server'
 import { toast } from '../../lib/toast'
 import { user } from '../../lib/api/session'
-import { can, errorText, fail, fieldOf, permGroups, allPerms, presets, settingsApi, type People } from '../../lib/api/settings'
+import { can, errorText, fail, fieldOf, permGroups, allPerms, presets, settingsFor, type People } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
 import type { Member } from '../../lib/api/contract'
+
+const settingsApi = settingsFor(currentId.value)
 
 type Role = keyof typeof presets
 type SubUser = { id: number; name: string; email: string; perms: string[]; pending?: boolean }

@@ -8,7 +8,11 @@ import Empty from '../../components/ui/Empty.vue'
 import Ico from '../../components/Ico.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import { onBack } from '../../lib/api/health'
-import { can, detail, errorText, fail, fieldOf, loadDetail, rename, settingsApi } from '../../lib/api/settings'
+import { can, detail, errorText, fail, fieldOf, loadDetail, rename, settingsFor } from '../../lib/api/settings'
+import { currentId } from '../../lib/app/data'
+
+const server = currentId.value
+const settingsApi = settingsFor(server)
 
 const settings = reactive({ name: '', desc: '' })
 const name = ref('')
@@ -58,7 +62,7 @@ async function push(next: { name: string; desc: string }, undo?: { name: string;
   saving.value = true
   bad.value = null
   try {
-    const r = await rename({ name: next.name, description: next.desc })
+    const r = await rename({ name: next.name, description: next.desc }, server)
     settings.name = name.value = r.name
     settings.desc = desc.value = r.description
     if (undo) toast({ title: 'Saved', action: { label: 'Undo', run: () => push(undo) } })
