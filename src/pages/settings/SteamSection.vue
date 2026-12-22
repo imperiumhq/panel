@@ -9,8 +9,9 @@ import Password from '../../shell/ui/Password.vue'
 import { current, currentId } from '../../lib/app/data'
 import { onBack, restartNow } from '../../lib/api/health'
 import { gsltShape, steamApps } from '../../lib/steam'
+import { steamNow } from '../../lib/steam-vars'
 import { toast } from '../../lib/toast'
-import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsFor } from '../../lib/api/settings'
 
 const game = computed(() => steamApps[current().game] ?? steamApps.gmod!)
 const st = reactive({ autoUpdate: true, branch: 'public' })
@@ -21,13 +22,16 @@ const busy = ref(false)
 const server = currentId.value
 const ready = ref(false)
 const stateErr = ref('')
+const branches = computed(() => (game.value.branches.some((b) => b.value === st.branch) ? game.value.branches : [...game.value.branches, { value: st.branch, label: st.branch }]))
+const inStartup = () => settingsFor(server).startup().then((r) => steamNow(r.variables), () => ({}) as ReturnType<typeof steamNow>)
 async function load() {
   stateErr.value = ''
   loadSecrets().catch((e) => (tokenErr.value = errorText(e)))
   try {
-    const v = await nsOf('steam', 'steam', server)
+    const [saved, now] = await Promise.all([nsOf('steam', 'steam', server), inStartup()])
+    const v = { ...saved, ...now }
     if (typeof v.autoUpdate === 'boolean') st.autoUpdate = v.autoUpdate
-    if (typeof v.branch === 'string') st.branch = v.branch
+    if (typeof v.branch === 'string') st.branch = v.branch || 'public'
     ready.value = true
   } catch (e) {
     stateErr.value = errorText(e)
@@ -43,7 +47,7 @@ async function put(next: Partial<typeof st>, title: string, does: string) {
   Object.assign(st, next)
   saving.value = true
   try {
-    const r = await saveState('steam', 'steam', { ...st }, server)
+    const r = await saveState('steam', 'steam', { ...(await inStartup()), ...next }, server)
     const field = Object.keys(next)[0]!
     const none = r.applied?.[field] === null
     toast({ title: none ? 'Saved, but it does nothing yet' : title, body: savedText(r, field, does), tone: none ? 'info' : undefined }, none ? 6000 : 4200)
@@ -142,7 +146,7 @@ function setBranch(v: string | undefined) {
             <span class="block text-[13px] font-medium">Branch</span>
             <span class="block text-[12.5px] text-ink-2">Beta branches get updates early. Players need the same branch</span>
           </span>
-          <Select :model-value="st.branch" :disabled="!ready || saving || !can('settings.game')" class="w-full sm:w-[220px]" align="right" :options="game.branches" @update:model-value="setBranch" />
+          <Select :model-value="st.branch" :disabled="!ready || saving || !can('settings.game')" class="w-full sm:w-[220px]" align="right" :options="branches" @update:model-value="setBranch" />
         </div>
       </div>
     </Panel>
