@@ -14,7 +14,8 @@ import { licenseShape } from '../../lib/fivem'
 import { filesApi } from '../../lib/api/server'
 import { go } from '../../lib/nav'
 import { toast } from '../../lib/toast'
-import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsFor } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsFor, startupOf } from '../../lib/api/settings'
+import { isOn } from '../../lib/steam-vars'
 
 const keyErr = ref('')
 const busy = ref(false)
@@ -34,8 +35,8 @@ async function load() {
       .then((r) => (dbOptions.value = r.items.map((d) => ({ value: d.name, label: d.name }))))
       .catch(() => {})
   try {
-    const v = await nsOf('cfx', 'fivem', server)
-    fivem.txadmin = v.txadmin === true
+    const [v, now] = await Promise.all([nsOf('cfx', 'fivem', server), startupOf('cfx', server)])
+    fivem.txadmin = now?.txadmin === undefined ? v.txadmin === true : isOn(now.txadmin)
     fivem.database = typeof v.database === 'string' ? v.database : null
     db.value = fivem.database ?? undefined
     ready.value = true

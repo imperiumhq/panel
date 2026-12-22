@@ -53,8 +53,8 @@ const calls = (s: (id?: string) => string) => ({
   secrets: () => api.get<{ items: Secret[] }>(`${s()}/secrets`),
   setSecret: (key: SecretKey, value: string) => api.put<Secret>(`${s()}/secrets/${key}`, { value }),
   clearSecret: (key: SecretKey) => api.del<void>(`${s()}/secrets/${key}`),
-  getState: (key: StateKey, id?: string) => api.get<{ key: string; value: Record<string, unknown> | null; updatedAt: string | null }>(`${s(id)}/game-state/${key}`),
-  putState: (key: StateKey, value: Record<string, unknown>, id?: string) => api.put<StateSaved>(`${s(id)}/game-state/${key}`, { value }),
+  getState: (key: StateKey, id?: string) => api.get<{ key: string; value: Record<string, unknown> | null; updatedAt: string | null; current?: Record<string, string> }>(`${s(id)}/game-state/${key}`),
+  putState: (key: StateKey, value: Record<string, unknown>, id?: string, fields?: string[]) => api.put<StateSaved>(`${s(id)}/game-state/${key}`, { value, fields }),
   switchGame: (b: { template: string; keepFiles: boolean; backupFirst: boolean; version?: string }) => api.post<{ status: string; game: string; software: string; task?: string }>(`${s()}/game`, b),
   split: (b: { name: string; memoryMiB: number; diskMiB: number; cpuPct: number; databases: number; backups: number; template?: string }) => api.post<{ child: SplitChild; parent: SplitLimits }>(`${s()}/split`, b),
   merge: (child: string, locked = false) => api.del<{ parent: SplitLimits }>(`${s()}/split/${encodeURIComponent(child)}${locked ? '?locked=1' : ''}`),
@@ -240,12 +240,14 @@ export function loadState(key: StateKey, id = currentId.value): Promise<Bag> {
 export async function saveState(key: StateKey, ns: string, value: Bag, id = currentId.value): Promise<StateSaved> {
   const was = await loadState(key, id)
   const next = { ...was, [ns]: { ...((was[ns] as Bag | undefined) ?? {}), ...value } }
-  const r = await settingsApi.putState(key, next, id)
+  const r = await settingsApi.putState(key, next, id, Object.keys(value))
   states[slot(key, id)] = { value: next, loaded: true, error: '' }
   return r
 }
 
 export const nsOf = async (key: StateKey, ns: string, id = currentId.value) => ((await loadState(key, id))[ns] ?? {}) as Bag
+
+export const startupOf = (key: StateKey, id = currentId.value) => settingsApi.getState(key, id).then((r) => r.current)
 
 export function savedText(r: StateSaved, field: string, does: string) {
   if (r.applied && r.applied[field] === null) return "This server's template has no setting for it, so nothing changes until an admin adds one."

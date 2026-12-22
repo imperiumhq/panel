@@ -11,7 +11,7 @@ import { onBack, restartNow } from '../../lib/api/health'
 import { gsltShape, steamApps } from '../../lib/steam'
 import { steamNow } from '../../lib/steam-vars'
 import { toast } from '../../lib/toast'
-import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, settingsFor } from '../../lib/api/settings'
+import { can, clearSecret, errorText, fail, loadSecrets, nsOf, savedText, saveState, secretOf, setSecret, startupOf } from '../../lib/api/settings'
 
 const game = computed(() => steamApps[current().game] ?? steamApps.gmod!)
 const st = reactive({ autoUpdate: true, branch: 'public' })
@@ -23,15 +23,14 @@ const server = currentId.value
 const ready = ref(false)
 const stateErr = ref('')
 const branches = computed(() => (game.value.branches.some((b) => b.value === st.branch) ? game.value.branches : [...game.value.branches, { value: st.branch, label: st.branch }]))
-const inStartup = () => settingsFor(server).startup().then((r) => steamNow(r.variables), () => ({}) as ReturnType<typeof steamNow>)
 async function load() {
   stateErr.value = ''
   loadSecrets().catch((e) => (tokenErr.value = errorText(e)))
   try {
-    const [saved, now] = await Promise.all([nsOf('steam', 'steam', server), inStartup()])
-    const v = { ...saved, ...now }
+    const [saved, now] = await Promise.all([nsOf('steam', 'steam', server), startupOf('steam', server)])
+    const v = { ...saved, ...steamNow(now) }
     if (typeof v.autoUpdate === 'boolean') st.autoUpdate = v.autoUpdate
-    if (typeof v.branch === 'string') st.branch = v.branch || 'public'
+    if (typeof v.branch === 'string') st.branch = v.branch
     ready.value = true
   } catch (e) {
     stateErr.value = errorText(e)
@@ -47,7 +46,7 @@ async function put(next: Partial<typeof st>, title: string, does: string) {
   Object.assign(st, next)
   saving.value = true
   try {
-    const r = await saveState('steam', 'steam', { ...(await inStartup()), ...next }, server)
+    const r = await saveState('steam', 'steam', next, server)
     const field = Object.keys(next)[0]!
     const none = r.applied?.[field] === null
     toast({ title: none ? 'Saved, but it does nothing yet' : title, body: savedText(r, field, does), tone: none ? 'info' : undefined }, none ? 6000 : 4200)
