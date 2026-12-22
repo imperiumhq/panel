@@ -91,7 +91,8 @@ export async function signOut() {
   } catch {}
   user.value = null
   guest.value = null
-  go('login')
+  location.hash = '#/login'
+  location.reload()
 }
 
 export async function enter(u: Me) {
