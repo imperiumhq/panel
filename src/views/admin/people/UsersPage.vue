@@ -85,7 +85,7 @@ async function send() {
   if (f.value.role && f.value.role !== 'admin') await setUserRole(r.user, f.value.role)
   inviting.value = false
   if (r.invite && !r.invite.sent) link.value = { what: 'invite', name: e, reason: r.invite.reason ?? 'Mail is not set up on this panel.', url: r.invite.url }
-  else toast(r.invite ? { title: 'Invite sent', body: `${e} has 7 days to accept it.` } : { title: `Made ${r.user.name}`, body: 'They can sign in with the password you chose.' })
+  else toast(r.invite ? { title: 'Invite sent', body: `${e} has 7 days to accept it.` } : { title: `Made ${r.user.name}`, body: `They can sign in with the password you chose.${r.user.confirmed ? '' : ' Their address still has to be confirmed.'}` })
 }
 
 async function mail(u: AdminUser, what: 'invite' | 'reset') {
