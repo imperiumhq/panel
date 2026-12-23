@@ -176,7 +176,7 @@ function deploy(r: Repo) {
 }
 
 type Draft = Omit<Repo, 'id' | 'status' | 'commit' | 'message' | 'at' | 'secret' | 'token'> & { token: string; hasToken: boolean }
-const blank = (): Draft => ({ name: '', repository: '', branch: 'main', source: '', directory: '/', mode: 'overwrite', keep: '', auto: true, after: 'restart', command: '', token: '', hasToken: false })
+const blank = (): Draft => ({ name: '', repository: '', branch: 'main', source: '', directory: '/', mode: 'overwrite', keep: '', auto: true, after: can('power.restart') ? 'restart' : 'none', command: '', token: '', hasToken: false })
 const editing = ref<Repo | null>(null)
 const draft = reactive<Draft>(blank())
 const dialog = ref(false)
