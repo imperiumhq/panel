@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 import type { IconRole } from '../../components/Ico.vue'
 import { message } from '../api/client'
+import type { Proof } from '../api/proof'
 import { toast } from '../toast'
 import { ext, reload } from './host'
 import { pluginsApi } from './http'
@@ -58,7 +59,12 @@ export async function act<T>(work: () => Promise<T>, done: string, fail: string)
 export const pluginActions = {
   enable: (id: string, name: string, permissions?: Permission[]) => act(() => pluginsApi.enable(id, permissions), `${name} is on`, `Could not turn on ${name}`),
   disable: (id: string, name: string) => act(() => pluginsApi.disable(id), `${name} is off`, `Could not turn off ${name}`),
-  trust: (id: string, name: string, on: boolean) => act(() => pluginsApi.trust(id, on), on ? `${name} is trusted` : `${name} runs in its sandbox again`, `Could not change trust for ${name}`),
+  trust: async (id: string, name: string, proof: Proof) => {
+    await pluginsApi.trust(id, true, proof)
+    await reload()
+    toast({ title: `${name} is trusted` })
+  },
+  sandbox: (id: string, name: string) => act(() => pluginsApi.trust(id, false), `${name} runs in its sandbox again`, `Could not change trust for ${name}`),
   setDefault: (id: string, name: string, on: boolean) => act(() => pluginsApi.setDefault(id, on), on ? `${name} is the default theme` : 'Back to the Imperium look', 'Could not change the theme'),
   remove: (id: string, name: string) => act(() => pluginsApi.remove(id), `Removed ${name}`, `Could not remove ${name}`),
 }

@@ -9,6 +9,7 @@ import Bone from '../../../components/skel/Bone.vue'
 import InstallDialog from '../../../components/plugins/InstallDialog.vue'
 import SettingsDialog from '../../../components/plugins/SettingsDialog.vue'
 import PageHead from '../../../shell/admin/ui/PageHead.vue'
+import ConfirmSelf from '../../../shell/admin/ui/ConfirmSelf.vue'
 import TypeConfirm from '../../../shell/admin/ui/TypeConfirm.vue'
 import { ext, reload } from '../../../lib/plugins/host'
 import { absolute } from '../../../lib/plugins/http'
@@ -87,11 +88,6 @@ async function toggle(p: Row, on: boolean) {
   busy.value = null
 }
 
-async function trust(p: Row, on: boolean) {
-  trusting.value = null
-  await pluginActions.trust(p.id, p.name, on)
-}
-
 async function remove(p: Row) {
   removing.value = null
   await pluginActions.remove(p.id, p.name)
@@ -105,7 +101,7 @@ function menu(p: Row): MenuItem[] {
     { label: 'Settings', icon: 'sliders', run: () => (editing.value = p) },
     { label: 'Logs', icon: 'scroll', run: () => (reading.value = p.id) },
     { label: 'Update', icon: 'update', run: () => (installing.value = { update: p.id }) },
-    p.trusted ? { label: 'Run in sandbox', icon: 'lock', run: () => void trust(p, false) } : { label: 'Trust this plugin', icon: 'shield', run: () => (trusting.value = p) },
+    p.trusted ? { label: 'Run in sandbox', icon: 'lock', run: () => void pluginActions.sandbox(p.id, p.name) } : { label: 'Trust this plugin', icon: 'shield', run: () => (trusting.value = p) },
     { sep: true, label: '' },
     { label: 'Uninstall', icon: 'trash', danger: true, run: () => (removing.value = p) },
   ]
@@ -198,21 +194,21 @@ const perms = (p: Row) => p.permissions.map((x) => permissionInfo[x]?.label ?? x
 
     <InstallDialog v-if="installing" :update="installing.update" :approve="installing.approve" @close="installing = null" />
     <SettingsDialog v-if="editing" :plugin="editing" @close="editing = null" />
-    <TypeConfirm
+    <ConfirmSelf
       v-if="trusting"
       :title="`Trust ${trusting.name}?`"
-      :word="trusting.id"
+      body="Confirm that it is you before this plugin gets more access."
       action="Trust plugin"
-      icon="shield"
+      at="/admin/plugins/confirm"
+      :run="(proof) => pluginActions.trust(trusting!.id, trusting!.name, proof)"
       @close="trusting = null"
-      @confirm="trust(trusting!, true)"
     >
-      <ul class="mb-4 grid gap-2 text-[13px] leading-[19px] text-ink-2">
+      <ul class="grid gap-2 text-[13px] leading-[19px] text-ink-2">
         <li class="flex gap-2"><Ico name="warning" class="mt-[2px] shrink-0 text-[14px] text-warn" />It leaves its sandbox and runs inside the panel, with the same access as the page itself.</li>
         <li class="flex gap-2"><Ico name="warning" class="mt-[2px] shrink-0 text-[14px] text-warn" />It can read everything on screen and act as whoever is signed in, admins included.</li>
         <li class="flex gap-2"><Ico name="info" class="mt-[2px] shrink-0 text-[14px] text-ink-3" />Its API calls still need the permissions you approved. Only trust code you have read or a publisher you know.</li>
       </ul>
-    </TypeConfirm>
+    </ConfirmSelf>
     <TypeConfirm v-if="removing" :title="`Uninstall ${removing.name}?`" body="Its pages go away for everyone, and its settings and stored data are deleted." :word="removing.id" action="Uninstall" @close="removing = null" @confirm="remove(removing!)" />
     <Dialog v-if="logs" :title="`Logs of ${logs.name}`" body="The last lines its server side wrote." :width="680" @close="reading = ''">
       <pre v-if="logs.runtime.logs.length" class="inset scroll-thin max-h-[52vh] overflow-auto px-3.5 py-3 font-mono text-[12px] leading-[18px]">{{ logs.runtime.logs.join('\n') }}</pre>

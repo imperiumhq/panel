@@ -1,5 +1,6 @@
 import { routeAddress } from '../api/address'
 import { api, ApiError } from '../api/client'
+import type { Proof } from '../api/proof'
 import type { AdminItem, DefaultBody, Policy, PolicyBody, PolicyResult, EnableBody, InstallResult, InstallUrl, Permission, PluginsResponse, RpcMethod, RpcMethods, ServerPlugins, SettingsBody, TrustBody } from './sdk/protocol'
 
 const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? ''
@@ -27,7 +28,7 @@ export const pluginsApi = {
   },
   enable: (id: string, permissions?: Permission[]) => api.post<AdminItem>(`/admin/plugins/${enc(id)}/enable`, (permissions ? { permissions } : {}) satisfies EnableBody),
   disable: (id: string) => api.post<AdminItem>(`/admin/plugins/${enc(id)}/disable`, {}),
-  trust: (id: string, trusted: boolean) => api.put<AdminItem>(`/admin/plugins/${enc(id)}/trust`, { trusted } satisfies TrustBody),
+  trust: (id: string, trusted: boolean, proof?: Proof) => api.put<AdminItem>(`/admin/plugins/${enc(id)}/trust`, { trusted, ...proof } satisfies TrustBody),
   settings: (id: string, settings: Record<string, unknown>) => api.put<AdminItem>(`/admin/plugins/${enc(id)}/settings`, { settings } satisfies SettingsBody),
   setDefault: (id: string, on: boolean) => api.put<AdminItem>(`/admin/plugins/${enc(id)}/default`, { default: on } satisfies DefaultBody),
   remove: (id: string) => api.del<{ ok: true }>(`/admin/plugins/${enc(id)}`),

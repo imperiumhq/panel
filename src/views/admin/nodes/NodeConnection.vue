@@ -4,12 +4,13 @@ import Ico from '../../../components/Ico.vue'
 import Modal from '../../../components/ui/Modal.vue'
 import Panel from '../../../components/ui/Panel.vue'
 import Toggle from '../../../components/ui/Toggle.vue'
+import ConfirmSelf from '../../../shell/admin/ui/ConfirmSelf.vue'
 import Row from '../../../shell/admin/ui/Row.vue'
 import Spin from '../../../shell/ui/Spin.vue'
-import ConfirmNode from './ConfirmNode.vue'
 import { certificateWords, connectionWords, keyFixedWords, passwordWords, plainWords, printed } from '../../../lib/admin/node-connection'
 import { canAdmin, run, type ApiNodeDetail } from '../../../lib/api/admin'
-import { connectionApi, type NodeProof } from '../../../lib/api/node-connection'
+import { connectionApi } from '../../../lib/api/node-connection'
+import type { Proof } from '../../../lib/api/proof'
 import { toast } from '../../../lib/toast'
 
 const props = defineProps<{ node: ApiNodeDetail }>()
@@ -45,7 +46,7 @@ function compare(fingerprint: string) {
   compared.value = fingerprint
   asking.value = 'certificate'
 }
-async function accept(proof: NodeProof) {
+async function accept(proof: Proof) {
   await connectionApi.acceptCertificate(props.node.id, compared.value, proof)
   toast({ title: 'The panel took the new certificate' })
   emit('changed')
@@ -100,9 +101,9 @@ const allowed = computed({ get: () => passwords.value === 'allowed', set: (on: b
       <button class="btn btn-primary ml-auto h-8" @click="setHttp(true)">Use http</button>
     </template>
   </Modal>
-  <ConfirmNode v-if="asking === 'certificate'" title="Accept the new certificate?" :body="`Go on only if the machine itself shows this fingerprint. ${certificateWords.danger}`" action="Accept" :run="accept" @close="asking = null">
+  <ConfirmSelf v-if="asking === 'certificate'" at="/admin/nodes/confirm" title="Accept the new certificate?" :body="`Go on only if the machine itself shows this fingerprint. ${certificateWords.danger}`" action="Accept" :run="accept" @close="asking = null">
     <p class="break-words font-mono text-[12.5px] leading-[20px]">{{ printed(compared) }}</p>
-  </ConfirmNode>
+  </ConfirmSelf>
   <Modal v-if="asking === 'passwords'" title="Send SFTP passwords readable?" body="People sign in to SFTP with their panel password. The panel only has http, so anyone between this node and the panel can read those passwords and sign in to the panel with them." @close="asking = null">
     <template #foot>
       <button class="btn btn-quiet h-8" @click="asking = null">Keep them off</button>
