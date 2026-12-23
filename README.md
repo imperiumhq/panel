@@ -2,7 +2,7 @@
 
 The web panel for [Imperium](https://imperiumpanel.com), the free, open-source game server panel for every game: Minecraft, Rust, FiveM, Garry's Mod, ARK, Palworld, Valheim and more.
 
-> **Status: alpha.** Imperium is under active development and not ready for production. Expect breaking changes, and don't run it on servers you care about yet.
+> **Status: beta.** Imperium works and is tested on real machines, and it still has rough edges. Keep backups, and read the release notes before you update.
 
 Built with Vue 3, Vite, Tailwind 4 and TypeScript. It talks to the backend in [imperiumhq/api](https://github.com/imperiumhq/api), which talks to `imperiumd`, the daemon on each node, in [imperiumhq/daemon](https://github.com/imperiumhq/daemon).
 

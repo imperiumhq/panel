@@ -1,35 +1,31 @@
 # Imperium roadmap
 
-Where Imperium is, and where it's going. Imperium is an open-source game server panel for every game: Minecraft, Rust, FiveM, Garry's Mod, ARK, Palworld, Valheim and more. It's in alpha and not ready for production yet.
+Where Imperium is, and where it's going. Imperium is an open-source game server panel for every game: Minecraft, Rust, FiveM, Garry's Mod, ARK, Palworld, Valheim and more. It's in beta: it works, and it still has rough edges.
 
 This page covers the panel ([imperiumhq/panel](https://github.com/imperiumhq/panel)), the backend ([imperiumhq/api](https://github.com/imperiumhq/api)) and the node daemon ([imperiumhq/daemon](https://github.com/imperiumhq/daemon)). Plans change. If something here matters to you, say so on [Discord](https://discord.gg/T5n38kwYDq) or in an issue.
 
-## Now
+## In the beta
 
-What we're working on today.
+What you can use today.
 
-- **The panel UI.** Every page is designed, in light and dark, down to 390px wide: sign in, first-time setup, home, every server page, account, and the admin area. The panel is moving from its design-time sample data to the live API, page by page.
-- **The API.** Bun, Hono and Postgres. Built and wired into the panel for sign in (passwords, two-factor, passkeys, Discord, GitHub and Google), account settings, the server list, the console, files, backups, schedules, usage, crash help, activity, notifications, new servers, custom admin roles and branding. [`src/lib/api/README.md`](src/lib/api/README.md) lists every wired page and what is still missing.
-- **The daemon's game API.** `imperiumd games serve` runs game servers in Docker or Podman: power, console, stats, installs, files, backups, schedules, SFTP users, transfers and signed upload and download links. Paper, Rust, FiveM (with txAdmin) and Garry's Mod are tested end to end.
-- **Pterodactyl eggs.** The daemon runs `PTDL_v1` and `PTDL_v2` eggs as they are, and the API imports them as templates. Templates you already have should keep working.
+- **The installer.** One command, `curl -fsSL https://rcon.sh | sudo sh`, installs the panel, the API and the daemon, or only the parts you want.
+- **Servers for many games.** Console, files, backups, schedules, players, databases, startup, usage and activity. Pterodactyl eggs in the `PTDL_v1` and `PTDL_v2` formats work as templates.
+- **Import from Pterodactyl.** Bring people, servers, schedules, databases and backups over, then switch one machine at a time. There is a way back.
+- **Plugins and themes** for the panel, in a sandbox by default.
+- **Updates from the panel.** The panel and its nodes can update themselves from a signed release list, and go back when a new version does not start.
 
 ## Next
 
-What comes once the above is solid.
-
-- **Carry the game API over the daemon's outbound link.** Today the panel calls the game API over HTTP. Next, those requests travel over the link the daemon already dials out on, so nodes need no inbound port.
-- **Finish the big flows end to end:** server transfers between nodes, schedules (time zones and more task types) and backups (long backups and restores that report back instead of waiting).
-- **Wire the rest of the panel:** content installs (plugins, mods, modpacks, workshop), players and bans, server settings (startup, network, databases, people, SFTP) and the admin area.
-- **The installer.** One command, `curl -fsSL https://rcon.sh | sh`, installs the panel. The rest happens in a setup wizard in the browser.
-- **First alpha release.** Tagged builds of the panel, API and daemon that you can install and try on a spare machine.
+- **Fix what the beta turns up.** Reports on Discord and in issues come first.
+- **Carry the game API over the daemon's outbound link**, so nodes need no inbound port.
+- **More testing of the import:** Pelican, older Pterodactyl versions, and panels with many machines.
+- **More tested games**, with features that fit each one.
 
 ## Later
 
 - **Imperium Cloud.** Hosted panels for people who don't want to run their own.
 - **Enterprise.** SAML and OIDC single sign-on, SCIM, audit log export and retention, and white-label. Part of this already exists in the API's `ee/` folder, under its own license.
 - **Mercatus**, a marketplace for templates, themes and add-ons.
-- **More game templates**, with game-aware features for each: wipes for Rust, workshop for Garry's Mod and ARK, mod support for Valheim and Palworld, and many more.
-- **Import from Pterodactyl and Pelican.** Bring users, servers and templates over, with the old nodes running until you switch them.
 
 ## Good first issues
 
