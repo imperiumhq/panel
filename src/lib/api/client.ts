@@ -1,3 +1,5 @@
+import { plainPath } from './address'
+
 const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, '') ?? ''
 const open = ['login', 'signup', '2fa', 'forgot', 'reset', 'verify', 'invite', 'claim', '404']
 
@@ -27,6 +29,7 @@ export const busy = () => inflight > 0
 export const apiUrl = (path: string) => (/^\/api\//.test(path) ? `${base}${path}` : path)
 
 export async function request<T = unknown>(method: string, path: string, opts: Opts = {}): Promise<T> {
+  if (!plainPath(path.split('?')[0]!)) throw new ApiError(400, 'bad_path', 'That address is not allowed.')
   const q = opts.query ? Object.entries(opts.query).filter(([, v]) => v !== undefined) : []
   const url = `${base}/api${path}${q.length ? `?${new URLSearchParams(q.map(([k, v]) => [k, String(v)]))}` : ''}`
   let res: Response
