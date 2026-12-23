@@ -16,6 +16,7 @@ import type { ScheduleRun } from '../lib/api/contract'
 import { onBack } from '../lib/api/health'
 import { can } from '../lib/api/settings'
 import { currentId } from '../lib/app/data'
+import { limits } from '../lib/runtime'
 import { localZone, problem, schedulesApi, toBody, toTask, type Step, type StepKind, type Task, type When } from '../lib/api/automation'
 
 const server = currentId.value
@@ -70,7 +71,7 @@ async function push(t: Task) {
   try {
     const r = toTask(await schedulesApi.update(server, t.id, body), tasks.indexOf(t))
     saved.set(t.id, JSON.stringify(body))
-    t.next = r.next
+    Object.assign(t, { next: r.next, paused: r.paused })
     saving[t.id] = ''
   } catch (e) {
     saving[t.id] = 'error'
@@ -146,7 +147,7 @@ function firesToday(t: Task) {
 const unsaved = (t: Task) => saved.get(t.id) !== snap(t)
 
 function nextRun(t: Task) {
-  if (!t.on) return 'Paused'
+  if (!t.on || t.paused) return 'Paused'
   if (unsaved(t) || saving[t.id] === 'saving') return 'Once it is saved'
   if (!t.next) return 'Never'
   const at = new Date(t.next)
@@ -197,7 +198,7 @@ async function settle() {
   const fresh = await schedulesApi.list(server).catch(() => null)
   fresh?.map(toTask).forEach((n) => {
     const t = tasks.find((x) => x.id === n.id)
-    if (t) Object.assign(t, { last: n.last, next: n.next, waiting: n.waiting })
+    if (t) Object.assign(t, { last: n.last, next: n.next, waiting: n.waiting, paused: n.paused })
   })
   void loadRuns()
 }
@@ -227,18 +228,19 @@ function addStep(kind: StepKind) {
   sel.value.steps.push(step(kind, kind === 'wait' ? '30' : kind === 'power' ? 'start' : ''))
 }
 
-const addItems = computed<MenuItem[]>(() => (Object.keys(kinds) as StepKind[]).filter((k) => k !== 'files' || sel.value?.steps.some((x) => x.kind === 'files')).map((k) => ({ label: kinds[k].label, icon: kinds[k].icon, run: () => addStep(k) })))
+const addItems = computed<MenuItem[]>(() => (Object.keys(kinds) as StepKind[]).filter((k) => (k !== 'files' && (k !== 'backup' || makesBackups.value)) || sel.value?.steps.some((x) => x.kind === k)).map((k) => ({ label: kinds[k].label, icon: kinds[k].icon, run: () => addStep(k) })))
 
-const starters: { id: string; label: string; hint: string; icon: IconRole; name: string; steps: () => Step[] }[] = [
+const makesBackups = computed(() => limits.backups > 0)
+const starters = computed<{ id: string; label: string; hint: string; icon: IconRole; name: string; steps: () => Step[] }[]>(() => [
   { id: 'blank', label: 'Blank', hint: 'Add your own steps', icon: 'plus', name: 'New schedule', steps: () => [step('say', '')] },
-  { id: 'restart', label: 'Restart with a warning', hint: 'Warns players, backs up, restarts', icon: 'restart', name: 'Restart', steps: () => [step('say', 'Restarting in 1 minute'), step('wait', '60'), step('backup'), step('restart')] },
-  { id: 'backup', label: 'Backup', hint: 'Just a backup', icon: 'backups', name: 'Backup', steps: () => [step('backup')] },
+  { id: 'restart', label: 'Restart with a warning', hint: makesBackups.value ? 'Warns players, backs up, restarts' : 'Warns players, then restarts', icon: 'restart', name: 'Restart', steps: () => [step('say', 'Restarting in 1 minute'), step('wait', '60'), ...(makesBackups.value ? [step('backup')] : []), step('restart')] },
+  ...(makesBackups.value ? [{ id: 'backup', label: 'Backup', hint: 'Just a backup', icon: 'backups' as const, name: 'Backup', steps: () => [step('backup')] }] : []),
   { id: 'message', label: 'Message', hint: 'Says something in chat', icon: 'message', name: 'Announcement', steps: () => [step('say', '')] },
-]
+])
 
 const making = ref(false)
 const draft = reactive<{ name: string; start: string; when: When }>({ name: '', start: 'blank', when: { mode: 'daily', hours: 6, at: '12:00', days: [5, 6] } })
-const draftStarter = computed(() => starters.find((x) => x.id === draft.start)!)
+const draftStarter = computed(() => starters.value.find((x) => x.id === draft.start)!)
 
 function newTask() {
   Object.assign(draft, { name: '', start: 'blank', when: { mode: 'daily', hours: 6, at: '12:00', days: [5, 6] } })
@@ -344,7 +346,7 @@ const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t
             @click="selId = t.id"
           >
             <div class="flex min-w-0 items-center gap-2.5 pr-4">
-              <span class="size-2 shrink-0 rounded-[2px]" :style="{ background: t.on ? t.color : 'var(--color-edge)' }" />
+              <span class="size-2 shrink-0 rounded-[2px]" :style="{ background: t.on && !t.paused ? t.color : 'var(--color-edge)' }" />
               <div class="min-w-0">
                 <div class="truncate text-[13px] font-medium" :class="!t.on && 'text-ink-2'">{{ t.name }}</div>
                 <div class="truncate text-[12px] text-ink-2">{{ human(t.when, t.cron) }}</div>
@@ -360,7 +362,7 @@ const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t
                 :key="m"
                 class="absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform group-hover:scale-110"
                 :title="`${fmt(m)}${m < nowMin ? ', done' : ''}`"
-                :style="{ left: `${(m / 1440) * 100}%`, background: !t.on ? 'var(--color-edge)' : m < nowMin ? `color-mix(in srgb, ${t.color} 35%, var(--color-ground))` : t.color }"
+                :style="{ left: `${(m / 1440) * 100}%`, background: !t.on || t.paused ? 'var(--color-edge)' : m < nowMin ? `color-mix(in srgb, ${t.color} 35%, var(--color-ground))` : t.color }"
               />
             </div>
 
@@ -369,7 +371,7 @@ const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t
                 <span class="size-3 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />Running
               </div>
               <template v-else>
-                <div class="num text-[12.5px]" :class="t.on ? 'text-ink' : 'text-ink-2'">{{ nextRun(t) }}</div>
+                <div class="num text-[12.5px]" :class="t.on && !t.paused ? 'text-ink' : 'text-ink-2'">{{ nextRun(t) }}</div>
                 <div v-if="t.last" class="num text-[12px]" :class="t.last.ok === false ? 'text-bad' : 'text-ink-2'" :title="t.last.error ?? undefined">{{ t.last.ok === false ? 'Failed' : 'Ran' }} {{ ago(t.last.ago) }}</div>
               </template>
             </div>
@@ -388,6 +390,7 @@ const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t
       <template #head>
         <input v-model="sel.name" class="-ml-1.5 min-w-0 flex-1 rounded-[6px] bg-transparent px-1.5 py-0.5 text-[13.5px] font-semibold tracking-[-0.01em] outline-none hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)] focus:bg-ground focus:shadow-[0_0_0_1px_var(--color-accent),0_0_0_4px_var(--color-accent-tint)]" />
       </template>
+      <p v-if="sel.paused" class="flex items-start gap-2 border-b border-line px-4 py-3 text-[12.5px] leading-[19px]"><Ico name="warning" class="mt-[3px] text-[14px] text-warn" /><span class="min-w-0">{{ sel.paused }}</span></p>
       <p v-if="sel.waiting" class="flex items-start gap-2 border-b border-line px-4 py-3 text-[12.5px] leading-[19px]"><Ico name="clock" class="mt-[3px] text-[14px] text-warn" /><span class="min-w-0">Not on the node yet. {{ sel.waiting }}</span></p>
       <div class="divide-y divide-line" :inert="!mayWrite">
         <div class="px-4 py-3.5">
@@ -492,7 +495,7 @@ const upcoming = computed(() => tasks.filter((t) => t.on && t.next && !unsaved(t
       </div>
       <template #foot>
         <span class="pl-2 text-[12px]" :class="sel && (problem(sel) || saving[sel.id] === 'error') ? 'text-warn' : 'text-ink-2'">{{ footNote }}</span>
-        <button class="btn btn-quiet ml-auto h-8" :disabled="!!running || !mayRun" @click="runNow(sel)"><Ico name="play" class="text-[14px]" />Run now</button>
+        <button class="btn btn-quiet ml-auto h-8" :disabled="!!running || !mayRun || !!sel.paused" @click="runNow(sel)"><Ico name="play" class="text-[14px]" />Run now</button>
       </template>
     </Panel>
     <Modal v-if="making" title="New schedule" body="Name it and pick when it runs. You can change the steps after." :width="480" @close="making = false">

@@ -11,6 +11,7 @@ import { toast } from '../../lib/toast'
 import { api, message } from '../../lib/api/client'
 import { chosen, createServer, waitInstalled } from '../../lib/api/create'
 import { demo } from '../../lib/api/demo'
+import { backupsHere } from '../../lib/api/limits'
 import { loadServers } from '../../lib/api/sync'
 
 const emit = defineEmits<{ jump: [i: number] }>()
@@ -22,7 +23,7 @@ const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`
 
 const extras = computed(() => {
   const out = [draft.start ? 'Starts when ready' : 'Stays off']
-  if (draft.backup) out.push('nightly backups')
+  if (draft.backup && backupsHere.value) out.push('nightly backups')
   return out.join(', ').replace(/^./, (c) => c.toUpperCase())
 })
 

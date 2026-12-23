@@ -7,6 +7,7 @@ import { api, ApiError } from './client'
 import type { LocationChoice, Server, ServerCard, TemplateChoice } from './contract'
 import { demo } from './demo'
 import { serverApi } from './server'
+import { backupsHere } from './limits'
 
 type AdminNode = { id: string; name: string; location: { id: string; short: string; name: string } | null; public: boolean; maintenance: boolean; online: boolean; memoryMiB: number; memoryOver: number; diskMiB: number; diskOver: number; cpuThreads: number | null; used: { memoryMiB: number; diskMiB: number }; allocations: { total: number; used: number } }
 
@@ -78,7 +79,7 @@ export async function createServer(d: NewServer, eula: boolean) {
     disk: Math.round(d.disk * 1024),
     cpu: Math.round(d.cpu * 100),
     variables,
-    ...(demo.on ? {} : { start: d.start, eula, ...(d.backup ? { backup: { cron: '0 4 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } } : {}) }),
+    ...(demo.on ? {} : { start: d.start, eula, ...(d.backup && backupsHere.value ? { backup: { cron: '0 4 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } } : {}) }),
   })
 }
 

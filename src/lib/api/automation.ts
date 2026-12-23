@@ -4,7 +4,7 @@ import type { Schedule, ScheduleRun, ScheduleStep } from './contract'
 export type StepKind = 'say' | 'command' | 'wait' | 'backup' | 'restart' | 'power' | 'files'
 export type Step = { id: number; kind: StepKind; value: string; go?: boolean }
 export type When = { mode: 'every' | 'daily' | 'weekly'; hours: number; at: string; days: number[] }
-export type Task = { id: number; name: string; when: When; steps: Step[]; on: boolean; last?: { ok: boolean | null; ago: number; error: string | null }; waiting?: string; color: string; cron?: string; tz?: string; next?: string | null; onlyOnline?: boolean }
+export type Task = { id: number; name: string; when: When; steps: Step[]; on: boolean; last?: { ok: boolean | null; ago: number; error: string | null }; waiting?: string; paused?: string; color: string; cron?: string; tz?: string; next?: string | null; onlyOnline?: boolean }
 
 const s = (id: string) => `/servers/${encodeURIComponent(id)}/schedules`
 
@@ -75,6 +75,7 @@ export function toTask(x: Schedule, i: number): Task {
     on: x.enabled,
     last: x.lastRunAt ? { ok: x.lastOk ?? null, ago: Math.max(0, Math.round((Date.now() - new Date(x.lastRunAt).getTime()) / 60000)), error: x.lastError ?? null } : undefined,
     waiting: x.waiting ? (x.waiting.reason ?? 'The node gets this schedule when it is back.') : undefined,
+    paused: x.paused ?? undefined,
     color: colors[i % colors.length]!,
     cron: when ? undefined : x.cron,
     tz: x.timezone,
