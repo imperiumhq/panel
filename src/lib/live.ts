@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue'
 import { mods, plugins, type Addon } from './data'
+import { webLink } from './api/address'
 import { loadersOf } from './loaders'
 
 const MR = 'https://api.modrinth.com/v2'
@@ -142,7 +143,10 @@ export function detailsOf(a: Addon): Promise<Details> {
               { label: 'Wiki', url: d.wiki_url ?? '' },
               { label: 'Issues', url: d.issues_url ?? '' },
               { label: 'Discord', url: d.discord_url ?? '' },
-            ].filter((l) => l.url),
+            ].flatMap((l) => {
+              const url = webLink(l.url)
+              return url ? [{ label: l.label, url }] : []
+            }),
             license: d.license?.id,
           }))
         : json<{ mainPageContent?: string; settings?: { license?: { name?: string } } }>(`${HANGAR}/projects/${a.ref.split('/')[1]}`).then((d) => ({

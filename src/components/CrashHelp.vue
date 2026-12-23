@@ -8,6 +8,7 @@ import { ago, size } from '../lib/data'
 import { go } from '../lib/nav'
 import { toast } from '../lib/toast'
 import { currentId } from '../lib/app/data'
+import { webLink } from '../lib/api/address'
 import { message } from '../lib/api/client'
 import { shareCrash, type LiveCrash } from '../lib/api/crashes'
 
@@ -66,7 +67,7 @@ function share() {
       <div class="px-5 pt-4">
         <p class="break-words font-mono text-[12.5px] leading-[19px] text-bad">{{ report.exception }}</p>
         <p class="mt-1.5 text-[13px] leading-[20px] text-ink-2">{{ report.description }}</p>
-        <a v-if="(report as LiveCrash).shared" :href="(report as LiveCrash).shared!" target="_blank" rel="noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">{{ (report as LiveCrash).shared }}<Ico name="popout" class="text-[13px]" /></a>
+        <a v-if="(report as LiveCrash).shared" :href="webLink((report as LiveCrash).shared)" target="_blank" rel="noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink hover:text-accent">{{ (report as LiveCrash).shared }}<Ico name="popout" class="text-[13px]" /></a>
       </div>
 
       <div class="mt-4 divide-y divide-line border-t border-line">

@@ -9,6 +9,7 @@ import { ago, size } from '../../lib/data'
 import { fromProperty, mcColors, mcFormats, parseMotd, toProperty, visibleLength, type Problem } from '../../lib/minecraft'
 import { readToChange } from '../../lib/text-file'
 import { toast } from '../../lib/toast'
+import { webLink } from '../../lib/api/address'
 import { can, errorText, fail, loadDetail, rename } from '../../lib/api/settings'
 import { currentId } from '../../lib/app/data'
 import { limits } from '../../lib/runtime'
@@ -264,7 +265,7 @@ function copyLink() {
             <span class="truncate">{{ shared.url }}</span>
             <Ico :name="copied ? 'check' : 'copy'" class="shrink-0 text-[14px] text-ink-3 group-hover:text-ink" />
           </button>
-          <a class="btn btn-quiet h-8" :href="shared.url" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Open</a>
+          <a class="btn btn-quiet h-8" :href="webLink(shared.url)" target="_blank" rel="noopener"><Ico name="popout" class="text-[14px]" />Open</a>
         </div>
         <div class="border-t border-line px-4 py-3.5">
           <p class="text-[13px] font-medium">{{ shared.problems.length ? `mclo.gs found ${shared.problems.length} problem${shared.problems.length > 1 ? 's' : ''} in ${shared.file}` : `mclo.gs found no problems in ${shared.file}` }}</p>

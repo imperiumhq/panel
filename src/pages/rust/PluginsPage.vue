@@ -10,6 +10,7 @@ import { onBack } from '../../lib/api/health'
 import { can } from '../../lib/api/settings'
 import { toast } from '../../lib/toast'
 import { currentId } from '../../lib/app/data'
+import { webLink } from '../../lib/api/address'
 import { message, nodeDown, titleFor } from '../../lib/api/client'
 import { contentApi, type Item, type UmodHit } from '../../lib/api/content'
 
@@ -184,7 +185,7 @@ async function remove() {
             <div v-for="u in hits" :key="u.projectId" class="flex items-center gap-4 px-4 py-3.5">
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline gap-2">
-                  <a :href="u.url" target="_blank" rel="noopener" class="truncate text-[13.5px] font-medium hover:underline">{{ u.name }}</a>
+                  <a :href="webLink(u.url)" target="_blank" rel="noopener" class="truncate text-[13.5px] font-medium hover:underline">{{ u.name }}</a>
                   <span v-if="u.version" class="num text-[12px] text-ink-2">v{{ u.version }}</span>
                 </div>
                 <p class="truncate text-[12.5px] text-ink-2">{{ u.description }}</p>
