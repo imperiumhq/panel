@@ -7,7 +7,7 @@ import Check from '../../shell/ui/Check.vue'
 import Field from '../../shell/ui/Field.vue'
 import Password from '../../shell/ui/Password.vue'
 import Spin from '../../shell/ui/Spin.vue'
-import { connect, im, uploadDump } from './store'
+import { connect, im, typed, uploadDump } from './store'
 
 const props = defineProps<{ again?: boolean }>()
 const emit = defineEmits<{ done: [] }>()
@@ -26,13 +26,12 @@ const about: Record<Way, { brings: string; leaves: string }> = {
   api: { brings: 'Locations, nodes, ports, eggs, servers with their variables, people and subusers.', leaves: 'No passwords, two-step sign-in, SSH keys, schedules, databases, mounts, backups or activity. Everyone has to set a new password.' },
 }
 
-const db = reactive({ host: '', port: '3306', database: 'panel', username: '', password: '', tls: true })
-const web = reactive({ url: '', key: '' })
+const secret = reactive({ password: '', key: '' })
 const appKey = ref('')
 const file = ref<File | null>(null)
 const input = ref<HTMLInputElement>()
 
-const ready = computed(() => (way.value === 'mysql' ? !!(db.host.trim() && db.database.trim() && db.username.trim()) : way.value === 'dump' ? !!file.value : !!(web.url.trim() && web.key.trim())))
+const ready = computed(() => (way.value === 'mysql' ? !!(typed.host.trim() && typed.database.trim() && typed.username.trim()) : way.value === 'dump' ? !!file.value : !!(typed.url.trim() && secret.key.trim())))
 
 function pick(e: Event) {
   file.value = (e.target as HTMLInputElement).files?.[0] ?? null
@@ -41,8 +40,8 @@ function pick(e: Event) {
 async function go() {
   if (!ready.value || im.busy) return
   if (way.value === 'dump') await uploadDump(file.value!, appKey.value.trim())
-  else if (way.value === 'mysql') await connect({ kind: 'mysql', ...db, host: db.host.trim(), appKey: appKey.value.trim() })
-  else await connect({ kind: 'api', url: web.url.trim(), key: web.key.trim() })
+  else if (way.value === 'mysql') await connect({ kind: 'mysql', host: typed.host.trim(), port: typed.port, database: typed.database, username: typed.username, password: secret.password, tls: typed.tls, appKey: appKey.value.trim() })
+  else await connect({ kind: 'api', url: typed.url.trim(), key: secret.key.trim() })
   if (im.data?.open?.state === 'reading' || im.data?.open?.state === 'ready') emit('done')
 }
 
@@ -60,15 +59,15 @@ const size = (n: number) => (n > 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` 
     <form class="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4" @submit.prevent="go">
       <template v-if="way === 'mysql'">
         <div class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
-          <Field label="Host"><input v-model="db.host" class="field" placeholder="db.example.com" autocomplete="off" spellcheck="false" /></Field>
-          <Field label="Port"><input v-model="db.port" class="field num" inputmode="numeric" autocomplete="off" /></Field>
+          <Field label="Host"><input v-model="typed.host" class="field" placeholder="db.example.com" autocomplete="off" spellcheck="false" /></Field>
+          <Field label="Port"><input v-model="typed.port" class="field num" inputmode="numeric" autocomplete="off" /></Field>
         </div>
         <div class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
-          <Field label="Database"><input v-model="db.database" class="field" autocomplete="off" spellcheck="false" /></Field>
-          <Field label="Username"><input v-model="db.username" class="field" placeholder="imperium_read" autocomplete="off" spellcheck="false" /></Field>
-          <Field label="Password"><Password v-model="db.password" :tall="false" placeholder="Database password" autocomplete="off" /></Field>
+          <Field label="Database"><input v-model="typed.database" class="field" autocomplete="off" spellcheck="false" /></Field>
+          <Field label="Username"><input v-model="typed.username" class="field" placeholder="imperium_read" autocomplete="off" spellcheck="false" /></Field>
+          <Field label="Password"><Password v-model="secret.password" :tall="false" placeholder="Database password" autocomplete="off" /></Field>
         </div>
-        <Check v-model="db.tls">Encrypt the connection</Check>
+        <Check v-model="typed.tls">Encrypt the connection</Check>
       </template>
 
       <template v-else-if="way === 'dump'">
@@ -81,8 +80,8 @@ const size = (n: number) => (n > 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` 
       </template>
 
       <template v-else>
-        <Field label="Address of the old panel"><input v-model="web.url" class="field" placeholder="https://panel.example.com" autocomplete="off" spellcheck="false" /></Field>
-        <Field label="Application API key"><Password v-model="web.key" :tall="false" placeholder="ptla_" autocomplete="off" /></Field>
+        <Field label="Address of the old panel"><input v-model="typed.url" class="field" placeholder="https://panel.example.com" autocomplete="off" spellcheck="false" /></Field>
+        <Field label="Application API key"><Password v-model="secret.key" :tall="false" placeholder="ptla_" autocomplete="off" /></Field>
         <p class="text-[13px] leading-[19px] text-ink-2">Make a key with read access to everything, under Application API in the old admin area.</p>
       </template>
 

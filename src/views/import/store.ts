@@ -16,6 +16,8 @@ export const im = reactive<{ data: Overview | null; error: string; away: boolean
   ask: null,
 })
 
+export const typed = reactive({ host: '', port: '3306', database: 'panel', username: '', tls: true, url: '' })
+
 export const open = computed<ImportView | null>(() => im.data?.open ?? null)
 export const working = computed(() => !!open.value && ['reading', 'importing', 'undoing'].includes(open.value.state))
 
