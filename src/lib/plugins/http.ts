@@ -1,3 +1,4 @@
+import { routeAddress } from '../api/address'
 import { api, ApiError } from '../api/client'
 import type { AdminItem, DefaultBody, Policy, PolicyBody, PolicyResult, EnableBody, InstallResult, InstallUrl, Permission, PluginsResponse, RpcMethod, RpcMethods, ServerPlugins, SettingsBody, TrustBody } from './sdk/protocol'
 
@@ -35,13 +36,12 @@ export const pluginsApi = {
 }
 
 export async function routeFetch(id: string, path: string, init: { method?: string; body?: unknown; query?: Record<string, string> }, signal: AbortSignal) {
-  const clean = path.replace(/^\/+/, '')
-  if (/(^|\/)\.\.?(\/|$)/.test(clean) || /^[a-z]+:/i.test(clean) || clean.includes('\\') || clean === 'rpc' || clean.startsWith('rpc/') || clean.startsWith('rpc?') || clean.startsWith('asset/') || clean === 'img' || clean.startsWith('img?')) throw new ApiError(400, 'bad_path', 'That path is not allowed.')
-  const q = init.query ? `?${new URLSearchParams(Object.entries(init.query).map(([k, v]) => [k, String(v)]))}` : ''
+  const url = routeAddress(base, location.href, id, path, init.query)
+  if (!url) throw new ApiError(400, 'bad_path', 'That path is not allowed.')
   const method = (init.method ?? 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new ApiError(400, 'bad_method', 'That method is not allowed.')
   const hasBody = init.body !== undefined && method !== 'GET'
-  const res = await fetch(`${base}/api/plugins/${enc(id)}/${clean}${q}`, {
+  const res = await fetch(url, {
     method,
     credentials: 'include',
     headers: hasBody ? { accept: 'application/json', 'content-type': 'application/json' } : { accept: 'application/json' },
