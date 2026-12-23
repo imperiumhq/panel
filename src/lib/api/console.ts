@@ -73,7 +73,7 @@ function onMessage(ev: MessageEvent) {
         replay = false
         logs.value = []
       }
-      for (const line of String(first ?? '').replace(ansi, '').split(/\r?\n/)) if (line) push(levelOf(line), line, typeof a[1] === 'number' ? a[1] : old ? 0 : undefined)
+      for (const line of String(first ?? '').replace(ansi, '').split(/\r?\n/)) if (line) push(levelOf(line), line, typeof a[1] === 'number' ? a[1] : a[1] === null || old ? 0 : undefined)
       break
     case 'status':
       state.power = toPower(first)
